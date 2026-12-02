@@ -1,0 +1,17 @@
+{
+  "name": "toilet-store",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '*' test",
+    "check": "bun run typecheck && bun run test",
+    "dev": "bun run --cwd packages/server dev",
+    "dev:celld": "bun run --cwd packages/server dev:celld"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,5 @@
+# Copy to .dev.vars (git-ignored). Read by both `wrangler dev` and `celld dev`.
+# Generate real values with: openssl rand -base64 32
+OWNER_PASSWORD=change-me
+BOOTSTRAP_TOKEN=ts_dev_bootstrap_change_me
+SIGNING_KEY=dev-signing-key-change-me-0123456789abcdef

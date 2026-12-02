@@ -1,0 +1,14 @@
+{
+  "name": "@toilet/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The `toilet` CLI and SKILL.md (PLAN §7). Stub: Lane E builds it.",
+  "scripts": {
+    "typecheck": "echo 'cli: nothing to typecheck yet'",
+    "test": "echo 'cli: no tests yet'"
+  },
+  "dependencies": {
+    "@toilet/shared": "workspace:*"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@toilet/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trusted dashboard UI served at /_/ (PLAN §6). Stub: Lane F builds it.",
+  "scripts": {
+    "typecheck": "echo 'web: nothing to typecheck yet'",
+    "test": "echo 'web: no tests yet'"
+  },
+  "dependencies": {
+    "@toilet/shared": "workspace:*"
+  }
+}
