@@ -90,10 +90,34 @@ function isPayload(p: unknown): p is CapabilityPayload {
 // ---------------------------------------------------------------------------
 // Link tokens: <id>.<secret>
 
-/** 32 random bytes as base64url. */
+/** A full HMAC-SHA256 as base64url. */
 export const LINK_SECRET_LENGTH = 43;
 const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
 
+export type LinkTokenKind = "view" | "edit";
+
+/**
+ * The secret of an item's view or edit link at rotation generation `gen`
+ * (ItemMeta.viewTokenGen / editTokenGen). Secrets are derived, never stored, so
+ * the owner can be shown the current links at any time; rotating bumps `gen`.
+ */
+export function deriveLinkSecret(key: SigningKey, itemId: string, kind: LinkTokenKind, gen: number): Promise<string> {
+  if (!Number.isSafeInteger(gen) || gen < 0) throw new TypeError("deriveLinkSecret: bad generation");
+  return hmacB64url(key, "link", `${itemId}:${kind}:${gen}`, LINK_SECRET_LENGTH);
+}
+
+/** Constant-time check of a presented secret against the derived one. */
+export async function linkSecretMatches(
+  key: SigningKey,
+  itemId: string,
+  kind: LinkTokenKind,
+  gen: number,
+  secret: string,
+): Promise<boolean> {
+  return timingSafeEqual(secret, await deriveLinkSecret(key, itemId, kind, gen));
+}
+
+/** A random secret of the link-token shape (tests, fixtures). Real secrets come from deriveLinkSecret. */
 export function mintLinkSecret(): string {
   return b64urlEncode(randomBytes(32));
 }
@@ -110,11 +134,6 @@ export function parseLinkToken(token: string): { id: string; secret: string } | 
   const secret = token.slice(dot + 1);
   if (!looksLikeId(id) || !SECRET_RE.test(secret)) return null;
   return { id, secret };
-}
-
-/** What ItemDO stores in `viewToken`/`editToken`: SHA-256 of the secret, base64url. */
-export function hashLinkSecret(secret: string): Promise<string> {
-  return sha256b64url(`toilet:link:${secret}`);
 }
 
 // ---------------------------------------------------------------------------

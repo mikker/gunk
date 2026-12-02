@@ -31,12 +31,13 @@ export type ItemMeta = {
   /** Default "none". */
   linkAccess: LinkAccess;
   /**
-   * SHA-256 (hashLinkSecret) of the view-token secret, never the secret itself.
-   * Active when linkAccess is "read" or "write". Never sent to clients.
+   * Rotation generation of the view link. Its secret is deriveLinkSecret(key, id,
+   * "view", viewTokenGen); nothing secret is stored. Active when linkAccess is
+   * "read" or "write". Rotating bumps it and accessVersion.
    */
-  viewToken: string | null;
-  /** Hash of the edit-token secret. Active when linkAccess is "write". Never sent to clients. */
-  editToken: string | null;
+  viewTokenGen: number;
+  /** Rotation generation of the edit link. Active when linkAccess is "write". */
+  editTokenGen: number;
   /** Bumped on any linkAccess or token change, and on deletion. */
   accessVersion: number;
 
@@ -66,8 +67,15 @@ export type ItemMeta = {
   updatedAt: string;
 };
 
-/** ItemMeta as the owner sees it over the API: token hashes removed. */
-export type OwnerItemMeta = Omit<ItemMeta, "viewToken" | "editToken">;
+/**
+ * ItemMeta as the owner sees it over the API: the generations replaced by the
+ * current link tokens (`<id>.<secret>`), each non-null only while active
+ * (view: linkAccess "read" or "write"; edit: "write"). Guests never see these.
+ */
+export type OwnerItemMeta = Omit<ItemMeta, "viewTokenGen" | "editTokenGen"> & {
+  viewToken: string | null;
+  editToken: string | null;
+};
 
 /** The safe subset `<root>/_meta` returns to anyone holding a capability or link token. */
 export type PublicItemMeta = Pick<
@@ -165,9 +173,10 @@ export function toIndexRow(meta: ItemMeta): IndexRow {
   };
 }
 
-export function toOwnerMeta(meta: ItemMeta): OwnerItemMeta {
-  const { viewToken: _v, editToken: _e, ...rest } = meta;
-  return rest;
+/** `tokens` are the active link tokens for the meta's current generations (null when inactive). */
+export function toOwnerMeta(meta: ItemMeta, tokens: { viewToken: string | null; editToken: string | null }): OwnerItemMeta {
+  const { viewTokenGen: _v, editTokenGen: _e, ...rest } = meta;
+  return { ...rest, viewToken: tokens.viewToken, editToken: tokens.editToken };
 }
 
 /** An API token as IndexDO stores and lists it (§3.2). The plaintext is shown once, at creation. */

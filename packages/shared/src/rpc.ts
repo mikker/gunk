@@ -3,7 +3,7 @@
 // The Worker authenticates the request (cookie, bearer, capability signature,
 // link-token shape, ID tag), then calls ItemDO / IndexDO over JS RPC. ItemDO
 // makes every item-local access decision (accessVersion fencing, link-token
-// hashes, deletingAt) itself, because only it knows the current state.
+// secrets, deletingAt) itself, because only it knows the current state.
 //
 // Every ItemDO method that can fail for a client-visible reason returns an
 // RpcResult instead of throwing: errors thrown across RPC lose their class and
@@ -49,8 +49,9 @@ export function err<T = never>(code: ErrorCode, message: string, details?: Recor
  * - owner: cookie session (scope "admin") or a bearer token of that scope;
  * - cap:   an owner capability whose signature and expiry the Worker verified;
  *          ItemDO must still compare `accessVersion` with its own;
- * - link:  a link token of the right shape for this ID; ItemDO hashes `secret`
- *          (hashLinkSecret) and compares it with viewToken / editToken.
+ * - link:  a link token of the right shape for this ID; ItemDO compares `secret`
+ *          (constant-time) with deriveLinkSecret for the current viewTokenGen /
+ *          editTokenGen.
  */
 export type Grant =
   | { kind: "owner"; scope: TokenScope }
@@ -72,8 +73,8 @@ export type Caller = {
  * | owner, scope ro               | owner   | no    |
  * | cap r="write", v current      | owner   | yes   |
  * | cap r="read",  v current      | view    | no    |
- * | link, matches editToken*      | edit    | yes   |
- * | link, matches viewToken**     | view    | no    |
+ * | link, matches edit secret*    | edit    | yes   |
+ * | link, matches view secret**   | view    | no    |
  * | cap with a stale v, or link   | -> forbidden                 |
  * |   that matches nothing        |                              |
  * | any, item deletingAt set      | -> gone                      |
@@ -106,9 +107,9 @@ export type CreateItemInput = {
 };
 
 /**
- * Plaintext link tokens (`<id>.<secret>`). Only the hashes are stored, so a token
- * is returned only when it is minted: on create/share when it didn't exist yet,
- * or when rotated. Otherwise null.
+ * The item's current link tokens (`<id>.<secret>`, secrets from deriveLinkSecret),
+ * each null unless active: view while linkAccess is "read" or "write", edit while
+ * it is "write". Same values as OwnerItemMeta.viewToken / editToken.
  */
 export type ShareTokens = { viewToken: string | null; editToken: string | null };
 

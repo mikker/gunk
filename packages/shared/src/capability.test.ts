@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  deriveLinkSecret,
   formatLinkToken,
   hashApiToken,
-  hashLinkSecret,
+  linkSecretMatches,
   isApiTokenShape,
   mintApiToken,
   mintLinkSecret,
@@ -66,10 +67,34 @@ describe("link tokens", () => {
     expect(parseLinkToken(`${id}.${secret}x`)).toBeNull();
     expect(parseLinkToken(`${id}.${secret.slice(1)}.`)).toBeNull();
   });
-  test("hash is stable and secret-specific", async () => {
-    const a = mintLinkSecret();
-    expect(await hashLinkSecret(a)).toBe(await hashLinkSecret(a));
-    expect(await hashLinkSecret(a)).not.toBe(await hashLinkSecret(mintLinkSecret()));
+  test("derived secrets are stable, token-shaped, and differ by item, kind, generation and key", async () => {
+    const s = await deriveLinkSecret(key, id, "view", 0);
+    expect(s).toHaveLength(43);
+    expect(parseLinkToken(formatLinkToken(id, s))).toEqual({ id, secret: s });
+    expect(await deriveLinkSecret(key, id, "view", 0)).toBe(s);
+    const others = [
+      await deriveLinkSecret(key, id, "edit", 0),
+      await deriveLinkSecret(key, id, "view", 1),
+      await deriveLinkSecret(key, await mintId(key), "view", 0),
+      await deriveLinkSecret(await importSigningKey("other"), id, "view", 0),
+    ];
+    expect(new Set([s, ...others]).size).toBe(5);
+  });
+  test("derived secrets don't collide with other signing purposes", async () => {
+    // Same key, same message, different purpose label (signing.ts).
+    const { hmacB64url } = await import("./signing");
+    expect(await deriveLinkSecret(key, id, "view", 0)).not.toBe(await hmacB64url(key, "cap", `${id}:view:0`));
+  });
+  test("linkSecretMatches only for the current generation", async () => {
+    const s = await deriveLinkSecret(key, id, "edit", 2);
+    expect(await linkSecretMatches(key, id, "edit", 2, s)).toBe(true);
+    expect(await linkSecretMatches(key, id, "edit", 3, s)).toBe(false);
+    expect(await linkSecretMatches(key, id, "view", 2, s)).toBe(false);
+    expect(await linkSecretMatches(key, id, "edit", 2, mintLinkSecret())).toBe(false);
+  });
+  test("deriveLinkSecret rejects a bad generation", () => {
+    expect(() => deriveLinkSecret(key, id, "view", -1)).toThrow();
+    expect(() => deriveLinkSecret(key, id, "view", 1.5)).toThrow();
   });
 });
 
@@ -80,7 +105,6 @@ describe("API tokens", () => {
     expect(isApiTokenShape(t)).toBe(true);
     expect(isApiTokenShape("ts_short")).toBe(false);
     expect(await hashApiToken(t)).toHaveLength(43);
-    expect(await hashApiToken(t)).not.toBe(await hashLinkSecret(t));
   });
   test("parseBearer", () => {
     expect(parseBearer("Bearer ts_abc")).toBe("ts_abc");
