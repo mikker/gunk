@@ -93,8 +93,10 @@ test("405 carries Allow", async () => {
   expect(r.headers.get("allow")).toBe("GET, POST");
 });
 
-test("/mcp is 501 for now", async () => {
-  expect((await call(makeEnv().env, "/mcp", { method: "POST" })).status).toBe(501);
+test("/mcp needs a bearer token", async () => {
+  const r = await call(makeEnv().env, "/mcp", { method: "POST" });
+  expect(r.status).toBe(401);
+  expect(r.headers.get("www-authenticate")).toContain("Bearer");
 });
 
 test("/_sdk.js is public JS with a long cache", async () => {

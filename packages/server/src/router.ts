@@ -12,6 +12,7 @@ import { handleApi } from "./api";
 import { handleArtifact } from "./artifact";
 import { type Ctx, makeCtx } from "./context";
 import type { Env } from "./env";
+import { handleMcp } from "./mcp";
 import { isArtifactPath, UI_HEADERS, withArtifactHeaders, withHeaders, withPrivateCache } from "./headers";
 import { sdkResponse } from "./sdk";
 
@@ -58,7 +59,7 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
     case "ui":
       return serveUi(c);
     case "mcp":
-      return withPrivateCache(errorResponse("not_implemented", "MCP is not implemented yet"));
+      return withPrivateCache(await handleMcp(c));
     case "api":
       return withPrivateCache(await handleApi(route.route, c));
     case "artifact":

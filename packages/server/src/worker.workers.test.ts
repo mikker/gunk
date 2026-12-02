@@ -425,11 +425,11 @@ describe("items over the API", () => {
 });
 
 describe("misc", () => {
-  it("serves the SDK and keeps /mcp at 501", async () => {
+  it("serves the SDK and guards /mcp with a bearer token", async () => {
     const sdk = await call("/_sdk.js");
     expect(sdk.status).toBe(200);
     expect(sdk.headers.get("Content-Type")).toContain("javascript");
-    expect((await call("/mcp", { method: "POST" })).status).toBe(501);
+    expect((await call("/mcp", { method: "POST" })).status).toBe(401);
   });
 
   it("serves the UI with the trusted CSP", async () => {
