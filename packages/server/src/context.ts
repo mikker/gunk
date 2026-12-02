@@ -3,6 +3,7 @@
 import {
   errorResponse,
   INDEX_DO_NAME,
+  LIMITS,
   type IndexDORpc,
   type ItemDORpc,
   type RpcError,
@@ -12,14 +13,14 @@ import {
 import { createRateLimiter, createTokenVerifier, signingKey, type RateLimiter, type TokenVerifier } from "./auth";
 import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
-import { LIMITS } from "@toilet/shared";
 
 export type Ctx = {
   request: Request;
   env: Env;
   exec: ExecutionContext;
   url: URL;
-  key: SigningKey;
+  /** The imported SIGNING_KEY (lazy: routes that don't sign answer without it). */
+  key: () => Promise<SigningKey>;
   /** Isolate-wide state (token cache, login limiter). */
   state: IsolateState;
 };
@@ -37,8 +38,8 @@ export function isolateState(): IsolateState {
   return isolate;
 }
 
-export async function makeCtx(request: Request, env: Env, exec: ExecutionContext): Promise<Ctx> {
-  return { request, env, exec, url: new URL(request.url), key: await signingKey(env.SIGNING_KEY), state: isolateState() };
+export function makeCtx(request: Request, env: Env, exec: ExecutionContext): Ctx {
+  return { request, env, exec, url: new URL(request.url), key: () => signingKey(env.SIGNING_KEY), state: isolateState() };
 }
 
 /**

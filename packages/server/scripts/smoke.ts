@@ -28,6 +28,9 @@ const checks: [string, number][] = [
   ["/", 302],
   ["/nope", 404],
   ["/api/items/x/nope", 404],
+  ["/_sdk.js", 200],
+  ["/api/session", 200],
+  ["/c/nope/", 404],
 ];
 
 let failed = false;
@@ -43,7 +46,9 @@ try {
   ]);
   for (const [path, want] of checks) {
     const res = await fetch(base + path, { redirect: "manual" });
-    const ok = res.status === want;
+    // Every /c and /s response is sandboxed, errors included.
+    const sandboxed = !/^\/[cs]\//.test(path) || (res.headers.get("content-security-policy") ?? "").startsWith("sandbox");
+    const ok = res.status === want && sandboxed;
     failed ||= !ok;
     console.log(`${ok ? "ok  " : "FAIL"} GET ${path} -> ${res.status} (want ${want})`);
   }

@@ -62,7 +62,10 @@ export async function putFile(opts: {
   const pre = await item.checkFileUpload(caller, { path, size });
   if (!pre.ok) return rpcError(pre.error);
 
-  const contentType = requestContentType(request) ?? contentTypeFor(path);
+  // The extension wins: fetch() labels any string body text/plain, which would
+  // turn index.html into text. The client's type is used for unknown extensions.
+  const guessed = contentTypeFor(path);
+  const contentType = guessed !== "application/octet-stream" ? guessed : (requestContentType(request) ?? guessed);
   const key = filesKey(id, path);
   let object: R2Object | null;
   try {

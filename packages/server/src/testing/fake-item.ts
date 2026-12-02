@@ -16,7 +16,9 @@ import {
   formatLinkToken,
   getItemFetchContext,
   type Grant,
-  hashLinkSecret,
+  importSigningKey,
+  linkSecretMatches,
+  deriveLinkSecret,
   type HistoryEntry,
   type ItemDORpc,
   type ItemMeta,
@@ -24,7 +26,6 @@ import {
   type Json,
   LIMITS,
   type MetaPatch,
-  mintLinkSecret,
   ok,
   type OwnerItemMeta,
   parseIfMatch,
@@ -41,6 +42,7 @@ import {
 } from "@toilet/shared";
 
 export class FakeItem implements ItemDORpc {
+  constructor(private readonly signingSecret: string) {}
   meta: ItemMeta | null = null;
   data: Json = {};
   text = "";
@@ -55,8 +57,8 @@ export class FakeItem implements ItemDORpc {
       title: input.title,
       tags: input.tags,
       linkAccess: "none",
-      viewToken: null,
-      editToken: null,
+      viewTokenGen: 0,
+      editTokenGen: 0,
       accessVersion: 0,
       pinned: input.pinned,
       expiresAt: input.expiresAt,
@@ -75,22 +77,34 @@ export class FakeItem implements ItemDORpc {
     this.text = input.body ?? "";
     this.data = input.data ?? {};
     const tokens = await this.applyShare({ linkAccess: input.linkAccess });
-    return ok({ meta: toOwnerMeta(this.meta), tokens });
+    return ok({ meta: await this.ownerMeta(), tokens });
+  }
+
+  private key() {
+    return importSigningKey(this.signingSecret);
+  }
+
+  private async tokens(): Promise<ShareTokens> {
+    const m = this.meta!;
+    const k = await this.key();
+    return {
+      viewToken: m.linkAccess !== "none" ? formatLinkToken(m.id, await deriveLinkSecret(k, m.id, "view", m.viewTokenGen)) : null,
+      editToken: m.linkAccess === "write" ? formatLinkToken(m.id, await deriveLinkSecret(k, m.id, "edit", m.editTokenGen)) : null,
+    };
+  }
+
+  private async ownerMeta(): Promise<OwnerItemMeta> {
+    return toOwnerMeta(this.meta!, await this.tokens());
   }
 
   private async applyShare(input: ShareInput): Promise<ShareTokens> {
     const m = this.meta!;
-    const tokens: ShareTokens = { viewToken: null, editToken: null };
-    const mint = async (kind: "view" | "edit") => {
-      const secret = mintLinkSecret();
-      tokens[kind === "view" ? "viewToken" : "editToken"] = formatLinkToken(m.id, secret);
-      m[kind === "view" ? "viewToken" : "editToken"] = await hashLinkSecret(secret);
-    };
-    if (input.linkAccess !== "none" && (!m.viewToken || input.rotate === "view" || input.rotate === "both")) await mint("view");
-    if (input.linkAccess === "write" && (!m.editToken || input.rotate === "edit" || input.rotate === "both")) await mint("edit");
-    if (input.linkAccess !== m.linkAccess || tokens.viewToken || tokens.editToken) m.accessVersion++;
+    const rotated = input.rotate !== undefined;
+    if (input.rotate === "view" || input.rotate === "both") m.viewTokenGen++;
+    if (input.rotate === "edit" || input.rotate === "both") m.editTokenGen++;
+    if (input.linkAccess !== m.linkAccess || rotated) m.accessVersion++;
     m.linkAccess = input.linkAccess;
-    return tokens;
+    return this.tokens();
   }
 
   /** The access table from rpc.ts. */
@@ -106,9 +120,13 @@ export class FakeItem implements ItemDORpc {
         if (grant.accessVersion !== av) return err("forbidden", "capability revoked");
         return ok(grant.role === "write" ? { role: "owner", write: true, accessVersion: av } : { role: "view", write: false, accessVersion: av });
       case "link": {
-        const h = await hashLinkSecret(grant.secret);
-        if (m.linkAccess === "write" && h === m.editToken) return ok({ role: "edit", write: true, accessVersion: av });
-        if (m.linkAccess !== "none" && h === m.viewToken) return ok({ role: "view", write: false, accessVersion: av });
+        const k = await this.key();
+        if (m.linkAccess === "write" && (await linkSecretMatches(k, m.id, "edit", m.editTokenGen, grant.secret))) {
+          return ok({ role: "edit", write: true, accessVersion: av });
+        }
+        if (m.linkAccess !== "none" && (await linkSecretMatches(k, m.id, "view", m.viewTokenGen, grant.secret))) {
+          return ok({ role: "view", write: false, accessVersion: av });
+        }
         return err("forbidden", "invalid link");
       }
     }
@@ -130,14 +148,14 @@ export class FakeItem implements ItemDORpc {
 
   async getMeta(caller: Caller): Promise<RpcResult<OwnerItemMeta>> {
     const r = await this.need(caller, { owner: true });
-    return r.ok ? ok(toOwnerMeta(this.meta!)) : r;
+    return r.ok ? ok(await this.ownerMeta()) : r;
   }
   async getItem(caller: Caller, opts: { body: boolean; data: boolean }): Promise<RpcResult<ItemSnapshot>> {
     const r = await this.need(caller, { owner: true });
     if (!r.ok) return r;
     const m = this.meta!;
     return ok({
-      meta: toOwnerMeta(m),
+      meta: await this.ownerMeta(),
       files: [...this.files.values()],
       textRev: m.textRev,
       dataRev: m.dataRev,
@@ -150,13 +168,13 @@ export class FakeItem implements ItemDORpc {
     if (!r.ok) return r;
     Object.assign(this.meta!, patch);
     this.meta!.metaVersion++;
-    return ok(toOwnerMeta(this.meta!));
+    return ok(await this.ownerMeta());
   }
   async share(caller: Caller, input: ShareInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>> {
     const r = await this.need(caller, { owner: true, write: true });
     if (!r.ok) return r;
     const tokens = await this.applyShare(input);
-    return ok({ meta: toOwnerMeta(this.meta!), tokens });
+    return ok({ meta: await this.ownerMeta(), tokens });
   }
   async openCapability(caller: Caller, _role: CapabilityRole): Promise<RpcResult<{ accessVersion: number }>> {
     const r = await this.need(caller, { owner: true });

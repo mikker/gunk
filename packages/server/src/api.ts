@@ -10,7 +10,7 @@
 //   GET    /api/items/:item          { item, files, textRev, dataRev, body, data }   (?body=0, ?data=0 to skip)
 //   PATCH  /api/items/:item          { item }
 //   DELETE /api/items/:item          202 { deletingAt }
-//   POST   /api/items/:item/share    { item, viewUrl, editUrl }   (a URL is null unless its token was just minted)
+//   POST   /api/items/:item/share    { item, viewUrl, editUrl }   (a URL is null while that link is inactive)
 //   POST   /api/items/:item/open     { url, expiresAt, role }
 //   GET    /api/items/:item/history  HistoryEntry[]
 //   POST   /api/items/:item/restore  { textRev, dataRev }
@@ -161,7 +161,7 @@ export async function authenticate(c: Ctx): Promise<Principal> {
     if (!v) throw new ToiletError("unauthorized", "invalid token");
     return { scope: v.scope, by: attribution(v.actor, c.request), via: v.via, ...(v.tokenId ? { tokenId: v.tokenId } : {}) };
   }
-  if (await hasSession(c.request, c.key)) {
+  if (await hasSession(c.request, await c.key())) {
     const problem = sameOriginProblem(c.request, c.url);
     if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
     return { scope: "admin", by: attribution("owner", c.request, "web"), via: "session" };
@@ -193,7 +193,7 @@ async function sessionLogin(c: Ctx): Promise<Response> {
   if (typeof b.password !== "string" || !c.env.OWNER_PASSWORD || !(await sameSecret(b.password, c.env.OWNER_PASSWORD))) {
     throw new ToiletError("unauthorized", "wrong password");
   }
-  const value = await signSession(c.key, Date.now() + LIMITS.sessionTtlMs);
+  const value = await signSession(await c.key(), Date.now() + LIMITS.sessionTtlMs);
   return json({ authenticated: true, actor: "owner", scope: "admin", via: "session" }, 200, {
     "Set-Cookie": sessionSetCookie(value, { secure: isHttps(c.url), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 }),
   });
@@ -211,7 +211,7 @@ async function sessionLogout(c: Ctx): Promise<Response> {
 /** `:idOrSlug` -> a verified ID. IDs are checked by tag (no DO is touched for a forged one); slugs go through IndexDO. */
 export async function resolveItem(c: Ctx, idOrSlug: string): Promise<string> {
   if (looksLikeId(idOrSlug)) {
-    if (await verifyId(c.key, idOrSlug)) return idOrSlug;
+    if (await verifyId(await c.key(), idOrSlug)) return idOrSlug;
   } else if (isValidSlug(idOrSlug)) {
     const id = await indexStub(c.env).resolveSlug(idOrSlug);
     if (id) return id;
@@ -232,7 +232,7 @@ async function createItem(c: Ctx, p: Principal): Promise<Response> {
   if (b.body !== undefined && typeof b.body !== "string") throw new ToiletError("bad_request", "body must be a string");
   if (b.data !== undefined && !isJson(b.data)) throw new ToiletError("bad_request", "data must be JSON");
 
-  const id = await mintId(c.key);
+  const id = await mintId(await c.key());
   const index = indexStub(c.env);
   if (slug) unwrap(await index.claimSlug(slug, id));
 
@@ -333,7 +333,7 @@ async function openItem(c: Ctx, id: string, caller: Caller, p: Principal): Promi
   }
   const { accessVersion } = unwrap(await itemStub(c.env, id).openCapability(caller, role));
   const e = Math.floor((Date.now() + ttlMs) / 1000);
-  const cap = await signCapability(c.key, { i: id, r: role, v: accessVersion, e });
+  const cap = await signCapability(await c.key(), { i: id, r: role, v: accessVersion, e });
   return json({ url: `${c.url.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
 }
 

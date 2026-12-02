@@ -22,7 +22,7 @@ export async function handle(request: Request, env: Env, exec: ExecutionContext)
   let res: Response;
   try {
     const route = matchRoute(request.method, url.pathname);
-    res = await respond(route, await makeCtx(request, env, exec));
+    res = await respond(route, makeCtx(request, env, exec));
   } catch (e) {
     res = toErrorResponse(e);
   }

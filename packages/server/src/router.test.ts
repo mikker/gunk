@@ -44,7 +44,7 @@ function makeEnv() {
       },
       get(id: { name: string }) {
         let f = items.get(id.name);
-        if (!f) items.set(id.name, (f = new FakeItem()));
+        if (!f) items.set(id.name, (f = new FakeItem(SIGNING_KEY)));
         return f;
       },
     },

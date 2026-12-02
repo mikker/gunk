@@ -8,15 +8,16 @@
     "dev:celld": "celld dev .",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts'",
+    "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts' && bun run test:workers",
     "smoke": "bun scripts/smoke.ts",
-    "smoke:celld": "bun scripts/smoke.ts --celld"
+    "smoke:celld": "bun scripts/smoke.ts --celld",
+    "test:workers": "TOILET_FAKE_ITEMDO=1 vitest run"
   },
   "dependencies": {
     "@toilet/shared": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/vitest-plugin": "^1.10.2",
     "@cloudflare/workers-types": "^5.20261201.1",
     "esbuild": "^0.28.2",
     "vitest": "^4.1.0",
