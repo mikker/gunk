@@ -155,7 +155,7 @@ a contract change; mention it when you report.
 - **Lane B:** `server/src/item-do.ts` (+ `body.ts`, `data.ts`, its tests).
 - **Lane C:** `server/src/index.ts`, `router.ts`, `index-do.ts`, `auth.ts`,
   `headers.ts`, `files.ts`, `sdk.ts`.
-- Wave 2: D `mcp.ts`; E `packages/cli`; F `packages/web`.
+- Wave 2: D `mcp.ts`, `mcp-tools.ts`; E `packages/cli`; F `packages/web`.
 
 ## How lanes land work
 
