@@ -22,7 +22,7 @@ import {
 import { bodyText, decodeYMessage, encodeAwareness, encodeAwarenessFrame, encodeStep1, encodeStep2, encodeUpdate, decodeAwareness } from "./body";
 import type { ItemDO } from "./item-do";
 
-const key = await importSigningKey("test-signing-key");
+const key = await importSigningKey(env.SIGNING_KEY);
 const owner: Caller = { grant: { kind: "owner", scope: "admin" }, by: { actor: "owner", harness: "test" } };
 
 // ItemDORpc rather than DurableObjectStub<ItemDO>: the Rpc type mapping over the

@@ -323,12 +323,13 @@ describe("IndexDO", () => {
     expect(await ix.upsert(row(A, 2, { title: "same" }))).toEqual({ applied: false });
     expect(await ix.upsert(row(A, 1, { title: "older" }))).toEqual({ applied: false });
     expect(await ix.upsert(row(A, 3, { title: "newer" }))).toEqual({ applied: true });
-    expect((await ix.list({})).items.map((r) => r.title)).toEqual(["newer"]);
+    const own = async () => (await ix.list({})).items.filter((r) => r.id === A);
+    expect((await own()).map((r) => r.title)).toEqual(["newer"]);
 
     await ix.tombstone(A, "2026-01-02T00:00:00.000Z");
     expect(await ix.isTombstoned(A)).toBe(true);
     expect(await ix.upsert(row(A, 99))).toEqual({ applied: false });
-    expect((await ix.list({})).items).toEqual([]);
+    expect(await own()).toEqual([]);
   });
 
   it("lists newest first with a cursor, and filters", async () => {

@@ -11,7 +11,7 @@
     "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts' && bun run test:workers",
     "smoke": "bun scripts/smoke.ts",
     "smoke:celld": "bun scripts/smoke.ts --celld",
-    "test:workers": "TOILET_FAKE_ITEMDO=1 vitest run"
+    "test:workers": "vitest run"
   },
   "dependencies": {
     "@toilet/shared": "workspace:*",
