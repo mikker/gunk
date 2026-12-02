@@ -106,9 +106,11 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
 - **Small modules,** one concern each. Prefer plain functions over classes.
 - **Tests next to code:** `foo.ts` → `foo.test.ts`, run by `bun test`.
   Tests that need workerd (Durable Objects, R2, WebSockets) are named
-  `*.workers.test.ts`; `bun test` skips them, and the lane that adds them
-  wires a vitest (`@cloudflare/vitest-pool-workers`) run into the package's
-  `test` script.
+  `*.workers.test.ts`; `bun test` skips them. In `packages/server` they run
+  under vitest with `@cloudflare/vitest-plugin` (`vitest.config.ts`,
+  `bun run test:workers`, part of `test`). Not the deprecated
+  `@cloudflare/vitest-pool-workers`: its workerd is too old for our
+  `compatibility_date`.
 - **Web platform only in `shared` and `server`:** WebCrypto, `fetch`,
   streams, `TextEncoder`. No `node:*`, no `Buffer`, no `nodejs_compat`. Code
   must run on Workers and celld alike.
