@@ -349,6 +349,8 @@ describe("data", () => {
     const hello = json(a)[0]!;
     expect(hello).toMatchObject({ type: "hello", role: "edit", data: { n: 0 }, text: "hi", dataRev: 0 });
     expect(json(v)[0]).toMatchObject({ type: "hello", role: "view", data: { n: 0 }, text: null });
+    // a hears about v joining.
+    await until(() => json(a).some((m) => m.type === "presence" && m.peers.length === 2));
 
     a.ws.send(JSON.stringify({ type: "op", id: "c1", op: "set", path: "/n", value: 1 }));
     await until(() => json(a).some((m) => m.type === "ack"));
@@ -377,6 +379,13 @@ describe("data", () => {
     a.ws.send(JSON.stringify({ type: "presence", state: { name: "Ann" } }));
     await until(() => json(a).some((m) => m.type === "presence" && m.peers.some((p) => p.state.name === "Ann")));
     expect(json(v).some((m) => m.type === "presence")).toBe(false);
+
+    // and about v leaving.
+    v.ws.close(1000);
+    await until(() => {
+      const last = json(a).filter((m) => m.type === "presence").at(-1);
+      return last?.type === "presence" && last.peers.length === 1;
+    });
   });
 
   test("hello sets tooLarge instead of inlining big data", async () => {

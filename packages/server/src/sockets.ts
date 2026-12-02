@@ -104,7 +104,7 @@ export class SocketHub implements Broadcaster {
     }
     if (subs.has("presence")) hello.peers = this.peers();
     send(server, hello);
-    this.broadcastPresence(server);
+    this.broadcastPresence({ skip: server });
   }
 
   count(): number {
@@ -199,7 +199,7 @@ export class SocketHub implements Broadcaster {
         if (small) att.presence = msg.state;
         else delete att.presence;
         ws.serializeAttachment(att);
-        this.broadcastPresence(null);
+        this.broadcastPresence();
         return;
       }
     }
@@ -255,7 +255,7 @@ export class SocketHub implements Broadcaster {
       for (const peer of this.sockets("yjs", ws)) peer.send(frame);
     } else {
       this.presence.delete(att.peerId);
-      this.broadcastPresence(ws);
+      this.broadcastPresence({ gone: ws });
     }
   }
 
@@ -297,7 +297,7 @@ export class SocketHub implements Broadcaster {
     att.write = access.write;
     att.accessVersion = access.accessVersion;
     ws.serializeAttachment(att);
-    if (roleChanged && att.protocol === "json") this.broadcastPresence(null);
+    if (roleChanged && att.protocol === "json") this.broadcastPresence();
     return true;
   }
 
@@ -350,10 +350,11 @@ export class SocketHub implements Broadcaster {
     });
   }
 
-  private broadcastPresence(except: WebSocket | null): void {
-    const targets = this.subscribers("presence", except);
+  /** `skip`: a socket that already has the list (it just got hello). `gone`: one that is leaving. */
+  private broadcastPresence(opts: { skip?: WebSocket; gone?: WebSocket } = {}): void {
+    const targets = this.subscribers("presence", opts.gone ?? null).filter((ws) => ws !== opts.skip);
     if (targets.length === 0) return;
-    const s = JSON.stringify({ type: "presence", peers: this.peers(except) });
+    const s = JSON.stringify({ type: "presence", peers: this.peers(opts.gone ?? null) });
     for (const ws of targets) ws.send(s);
   }
 
