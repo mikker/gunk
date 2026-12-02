@@ -104,6 +104,28 @@ async function flow(): Promise<void> {
 
   const text = await fetch(`${base}${cap}_text`);
   step("read _text through /c", text.status === 200 && (await text.text()) === body, `-> ${text.status}`);
+
+  await mcp(vars, step);
+}
+
+/** MCP over the bootstrap token: initialize, then tools/list. */
+async function mcp(vars: string, step: (label: string, ok: boolean, detail?: string) => void): Promise<void> {
+  const token = /^BOOTSTRAP_TOKEN=(.*)$/m.exec(vars)?.[1]?.trim() ?? "";
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+  const send = (msg: object, extra: Record<string, string> = {}) =>
+    fetch(`${base}/mcp`, { method: "POST", headers: { ...headers, ...extra }, body: JSON.stringify({ jsonrpc: "2.0", ...msg }) });
+
+  const init = await send({ id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "smoke", version: "0" } } });
+  const initBody = (await init.json()) as { result?: { protocolVersion?: string } };
+  step("MCP initialize", init.status === 200 && initBody.result?.protocolVersion === "2025-11-25", `-> ${init.status}`);
+
+  const v = { "MCP-Protocol-Version": "2025-11-25" };
+  const note = await send({ method: "notifications/initialized" }, v);
+  step("MCP notifications/initialized", note.status === 202, `-> ${note.status}`);
+
+  const list = await send({ id: 2, method: "tools/list" }, v);
+  const tools = ((await list.json()) as { result?: { tools?: { name: string }[] } }).result?.tools ?? [];
+  step("MCP tools/list", list.status === 200 && tools.length === 7, `-> ${list.status}, ${tools.length} tools`);
 }
 
 console.log(failed ? "smoke: FAILED" : `smoke: ${celld ? "celld" : "wrangler"} dev boots and routes`);
