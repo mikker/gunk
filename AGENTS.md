@@ -1,0 +1,169 @@
+# Toilet Store: agent guide
+
+Self-hosted, agent-first artifact and collaborative-document store. **Read
+[PLAN.md](PLAN.md) first.** Its §0 decisions (D1–D9) are settled; don't
+relitigate them in code or review.
+
+## Layout
+
+```
+packages/
+  shared/   @toilet/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
+  server/   @toilet/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
+  web/      @toilet/web: dashboard UI at /_/ (stub; builds into server/public/_/)
+  cli/      @toilet/cli: the `toilet` CLI + SKILL.md (stub)
+```
+
+Packages import shared as `@toilet/shared` (TypeScript source, no build step).
+
+## Check commands
+
+Run from the repo root. All three must pass before you land.
+
+```bash
+bun install
+bun run typecheck   # tsc --noEmit in every package (strict)
+bun run test        # bun test in every package
+bun run smoke       # boots `wrangler dev`, checks it routes, stops it
+```
+
+`bun run check` runs typecheck + test. There is no linter.
+
+Optional: `bun run smoke:celld` does the same smoke test on celld (needs
+`celld` on PATH; see below).
+
+## Running locally
+
+```bash
+cp packages/server/.dev.vars.example packages/server/.dev.vars   # once
+bun run dev            # wrangler dev, http://127.0.0.1:8787 (add -- --port N to change it)
+bun run dev:celld      # celld dev,    http://127.0.0.1:9876 (add -- --port N)
+```
+
+Both read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
+`BOOTSTRAP_TOKEN` and `SIGNING_KEY`.
+
+## celld
+
+[celld](https://github.com/denoland/celld) runs this same `wrangler.jsonc` on
+your own machines (one binary + an S3-compatible bucket). A reference checkout
+lives at `~/.cache/checkouts/github.com/denoland/celld` (see its `docs/`).
+
+**Install** (user-local, `~/.local/bin`):
+
+```bash
+curl -fsSL https://celld.dev/install.sh | sh
+```
+
+`celld deploy` and `celld dev` bundle Worker code with `esbuild` from PATH.
+It's a devDependency of `@toilet/server`, and `bun run …` puts it on PATH.
+
+**Local dev** needs no bucket or Docker: `bun run dev:celld` runs
+`celld dev .` in `packages/server`. State persists in
+`packages/server/.celld/dev` (git-ignored); `celld dev --clean` wipes it.
+Use `--host 0.0.0.0` to listen beyond loopback.
+
+**Production** (one node; add nodes against the same bucket for faster writes):
+
+```bash
+cd packages/server
+celld deploy . --bucket s3://BUCKET [--endpoint https://… --region auto]
+celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
+  --internal-listen 10.0.0.12:8081 --advertise 10.0.0.12:8081
+```
+
+- celld does not terminate TLS: front it with Caddy, `tailscale serve` or
+  Cloudflare (PLAN §4.6).
+- Set `CELLD_LTX_RETENTION_SECS`, or the bucket keeps every old epoch (PLAN §10).
+- **Secrets:** `celld deploy` does not read `.dev.vars` and has no
+  `secret put`. Only `vars` from the config reach the Worker, so a production
+  celld deploy must inject `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` and
+  `SIGNING_KEY` into `vars` of a deploy-time copy of `wrangler.jsonc` that is
+  never committed. (Open: a `scripts/celld-deploy` that does this.)
+
+**Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):
+
+- Top-level keys only from: `$schema`, `name`, `main`, `no_bundle`,
+  `compatibility_date`, `compatibility_flags`, `durable_objects`,
+  `migrations`, `assets`, `services`, `triggers`, `vars`, `d1_databases`,
+  `kv_namespaces`, `queues`, `workflows`, `r2_buckets`, `worker_loaders`,
+  `containers`, `define`, `rules`. No `routes`, `observability`, `dev`,
+  `account_id`, `env`.
+- `assets` only takes `directory`, `binding`, `html_handling`,
+  `not_found_handling`, `run_worker_first`. No `.assetsignore`.
+- celld honors only the compatibility flags it knows, which is why
+  `delete_all_deletes_alarm` is listed explicitly. Wrangler warns that it is
+  the default since 2026-02-24; keep it anyway.
+- celld differences to remember: it strips `Content-Length` from responses;
+  `performance.now()` only advances at I/O; socket handlers run
+  concurrently, so there is no `await` between receiving a frame and applying
+  it (D2); hibernated cells can move between nodes, closing sockets with 1012.
+
+## House rules
+
+- **TypeScript, strict** (`tsconfig.json` at the root; packages extend it).
+  `noUncheckedIndexedAccess` is on. No `any` without a comment saying why.
+- **Small modules,** one concern each. Prefer plain functions over classes.
+- **Tests next to code:** `foo.ts` → `foo.test.ts`, run by `bun test`.
+  Tests that need workerd (Durable Objects, R2, WebSockets) are named
+  `*.workers.test.ts`; `bun test` skips them, and the lane that adds them
+  wires a vitest (`@cloudflare/vitest-pool-workers`) run into the package's
+  `test` script.
+- **Web platform only in `shared` and `server`:** WebCrypto, `fetch`,
+  streams, `TextEncoder`. No `node:*`, no `Buffer`, no `nodejs_compat`. Code
+  must run on Workers and celld alike.
+- **Minimal dependencies.** Ask before adding one to `shared` (it has none) or
+  `server`.
+- **Errors** use the envelope in `shared/src/errors.ts`
+  (`{ error: { code, message, details? } }`). DO methods return
+  `RpcResult` rather than throwing for client-visible failures.
+- Don't create Durable Objects on reads (D7): check the ID tag (`verifyId`)
+  before `env.ITEMS.idFromName(id)`.
+
+## Contracts (frozen)
+
+Lanes B and C (and later D, E, F) build in parallel against these. **Changing
+any of them needs the Lead's sign-off first.** Ask in the Lead thread with
+the proposed diff and why; land an approved change in its own commit whose
+subject starts with `contract:`.
+
+| Contract | File |
+|---|---|
+| Domain types: `ItemMeta`, `LinkAccess`, `Attribution`, `Role`, `FileEntry`, `IndexRow`, … | `packages/shared/src/types.ts` |
+| HTTP error envelope and codes | `packages/shared/src/errors.ts` |
+| Item ID format (`mintId`, `verifyId`), slugs | `packages/shared/src/id.ts` |
+| Owner capability, link token, API token formats | `packages/shared/src/capability.ts` |
+| Session cookie | `packages/shared/src/session.ts` |
+| HMAC key and purpose labels | `packages/shared/src/signing.ts` |
+| Route table and matcher | `packages/shared/src/routes.ts` |
+| File path normalization, reserved root names | `packages/shared/src/paths.ts` |
+| JSON pointer / merge-patch / data ops | `packages/shared/src/json.ts` |
+| TTL parser | `packages/shared/src/ttl.ts` |
+| Limits | `packages/shared/src/limits.ts` |
+| ETags, `If-Match` | `packages/shared/src/http.ts` |
+| `_ws` JSON protocol, close codes | `packages/shared/src/protocol.ts` |
+| `ItemDORpc`, `IndexDORpc`, `Grant`/`Caller`, `ItemFetchContext` | `packages/shared/src/rpc.ts` |
+| Bindings and secrets | `packages/server/src/env.ts`, `packages/server/wrangler.jsonc` |
+
+Adding a new helper to `shared` that doesn't change an existing export is not
+a contract change; mention it when you report.
+
+### Who owns what
+
+- **Lane B:** `server/src/item-do.ts` (+ `body.ts`, `data.ts`, its tests).
+- **Lane C:** `server/src/index.ts`, `router.ts`, `index-do.ts`, `auth.ts`,
+  `headers.ts`, `files.ts`, `sdk.ts`.
+- Wave 2: D `mcp.ts`; E `packages/cli`; F `packages/web`.
+
+## How lanes land work
+
+1. Work on your own worktree branch, starting from the current local `main`.
+2. Commit in logical chunks. Subjects: short, imperative, capitalized, no
+   prefix (e.g. `Add ItemDO data ops`), except `contract:` for an approved
+   contract change.
+3. Before landing: `git rebase main` (or merge `main` in), then
+   `bun install && bun run typecheck && bun run test && bun run smoke`, all green.
+4. Merge into local `main` in `/home/mikker/dev/toilet-store`
+   (fast-forward, or a merge commit). **Never push** anywhere.
+5. Report to the Lead: what landed, the check results, and any decisions or
+   open questions.

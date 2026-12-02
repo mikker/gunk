@@ -8,7 +8,7 @@
     "dev:celld": "celld dev .",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test src",
+    "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts'",
     "smoke": "bun scripts/smoke.ts",
     "smoke:celld": "bun scripts/smoke.ts --celld"
   },
