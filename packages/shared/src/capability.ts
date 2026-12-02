@@ -1,0 +1,145 @@
+// Credentials that appear in URLs and headers (PLAN §2.2, §4.2).
+//
+// Owner capability:  /c/<cap>/…   cap = b64url(JSON {i, r, v, e}) + "." + sig
+// Link token:        /s/<token>/… token = <id> + "." + <secret>
+// API token:         Authorization: Bearer ts_<secret>
+
+import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, sha256b64url, timingSafeEqual, utf8 } from "./encoding";
+import { looksLikeId } from "./id";
+import { hmacB64url, type SigningKey } from "./signing";
+import type { CapabilityRole } from "./types";
+
+// ---------------------------------------------------------------------------
+// Owner capability
+
+/** Signature length: 22 base64url chars = 132 bits of HMAC-SHA256. */
+export const CAP_SIG_LENGTH = 22;
+
+export type CapabilityPayload = {
+  /** Item ID (signed form, 32 chars). */
+  i: string;
+  /** Role granted. */
+  r: CapabilityRole;
+  /** The item's `accessVersion` when minted. ItemDO rejects a mismatch (fencing). */
+  v: number;
+  /** Expiry, seconds since epoch. */
+  e: number;
+};
+
+export type CapabilityCheck =
+  | { ok: true; payload: CapabilityPayload }
+  | { ok: false; reason: "malformed" | "bad_signature" | "expired" };
+
+/** Signs an owner capability. The caller picks `e` (default lifetime: LIMITS.ownerCapTtlMs). */
+export async function signCapability(key: SigningKey, payload: CapabilityPayload): Promise<string> {
+  if (!isPayload(payload)) throw new TypeError("signCapability: bad payload");
+  const body = b64urlEncode(utf8(JSON.stringify({ i: payload.i, r: payload.r, v: payload.v, e: payload.e })));
+  return `${body}.${await hmacB64url(key, "cap", body, CAP_SIG_LENGTH)}`;
+}
+
+/** Parses without checking the signature. Never trust the result: use verifyCapability. */
+export function parseCapability(cap: string): { body: string; sig: string; payload: CapabilityPayload } | null {
+  const dot = cap.indexOf(".");
+  if (dot <= 0 || dot !== cap.lastIndexOf(".")) return null;
+  const body = cap.slice(0, dot);
+  const sig = cap.slice(dot + 1);
+  if (sig.length !== CAP_SIG_LENGTH) return null;
+  const bytes = b64urlDecode(body);
+  if (!bytes || b64urlDecode(sig) === null) return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(fromUtf8(bytes));
+  } catch {
+    return null;
+  }
+  return isPayload(payload) ? { body, sig, payload } : null;
+}
+
+/**
+ * Checks shape, signature and expiry. It does NOT check `accessVersion` or
+ * deletion: only ItemDO knows those, so it must compare `payload.v` itself.
+ */
+export async function verifyCapability(
+  key: SigningKey,
+  cap: string,
+  nowMs: number = Date.now(),
+): Promise<CapabilityCheck> {
+  const parsed = parseCapability(cap);
+  if (!parsed) return { ok: false, reason: "malformed" };
+  const expected = await hmacB64url(key, "cap", parsed.body, CAP_SIG_LENGTH);
+  if (!timingSafeEqual(parsed.sig, expected)) return { ok: false, reason: "bad_signature" };
+  if (parsed.payload.e * 1000 <= nowMs) return { ok: false, reason: "expired" };
+  return { ok: true, payload: parsed.payload };
+}
+
+function isPayload(p: unknown): p is CapabilityPayload {
+  if (typeof p !== "object" || p === null) return false;
+  const o = p as Record<string, unknown>;
+  return (
+    Object.keys(o).length === 4 &&
+    typeof o.i === "string" &&
+    looksLikeId(o.i) &&
+    (o.r === "read" || o.r === "write") &&
+    Number.isSafeInteger(o.v) &&
+    (o.v as number) >= 0 &&
+    Number.isSafeInteger(o.e) &&
+    (o.e as number) > 0
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Link tokens: <id>.<secret>
+
+/** 32 random bytes as base64url. */
+export const LINK_SECRET_LENGTH = 43;
+const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+
+export function mintLinkSecret(): string {
+  return b64urlEncode(randomBytes(32));
+}
+
+export function formatLinkToken(id: string, secret: string): string {
+  return `${id}.${secret}`;
+}
+
+/** Splits a link token. Checks shape only; the ID tag and the secret are checked later. */
+export function parseLinkToken(token: string): { id: string; secret: string } | null {
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const id = token.slice(0, dot);
+  const secret = token.slice(dot + 1);
+  if (!looksLikeId(id) || !SECRET_RE.test(secret)) return null;
+  return { id, secret };
+}
+
+/** What ItemDO stores in `viewToken`/`editToken`: SHA-256 of the secret, base64url. */
+export function hashLinkSecret(secret: string): Promise<string> {
+  return sha256b64url(`toilet:link:${secret}`);
+}
+
+// ---------------------------------------------------------------------------
+// API tokens: ts_<secret>
+
+export const API_TOKEN_PREFIX = "ts_";
+const API_TOKEN_RE = /^ts_[A-Za-z0-9_-]{43}$/;
+
+export function mintApiToken(): string {
+  return API_TOKEN_PREFIX + b64urlEncode(randomBytes(32));
+}
+
+/** Shape check for minted tokens. (BOOTSTRAP_TOKEN is compared verbatim, not through this.) */
+export function isApiTokenShape(token: string): boolean {
+  return API_TOKEN_RE.test(token);
+}
+
+/** What IndexDO stores in `tokens.token_hash`, and what the Worker caches. */
+export function hashApiToken(token: string): Promise<string> {
+  return sha256b64url(`toilet:api:${token}`);
+}
+
+/** Extracts the token from `Authorization: Bearer <token>`. */
+export function parseBearer(header: string | null | undefined): string | null {
+  if (!header) return null;
+  const m = /^Bearer[ ]+(\S+)$/i.exec(header.trim());
+  return m ? m[1]! : null;
+}

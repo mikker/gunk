@@ -1,0 +1,328 @@
+// The route table (PLAN §4.2, §4.3, §5). FROZEN: changing it needs the Lead's sign-off.
+//
+//   /                         -> redirect /_/
+//   /_ , /_/*                 trusted UI (cookie)            kind "ui"
+//   /_sdk.js                  artifact SDK                   kind "sdk"
+//   /api/*                    control API (bearer | cookie)  kind "api"
+//   /mcp                      MCP (bearer)                   kind "mcp"
+//   /c/<cap>/…                owner capability artifact      kind "artifact"
+//   /s/<id>.<secret>/…        link-token artifact            kind "artifact"
+//
+// matchRoute() takes the raw (still percent-encoded) URL pathname and does all
+// decoding itself. It checks shapes only: signatures, ID tags and access are the
+// handlers' job.
+
+import { parseCapability, parseLinkToken } from "./capability";
+import { normalizeFilePath, RESERVED_ROOT_NAMES } from "./paths";
+
+export { RESERVED_ROOT_NAMES };
+
+/** First path segments the Worker owns. Nothing else is served at the top level. */
+export const TOP_LEVEL = {
+  ui: "_",
+  sdk: "_sdk.js",
+  api: "api",
+  mcp: "mcp",
+  cap: "c",
+  link: "s",
+} as const;
+
+// ---------------------------------------------------------------------------
+// Route shapes
+
+export type HttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
+
+/** `item` is the raw `:idOrSlug` (decoded). Resolve it with looksLikeId/verifyId or IndexDO. */
+export type ApiRoute =
+  | { name: "session.get" } //            GET    /api/session          who am I (owner cookie or bearer)
+  | { name: "session.login" } //          POST   /api/session          { password } -> Set-Cookie
+  | { name: "session.logout" } //         DELETE /api/session
+  | { name: "items.create" } //           POST   /api/items
+  | { name: "items.list" } //             GET    /api/items
+  | { name: "item.get"; item: string } // GET    /api/items/:item
+  | { name: "item.patch"; item: string } // PATCH /api/items/:item
+  | { name: "item.delete"; item: string } // DELETE /api/items/:item  -> 202
+  | { name: "item.share"; item: string } // POST /api/items/:item/share
+  | { name: "item.open"; item: string } // POST  /api/items/:item/open
+  | { name: "item.history"; item: string } // GET /api/items/:item/history
+  | { name: "item.restore"; item: string } // POST /api/items/:item/restore
+  | { name: "item.file"; item: string; path: string } // PUT|DELETE /api/items/:item/files/*path (normalized)
+  | { name: "item.data"; item: string; pointer: string } // GET|PUT|PATCH|POST|DELETE /api/items/:item/data[/*ptr]
+  | { name: "item.text"; item: string } // GET|PUT /api/items/:item/text
+  | { name: "item.text_patch"; item: string } // POST /api/items/:item/text/patch
+  | { name: "tokens.create" } //          POST   /api/tokens
+  | { name: "tokens.list" } //            GET    /api/tokens
+  | { name: "tokens.delete"; tokenId: string }; // DELETE /api/tokens/:id
+
+export type ApiRouteName = ApiRoute["name"];
+
+/** Methods each API route accepts (HEAD is accepted wherever GET is). */
+export const API_METHODS: Record<ApiRouteName, readonly HttpMethod[]> = {
+  "session.get": ["GET"],
+  "session.login": ["POST"],
+  "session.logout": ["DELETE"],
+  "items.create": ["POST"],
+  "items.list": ["GET"],
+  "item.get": ["GET"],
+  "item.patch": ["PATCH"],
+  "item.delete": ["DELETE"],
+  "item.share": ["POST"],
+  "item.open": ["POST"],
+  "item.history": ["GET"],
+  "item.restore": ["POST"],
+  "item.file": ["PUT", "DELETE"],
+  "item.data": ["GET", "PUT", "PATCH", "POST", "DELETE"],
+  "item.text": ["GET", "PUT"],
+  "item.text_patch": ["POST"],
+  "tokens.create": ["POST"],
+  "tokens.list": ["GET"],
+  "tokens.delete": ["DELETE"],
+};
+
+/** How an artifact request authenticates. Neither is verified by the matcher. */
+export type ArtifactAuth =
+  | { kind: "cap"; cap: string }
+  | { kind: "link"; token: string; id: string; secret: string };
+
+/** What an artifact request addresses, relative to its item root. */
+export type ArtifactTarget =
+  | { kind: "index" } //                         <root>/
+  | { kind: "meta" } //                          <root>/_meta
+  | { kind: "data"; pointer: string } //         <root>/_data[/*ptr]
+  | { kind: "text" } //                          <root>/_text
+  | { kind: "text_patch" } //                    <root>/_text/patch
+  | { kind: "ws" } //                            <root>/_ws   (JSON protocol)
+  | { kind: "yjs" } //                           <root>/_yjs  (y-websocket)
+  | { kind: "file"; path: string } //            <root>/<path>; "<dir>/" means "<dir>/index.html"
+  | { kind: "bad_path"; reason: string } //      a file path normalizeFilePath rejected -> 400
+  | { kind: "not_found" }; //                    e.g. <root>/_meta/x -> 404
+
+export type ArtifactTargetKind = ArtifactTarget["kind"];
+
+/** Methods each artifact target accepts, besides OPTIONS (CORS preflight, always allowed). */
+export const ARTIFACT_METHODS: Record<ArtifactTargetKind, readonly HttpMethod[]> = {
+  index: ["GET", "HEAD"],
+  meta: ["GET", "HEAD"],
+  data: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+  text: ["GET", "HEAD", "PUT"],
+  text_patch: ["POST"],
+  ws: ["GET"],
+  yjs: ["GET"],
+  file: ["GET", "HEAD"],
+  bad_path: ["GET", "HEAD"],
+  not_found: ["GET", "HEAD"],
+};
+
+export type Route =
+  | { kind: "redirect"; location: string; status: 301 | 302 }
+  | { kind: "ui"; path: string } //                 /_/<path> (path has no leading "/")
+  | { kind: "sdk" }
+  | { kind: "mcp" }
+  | { kind: "api"; route: ApiRoute }
+  | {
+      kind: "artifact";
+      auth: ArtifactAuth;
+      /** "/c/<cap>" or "/s/<token>", raw, no trailing slash. The SDK finds it as the first two segments. */
+      root: string;
+      target: ArtifactTarget;
+    }
+  | { kind: "method_not_allowed"; allow: readonly HttpMethod[] }
+  | { kind: "bad_request"; reason: string }
+  | { kind: "not_found" };
+
+// ---------------------------------------------------------------------------
+// Matcher
+
+/**
+ * Matches a request. `pathname` is `new URL(request.url).pathname`, undecoded.
+ * API routes are method-checked here; artifact routes are not (use
+ * ARTIFACT_METHODS in the handler, after answering OPTIONS).
+ */
+export function matchRoute(method: string, pathname: string): Route {
+  const m = method.toUpperCase();
+  if (!pathname.startsWith("/")) return { kind: "not_found" };
+  const raw = pathname.slice(1).split("/");
+  const head = raw[0]!;
+
+  switch (head) {
+    case "":
+      return raw.length === 1 ? { kind: "redirect", location: "/_/", status: 302 } : { kind: "not_found" };
+    case TOP_LEVEL.ui:
+      if (raw.length === 1) return { kind: "redirect", location: "/_/", status: 301 };
+      return { kind: "ui", path: raw.slice(1).join("/") };
+    case TOP_LEVEL.sdk:
+      return raw.length === 1 ? { kind: "sdk" } : { kind: "not_found" };
+    case TOP_LEVEL.mcp:
+      return raw.length === 1 ? { kind: "mcp" } : { kind: "not_found" };
+    case TOP_LEVEL.api:
+      return matchApi(m, raw.slice(1));
+    case TOP_LEVEL.cap:
+    case TOP_LEVEL.link:
+      return matchArtifact(head, raw.slice(1));
+    default:
+      return { kind: "not_found" };
+  }
+}
+
+function decode(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+/** Decodes the rest of a path into a JSON pointer: [] -> "", ["a","b"] -> "/a/b". A lone trailing "/" means the root. */
+function pointerFrom(rest: string[]): string | null {
+  if (rest.length === 0 || (rest.length === 1 && rest[0] === "")) return "";
+  const p = decode("/" + rest.join("/"));
+  return p;
+}
+
+function withMethods(m: string, route: ApiRoute): Route {
+  const allow = API_METHODS[route.name];
+  const effective = m === "HEAD" ? "GET" : m;
+  if (!allow.includes(effective as HttpMethod)) return { kind: "method_not_allowed", allow };
+  return { kind: "api", route };
+}
+
+function matchApi(m: string, seg: string[]): Route {
+  const [a, b, c, ...rest] = seg;
+  if (a === "session" && seg.length === 1) {
+    if (m === "GET" || m === "HEAD") return { kind: "api", route: { name: "session.get" } };
+    if (m === "POST") return { kind: "api", route: { name: "session.login" } };
+    if (m === "DELETE") return { kind: "api", route: { name: "session.logout" } };
+    return { kind: "method_not_allowed", allow: ["GET", "POST", "DELETE"] };
+  }
+
+  if (a === "tokens") {
+    if (seg.length === 1) {
+      if (m === "GET" || m === "HEAD") return { kind: "api", route: { name: "tokens.list" } };
+      if (m === "POST") return { kind: "api", route: { name: "tokens.create" } };
+      return { kind: "method_not_allowed", allow: ["GET", "POST"] };
+    }
+    if (seg.length === 2 && b) {
+      const tokenId = decode(b);
+      if (tokenId === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      return withMethods(m, { name: "tokens.delete", tokenId });
+    }
+    return { kind: "not_found" };
+  }
+
+  if (a !== "items") return { kind: "not_found" };
+  if (seg.length === 1) {
+    if (m === "GET" || m === "HEAD") return { kind: "api", route: { name: "items.list" } };
+    if (m === "POST") return { kind: "api", route: { name: "items.create" } };
+    return { kind: "method_not_allowed", allow: ["GET", "POST"] };
+  }
+  if (!b) return { kind: "not_found" };
+  const item = decode(b);
+  if (item === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+
+  if (seg.length === 2) {
+    if (m === "GET" || m === "HEAD") return { kind: "api", route: { name: "item.get", item } };
+    if (m === "PATCH") return { kind: "api", route: { name: "item.patch", item } };
+    if (m === "DELETE") return { kind: "api", route: { name: "item.delete", item } };
+    return { kind: "method_not_allowed", allow: ["GET", "PATCH", "DELETE"] };
+  }
+
+  switch (c) {
+    case "share":
+    case "open":
+    case "history":
+    case "restore":
+      return rest.length === 0 ? withMethods(m, { name: `item.${c}`, item }) : { kind: "not_found" };
+    case "text":
+      if (rest.length === 0) return withMethods(m, { name: "item.text", item });
+      if (rest.length === 1 && rest[0] === "patch") return withMethods(m, { name: "item.text_patch", item });
+      return { kind: "not_found" };
+    case "data": {
+      const pointer = pointerFrom(rest);
+      if (pointer === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      return withMethods(m, { name: "item.data", item, pointer });
+    }
+    case "files": {
+      const decoded = decodeSegments(rest);
+      if (decoded === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      const r = normalizeFilePath(decoded);
+      if (!r.ok) return { kind: "bad_request", reason: r.reason };
+      return withMethods(m, { name: "item.file", item, path: r.path });
+    }
+    default:
+      return { kind: "not_found" };
+  }
+}
+
+function decodeSegments(seg: string[]): string | null {
+  const out: string[] = [];
+  for (const s of seg) {
+    const d = decode(s);
+    if (d === null) return null;
+    out.push(d);
+  }
+  return out.join("/");
+}
+
+function matchArtifact(prefix: "c" | "s", seg: string[]): Route {
+  const credRaw = seg[0];
+  if (!credRaw) return { kind: "not_found" };
+  // Credentials are base64url/ID characters and "." only, so they never need decoding.
+  let auth: ArtifactAuth;
+  if (prefix === "c") {
+    if (!parseCapability(credRaw)) return { kind: "not_found" };
+    auth = { kind: "cap", cap: credRaw };
+  } else {
+    const t = parseLinkToken(credRaw);
+    if (!t) return { kind: "not_found" };
+    auth = { kind: "link", token: credRaw, ...t };
+  }
+  const root = `/${prefix}/${credRaw}`;
+  if (seg.length === 1) return { kind: "redirect", location: `${root}/`, status: 301 };
+  return { kind: "artifact", auth, root, target: matchArtifactTarget(seg.slice(1)) };
+}
+
+/** `rest` is the path below the item root, split on "/", still encoded. `[""]` is the root itself. */
+export function matchArtifactTarget(rest: string[]): ArtifactTarget {
+  const [first, ...more] = rest;
+  if (rest.length === 1 && first === "") return { kind: "index" };
+  const name = first === undefined ? null : decode(first);
+  if (name === null) return { kind: "bad_path", reason: "bad percent-encoding" };
+  switch (name) {
+    case "_meta":
+      return more.length === 0 ? { kind: "meta" } : { kind: "not_found" };
+    case "_ws":
+      return more.length === 0 ? { kind: "ws" } : { kind: "not_found" };
+    case "_yjs":
+      return more.length === 0 ? { kind: "yjs" } : { kind: "not_found" };
+    case "_text":
+      if (more.length === 0) return { kind: "text" };
+      if (more.length === 1 && more[0] === "patch") return { kind: "text_patch" };
+      return { kind: "not_found" };
+    case "_data": {
+      const pointer = pointerFrom(more);
+      return pointer === null ? { kind: "bad_path", reason: "bad percent-encoding" } : { kind: "data", pointer };
+    }
+  }
+  const segs = rest[rest.length - 1] === "" ? [...rest.slice(0, -1), "index.html"] : rest;
+  const decoded = decodeSegments(segs);
+  if (decoded === null) return { kind: "bad_path", reason: "bad percent-encoding" };
+  const r = normalizeFilePath(decoded);
+  return r.ok ? { kind: "file", path: r.path } : { kind: "bad_path", reason: r.reason };
+}
+
+// ---------------------------------------------------------------------------
+// Builders
+
+export function capRoot(cap: string): string {
+  return `/c/${cap}`;
+}
+
+export function linkRoot(token: string): string {
+  return `/s/${token}`;
+}
+
+/** The item root of an artifact page, from `location.pathname` (first two segments), as `_sdk.js` finds it. */
+export function itemRootOf(pathname: string): string | null {
+  const m = /^\/([cs])\/([^/]+)(?:\/|$)/.exec(pathname);
+  return m ? `/${m[1]}/${m[2]}` : null;
+}
