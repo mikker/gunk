@@ -12,6 +12,11 @@ const cmd = celld
   : ["wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", `.wrangler/smoke-${port}`];
 const ready = celld ? /ready\s+http/ : /Ready on/;
 
+// Secrets come from .dev.vars; use the example's dev values when there is none.
+const devVars = `${import.meta.dir}/../.dev.vars`;
+const tempVars = !(await Bun.file(devVars).exists());
+if (tempVars) await Bun.write(devVars, Bun.file(`${import.meta.dir}/../.dev.vars.example`));
+
 const proc = Bun.spawn(cmd, { cwd: `${import.meta.dir}/..`, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
 let output = "";
 
@@ -60,6 +65,7 @@ try {
   proc.kill();
   await proc.exited;
   if (!celld) await Bun.$`rm -rf ${import.meta.dir}/../.wrangler/smoke-${port}`.quiet();
+  if (tempVars) await Bun.$`rm -f ${devVars}`.quiet();
 }
 console.log(failed ? "smoke: FAILED" : `smoke: ${celld ? "celld" : "wrangler"} dev boots and routes`);
 process.exit(failed ? 1 : 0);
