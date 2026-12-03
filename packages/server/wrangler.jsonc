@@ -40,5 +40,8 @@
   //   OWNER_PASSWORD   dashboard login
   //   BOOTSTRAP_TOKEN  first-run admin bearer token
   //   SIGNING_KEY      HMAC key for IDs, capabilities and session cookies
-  "vars": {}
+  //
+  // PUBLIC_ORIGIN (optional, not secret): the origin browsers use, e.g.
+  // "https://gunk.work". Empty means "derive it from the request URL".
+  "vars": { "PUBLIC_ORIGIN": "" }
 }

@@ -19,4 +19,13 @@ export interface Env {
   BOOTSTRAP_TOKEN: string;
   /** HMAC key for IDs, capabilities and session cookies (importSigningKey). */
   SIGNING_KEY: string;
+
+  /**
+   * Optional. The origin browsers use to reach this store, e.g.
+   * "https://gunk.work". When set it replaces the request URL's origin for the
+   * cookie same-origin check, the cookie's `Secure` flag and every URL the
+   * server hands out. Set it behind a TLS proxy that celld doesn't trust.
+   * Unset or empty: derived from request.url.
+   */
+  PUBLIC_ORIGIN?: string;
 }
