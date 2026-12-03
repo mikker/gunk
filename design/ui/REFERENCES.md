@@ -112,3 +112,10 @@ muted and white at 10% for hairlines and fields in dark (as Flux's content
 area and sidebar). Fields are Flux's: white with a hairline in light, a
 translucent fill in dark. The accent stays ink-plex's purple; destructive
 is Tailwind's red-600 / red-400.
+
+## What shipped
+
+`ink-system`, flattened into `packages/web/src/styles.css`: the system UI
+font, Flux's zinc greys, ink-plex's purple as the one accent (the logo
+flat, without its highlight), and Delete in the confirm dialog as the text
+colour inverted rather than red. No web fonts ship.
