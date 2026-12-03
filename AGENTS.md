@@ -11,7 +11,7 @@ packages/
   shared/   @toilet/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
   server/   @toilet/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
   web/      @toilet/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
-  cli/      @toilet/cli: the `toilet` CLI + SKILL.md (stub)
+  cli/      @toilet/cli: the `toilet` CLI + SKILL.md
 ```
 
 Packages import shared as `@toilet/shared` (TypeScript source, no build step).
