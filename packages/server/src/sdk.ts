@@ -61,10 +61,15 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
   var onData = listeners(), onText = listeners(), onPeers = listeners(), onStatus = listeners();
   var state = { data: undefined, dataRev: 0, text: undefined, textRev: 0, peers: [], role: null };
 
+  // Keys come from other peers: read only own properties and define "__proto__"
+  // as a plain property, so a guest's op can't reach Object.prototype.
+  var own = Object.prototype.hasOwnProperty;
+  function get(o, k) { return own.call(o, k) ? o[k] : undefined; }
+  function put(o, k, v) { Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true }); }
   function merge(t, p) {
     if (!isObj(p)) return p;
     if (!isObj(t)) t = {};
-    for (var k in p) { if (p[k] === null) delete t[k]; else t[k] = merge(t[k], p[k]); }
+    Object.keys(p).forEach(function (k) { if (p[k] === null) delete t[k]; else put(t, k, merge(get(t, k), p[k])); });
     return t;
   }
   function apply(doc, m) {
@@ -79,16 +84,18 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
     var cur = doc;
     for (var i = 0; i < toks.length - 1; i++) {
       var k = Array.isArray(cur) && toks[i] === "-" ? cur.length : toks[i];
-      if (cur[k] === null || typeof cur[k] !== "object") cur[k] = {};
-      cur = cur[k];
+      var next = get(cur, k);
+      if (next === null || typeof next !== "object") put(cur, k, next = {});
+      cur = next;
     }
     var last = toks[toks.length - 1];
     if (Array.isArray(cur) && last === "-") last = cur.length;
-    if (m.op === "set") cur[last] = m.value;
-    else if (m.op === "merge") cur[last] = merge(cur[last], m.value);
-    else if (m.op === "push") (cur[last] = Array.isArray(cur[last]) ? cur[last] : []).push(m.value);
+    var v = get(cur, last);
+    if (m.op === "set") put(cur, last, m.value);
+    else if (m.op === "merge") put(cur, last, merge(v, m.value));
+    else if (m.op === "push") { if (!Array.isArray(v)) put(cur, last, v = []); v.push(m.value); }
     else if (Array.isArray(cur)) cur.splice(Number(last), 1);
-    else delete cur[last];
+    else if (own.call(cur, last)) delete cur[last];
     return doc;
   }
   function applyDelta(text, delta) {

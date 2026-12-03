@@ -94,6 +94,38 @@ test("data ops go over _ws, ack on commit, and subscribers see the local copy", 
   expect(toilet.role).toBe("edit");
 });
 
+test("ops from peers can't pollute Object.prototype; such keys stay plain data", () => {
+  const { toilet } = load("/s/tok/");
+  let last: unknown;
+  toilet.data.subscribe((d: unknown) => (last = d));
+  const ws = FakeSocket.last!;
+  ws.open();
+  ws.recv({ type: "hello", role: "view", dataRev: 0, textRev: 0, data: {}, text: "", peers: [] });
+  const raw = (frame: string) => ws.onmessage?.({ data: frame });
+  const op = (rev: number, rest: string) => raw(`{"type":"op","dataRev":${rev},"actor":"guest:1",${rest}}`);
+  op(1, '"op":"set","path":"/__proto__/isAdmin","value":true');
+  op(2, '"op":"merge","path":"/x","value":{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}}}');
+  op(3, '"op":"merge","path":"","value":{"__proto__":{"polluted":3}}');
+  op(4, '"op":"push","path":"/constructor/prototype/list","value":1');
+  op(5, '"op":"set","path":"/a/constructor/prototype/polluted","value":4');
+  const probe = {} as Record<string, unknown>;
+  expect(probe.isAdmin).toBeUndefined();
+  expect(probe.polluted).toBeUndefined();
+  expect(probe.list).toBeUndefined();
+  expect(Object.getPrototypeOf(probe)).toBe(Object.prototype);
+  expect(typeof probe.constructor).toBe("function");
+  // The keys are kept as ordinary own properties, matching the server's copy.
+  const d = last as Record<string, Record<string, unknown>>;
+  expect(Object.getOwnPropertyNames(d).sort()).toEqual(["__proto__", "a", "constructor", "x"]);
+  expect(JSON.parse(JSON.stringify(d))).toEqual(
+    JSON.parse(
+      '{"__proto__":{"isAdmin":true,"polluted":3},"x":{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}}},"constructor":{"prototype":{"list":[1]}},"a":{"constructor":{"prototype":{"polluted":4}}}}',
+    ),
+  );
+  op(6, '"op":"del","path":"/__proto__"');
+  expect(Object.getOwnPropertyNames(last as object)).not.toContain("__proto__");
+});
+
 test("errors reject, text deltas apply, presence re-sends after reconnect", async () => {
   const { toilet, timers } = load("/s/tok/");
   const texts: string[] = [];
