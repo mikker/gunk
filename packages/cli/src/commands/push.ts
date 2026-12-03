@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type { FileEntry, OwnerItemMeta } from "@toilet/shared";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
@@ -11,11 +12,12 @@ const CONCURRENCY = 4;
 
 export const push: Command = {
   name: "push",
-  usage: "<file-or-dir> [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync]",
+  usage: "<file-or-dir> [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync] [--dry-run]",
   summary: "Upload a file or a folder (an HTML app, images, …) to an item; creates one without --id",
   help:
-    "Overlays by default; --sync also deletes remote files that aren't here. A folder's index.html is served at the item's URL.\n" +
-    "Skips .git, node_modules and .DS_Store.",
+    "Overlays by default; --sync (folders only) also deletes remote files that aren't here, and lists them.\n" +
+    "--dry-run lists what would be uploaded and deleted, and changes nothing. A folder's index.html is served at the item's URL.\n" +
+    "Skips .git, node_modules, .DS_Store, and symlinks that lead outside the folder.",
   flags: {
     id: { type: "string" },
     title: { type: "string" },
@@ -27,16 +29,34 @@ export const push: Command = {
     write: { type: "boolean" },
     none: { type: "boolean" },
     sync: { type: "boolean" },
+    "dry-run": { type: "boolean" },
     concurrency: { type: "string" },
   },
   args: [1, 1],
   async run(ctx) {
     const target = ctx.args.positionals[0]!;
-    const files = await collectFiles(target);
+    const sync = bool(ctx.args, "sync");
+    if (sync && !(await stat(target).catch(() => null))?.isDirectory()) throw new UsageError("--sync needs a folder to push");
+    const files = await collectFiles(target, { warn: (m) => ctx.warn(m) });
     if (files.length === 0) throw new UsageError(`nothing to push in ${target}`);
     const access = oneOf(ctx.args, ["none", "read", "write"] as const);
     const client = await ctx.client();
     const idArg = str(ctx.args, "id");
+    const total = files.reduce((n, f) => n + f.size, 0);
+
+    if (bool(ctx.args, "dry-run")) {
+      const id = idArg ? itemRef(idArg) : null;
+      const deletes = id && sync ? remoteOnly((await getItem(client, id)).files, files) : [];
+      const uploads = files.map((f) => ({ path: f.path, size: f.size }));
+      ctx.result({ dryRun: true, id, uploads, deletes, bytes: total }, () => [
+        ...uploads.map((f) => `upload ${f.path}  (${bytes(f.size)})`),
+        ...deletes.map((p) => `delete ${p}`),
+        `Dry run: would ${id ? `update ${id}` : "create an item"}: upload ${uploads.length} file${uploads.length === 1 ? "" : "s"} (${bytes(total)})` +
+          (sync ? `, delete ${deletes.length}` : "") +
+          ".",
+      ]);
+      return;
+    }
 
     let id: string;
     let created = false;
@@ -66,7 +86,6 @@ export const push: Command = {
       ctx.progress(`Created ${id}`);
     }
 
-    const total = files.reduce((n, f) => n + f.size, 0);
     const concurrency = int(ctx.args, "concurrency") ?? CONCURRENCY;
     const uploaded = await uploadAll(
       client,
@@ -77,14 +96,10 @@ export const push: Command = {
     );
 
     const deleted: string[] = [];
-    if (bool(ctx.args, "sync")) {
-      const local = new Set(files.map((f) => f.path));
-      const snap = await getItem(client, id);
-      for (const f of snap.files) {
-        if (local.has(f.path)) continue;
-        await client.request("DELETE", itemPath(id, `/files/${filePath(f.path)}`));
-        deleted.push(f.path);
-        ctx.progress(`deleted ${f.path}`);
+    if (sync) {
+      for (const path of remoteOnly((await getItem(client, id)).files, files)) {
+        await client.request("DELETE", itemPath(id, `/files/${filePath(path)}`));
+        deleted.push(path);
       }
     }
 
@@ -98,12 +113,19 @@ export const push: Command = {
     ctx.result(result, () => [
       `${created ? "Created" : "Updated"} ${id}  ${item.title}: ${files.length} file${files.length === 1 ? "" : "s"}, ${bytes(total)}` +
         (deleted.length ? `, ${deleted.length} deleted` : ""),
+      ...deleted.map((p) => `deleted ${p}`),
       `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
       ...urlLines(urls),
       ...(urls.viewUrl ? [] : ["(not shared: `toilet share " + id + " --read` for a link)"]),
     ]);
   },
 };
+
+/** Remote paths with no local counterpart: what --sync deletes. */
+export function remoteOnly(remote: { path: string }[], local: { path: string }[]): string[] {
+  const have = new Set(local.map((f) => f.path));
+  return remote.map((f) => f.path).filter((p) => !have.has(p));
+}
 
 /** Uploads with bounded concurrency, one streamed PUT per file (with Content-Length). */
 export async function uploadAll(
