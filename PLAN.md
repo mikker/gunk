@@ -175,7 +175,7 @@ outbox(kind PK, payload, attempts, next_at)          -- index sync and delete st
 
 **Fencing**
 - When `accessVersion` changes, walk `ctx.getWebSockets()`.
-- Close guest sockets that lost access with code `4003`. Downgrade sockets that lost write access in place.
+- Close sockets that lost access with code `4003`, including owner-capability sockets whose capability `accessVersion` is stale or expired. Nothing is downgraded in place: a socket keeps its role or loses access.
 - HTTP is fenced the same way, because capabilities carry `accessVersion` (§4.2).
 
 **Read-only `_yjs` sockets**
