@@ -164,43 +164,67 @@ export async function hasSession(request: Request, key: SigningKey, nowMs: numbe
   return (await verifySession(key, readCookie(request.headers.get("Cookie"), SESSION_COOKIE), nowMs)) !== null;
 }
 
-/** Whether the request came over https (sets `Secure` on the cookie). */
-export function isHttps(url: URL): boolean {
-  return url.protocol === "https:";
+/**
+ * The origin browsers use to reach this store: PUBLIC_ORIGIN when set, else the
+ * request URL's. Behind a TLS proxy that celld doesn't trust
+ * (--trust-forwarded-headers), request.url says http while the browser is on
+ * https; PUBLIC_ORIGIN fixes the same-origin check, `Secure` and handed-out URLs.
+ * Throws if PUBLIC_ORIGIN is set but isn't an http(s) origin, so a typo is loud.
+ */
+export function publicOrigin(configured: string | undefined, url: URL): string {
+  const v = configured?.trim();
+  if (!v) return url.origin;
+  let o: URL | null = null;
+  try {
+    o = new URL(v);
+  } catch {
+    // reported below
+  }
+  if (!o || (o.protocol !== "https:" && o.protocol !== "http:") || (o.pathname !== "/" && o.pathname !== "")) {
+    throw new Error(`PUBLIC_ORIGIN must be an origin like https://gunk.work, got ${JSON.stringify(v)}`);
+  }
+  return o.origin;
+}
+
+/** Whether `origin` is https (sets `Secure` on the cookie). */
+export function isHttps(origin: string): boolean {
+  return origin.startsWith("https:");
 }
 
 /**
- * The CSRF check for cookie-authenticated /api (PLAN §4.2). Returns null when
- * the request passes, else why not.
+ * The CSRF check for cookie-authenticated /api (PLAN §4.2). `origin` is the
+ * expected one (publicOrigin). Returns null when the request passes, else why not.
  *
- * - `Sec-Fetch-Site` must be `same-origin` (every current browser sends it).
- * - `Origin`, when present, must equal the request's own origin exactly;
- *   `Origin: null` (sandboxed artifacts, opaque origins) is always rejected.
+ * - `Sec-Fetch-Site`, when present, must be `same-origin`. Browsers omit it on
+ *   plain HTTP to a non-localhost host (not a secure context), so its absence
+ *   alone isn't a refusal; `Origin` decides then.
+ * - `Origin`, when present, must equal `origin` exactly; `Origin: null`
+ *   (sandboxed artifacts, opaque origins) is always rejected.
  * - Unsafe methods must carry `Origin`. Browsers omit it on same-origin GET and
  *   HEAD, so it can't be required there.
  */
-export function sameOriginProblem(request: Request, url: URL): string | null {
+export function sameOriginProblem(request: Request, origin: string): string | null {
   const site = request.headers.get("Sec-Fetch-Site");
-  if (site !== "same-origin") return "Sec-Fetch-Site must be same-origin";
-  const origin = request.headers.get("Origin");
-  if (origin === null) {
+  if (site !== null && site !== "same-origin") return "Sec-Fetch-Site must be same-origin";
+  const sent = request.headers.get("Origin");
+  if (sent === null) {
     const m = request.method.toUpperCase();
     return m === "GET" || m === "HEAD" ? null : "Origin header required";
   }
-  if (origin === "null") return "opaque Origin rejected";
-  return origin === url.origin ? null : "Origin mismatch";
+  if (sent === "null") return "opaque Origin rejected";
+  return sent === origin ? null : "Origin mismatch";
 }
 
 /**
  * The looser check for POST /api/session (login): browsers must be same-origin,
  * but non-browser clients send neither header.
  */
-export function loginOriginProblem(request: Request, url: URL): string | null {
+export function loginOriginProblem(request: Request, origin: string): string | null {
   const site = request.headers.get("Sec-Fetch-Site");
   if (site !== null && site !== "same-origin" && site !== "none") return "Sec-Fetch-Site must be same-origin";
-  const origin = request.headers.get("Origin");
-  if (origin === "null") return "opaque Origin rejected";
-  if (origin !== null && origin !== url.origin) return "Origin mismatch";
+  const sent = request.headers.get("Origin");
+  if (sent === "null") return "opaque Origin rejected";
+  if (sent !== null && sent !== origin) return "Origin mismatch";
   return null;
 }
 
@@ -233,21 +257,83 @@ export function createRateLimiter(limit: number, windowMs: number, now: () => nu
   };
 }
 
+/** Login attempts per client per minute: LIMITS.loginAttemptsPerMinute. All clients together, per minute: */
+export const LOGIN_GLOBAL_PER_MINUTE = 30;
+/** How long an over-the-limit attempt waits in the slow lane before its password is checked. */
+export const LOGIN_SLOW_MS = 2_000;
+
+export type LoginGate = {
+  /** Runs `check` (the password comparison) if the gate lets this attempt through; null means refuse with 429. */
+  attempt<T>(key: string, check: () => Promise<T>): Promise<T | null>;
+};
+
 /**
- * The client IP, best effort: CF-Connecting-IP (Cloudflare), else the last
- * X-Forwarded-For hop (added by the TLS proxy in front of celld), else "unknown".
- * On celld without a proxy these headers are client-controlled.
+ * The login limiter. Two fixed windows: `perKey` attempts per client key and
+ * `global` across all keys (the key can be forged where no trusted proxy sets
+ * it, so the global window is what bounds guessing there).
+ *
+ * Over either limit, an attempt isn't refused outright: it may take the single
+ * slow lane, which holds it `slowMs` and then checks the password. Only one
+ * attempt is in the lane at a time per isolate; others arriving meanwhile get
+ * 429. So guessing stays capped (about 60000/slowMs extra per minute, whatever
+ * the number of clients), and the owner, who knows the password, still gets in
+ * on a lane attempt instead of being locked out by someone else's failures.
+ */
+export function createLoginGate(opts: {
+  perKey: number;
+  global: number;
+  windowMs: number;
+  slowMs: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}): LoginGate {
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const keys = createRateLimiter(opts.perKey, opts.windowMs, now);
+  const all = createRateLimiter(opts.global, opts.windowMs, now);
+  let laneBusy = false;
+  return {
+    async attempt(key, check) {
+      const underKey = keys.hit(key);
+      const underAll = all.hit("*");
+      if (underKey && underAll) return check();
+      if (laneBusy) return null;
+      laneBusy = true;
+      try {
+        await sleep(opts.slowMs);
+        return await check();
+      } finally {
+        laneBusy = false;
+      }
+    },
+  };
+}
+
+/** The key for requests whose client can't be told apart. */
+export const SHARED_CLIENT = "shared";
+
+/**
+ * The client IP, as far as it can be trusted:
+ * - on Cloudflare (`request.cf.colo` is set), CF-Connecting-IP, which Cloudflare
+ *   sets and a client can't override;
+ * - elsewhere (celld), the last X-Forwarded-For hop, which the TLS proxy in
+ *   front appends. CF-Connecting-IP is ignored there: any client can send it;
+ * - else SHARED_CLIENT. Without a proxy the XFF hop is client-controlled too;
+ *   the login gate's global window covers that.
  */
 export function clientIp(request: Request): string {
-  const cf = request.headers.get("CF-Connecting-IP");
-  if (cf) return cf.trim();
+  const cf = (request as Request & { cf?: { colo?: unknown } }).cf;
+  if (cf && typeof cf.colo === "string" && cf.colo) {
+    const ip = request.headers.get("CF-Connecting-IP")?.trim();
+    if (ip) return ip;
+  }
   const xff = request.headers.get("X-Forwarded-For");
   if (xff) {
     const hops = xff.split(",").map((s) => s.trim()).filter(Boolean);
     const last = hops[hops.length - 1];
     if (last) return last;
   }
-  return "unknown";
+  return SHARED_CLIENT;
 }
 
 // ---------------------------------------------------------------------------

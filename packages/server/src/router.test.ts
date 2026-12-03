@@ -124,8 +124,9 @@ test("cookie-authenticated API: same-origin headers required, Origin: null rejec
   const { env } = makeEnv();
   const Cookie = `ts_session=${await signSession(key, Date.now() + 60_000)}`;
   const so = { Cookie, "Sec-Fetch-Site": "same-origin" };
-  expect((await call(env, "/api/items", { headers: { Cookie } })).status).toBe(403);
+  expect((await call(env, "/api/items", { method: "POST", headers: { Cookie }, body: "{}" })).status).toBe(403);
   expect((await call(env, "/api/items", { headers: { Cookie, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+  expect((await call(env, "/api/items", { headers: { Cookie, "Sec-Fetch-Site": "same-site" } })).status).toBe(403);
   expect((await call(env, "/api/items", { headers: { ...so, Origin: "null" } })).status).toBe(403);
   expect((await call(env, "/api/items", { method: "POST", headers: so, body: "{}" })).status).toBe(403);
   expect((await call(env, "/api/items", { method: "POST", headers: { ...so, Origin: "https://evil.test" }, body: "{}" })).status).toBe(403);
@@ -156,17 +157,109 @@ test("the session cookie is not Secure over http", async () => {
   expect(r.headers.get("set-cookie")).not.toContain("Secure");
 });
 
-test("login is rate limited per IP", async () => {
+test("login is rate limited per client, without locking the owner out", async () => {
   const { env } = makeEnv();
-  const ip = { "CF-Connecting-IP": "203.0.113.99" };
+  const ip = { "X-Forwarded-For": "198.51.100.7, 203.0.113.99" };
+  const login = (password: string, headers: Record<string, string> = ip) =>
+    call(env, "/api/session", { method: "POST", headers, body: JSON.stringify({ password }) });
+  const statuses: number[] = [];
+  for (let i = 0; i < 5; i++) statuses.push((await login("nope")).status);
+  expect(statuses).toEqual([401, 401, 401, 401, 401]);
+  // Over the limit: one attempt goes through the 2 s slow lane, a concurrent one is refused at once.
+  const t0 = Date.now();
+  const slow = login("pw");
+  const refused = await login("nope");
+  expect(refused.status).toBe(429);
+  expect(refused.headers.get("retry-after")).toBe("60");
+  const owner = await slow;
+  expect(owner.status).toBe(200);
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(1_900);
+  // Another client has its own window.
+  expect((await login("pw", { "X-Forwarded-For": "203.0.113.100" })).status).toBe(200);
+});
+
+test("off Cloudflare, a client-sent CF-Connecting-IP doesn't pick the rate-limit key", async () => {
+  const { env } = makeEnv();
+  const xff = "203.0.113.150";
   const statuses: number[] = [];
   for (let i = 0; i < 6; i++) {
-    const r = await call(env, "/api/session", { method: "POST", headers: ip, body: JSON.stringify({ password: "nope" }) });
-    statuses.push(r.status);
+    const headers = { "CF-Connecting-IP": `192.0.2.${i}`, "X-Forwarded-For": xff };
+    const r = call(env, "/api/session", { method: "POST", headers, body: JSON.stringify({ password: "nope" }) });
+    // The 6th is over the limit and waits in the slow lane; don't hold the test for it.
+    if (i < 5) statuses.push((await r).status);
+    else void r;
   }
-  expect(statuses).toEqual([401, 401, 401, 401, 401, 429]);
-  const other = await call(env, "/api/session", { method: "POST", headers: { "CF-Connecting-IP": "203.0.113.100" }, body: JSON.stringify({ password: "pw" }) });
-  expect(other.status).toBe(200);
+  expect(statuses).toEqual([401, 401, 401, 401, 401]);
+  const blocked = await call(env, "/api/session", {
+    method: "POST",
+    headers: { "CF-Connecting-IP": "192.0.2.99", "X-Forwarded-For": xff },
+    body: JSON.stringify({ password: "nope" }),
+  });
+  expect(blocked.status).toBe(429);
+});
+
+test("plain HTTP to a LAN host: cookie writes work with an exact Origin and no Sec-Fetch-Site", async () => {
+  const { env } = makeEnv();
+  const plain = "http://toilet.lan:8080";
+  const login = await handle(new Request(plain + "/api/session", { method: "POST", headers: { Origin: plain }, body: JSON.stringify({ password: "pw" }) }), env, exec);
+  expect(login.status).toBe(200);
+  expect(login.headers.get("set-cookie")).not.toContain("Secure");
+  const Cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const me = await handle(new Request(plain + "/api/session", { headers: { Cookie } }), env, exec);
+  expect(((await me.json()) as { authenticated: boolean }).authenticated).toBe(true);
+  const noOrigin = await handle(new Request(plain + "/api/items", { method: "POST", headers: { Cookie }, body: "{}" }), env, exec);
+  expect(noOrigin.status).toBe(403);
+  const opaque = await handle(new Request(plain + "/api/items", { method: "POST", headers: { Cookie, Origin: "null" }, body: "{}" }), env, exec);
+  expect(opaque.status).toBe(403);
+  const ok = await handle(
+    new Request(plain + "/api/items", { method: "POST", headers: { Cookie, Origin: plain }, body: JSON.stringify({ linkAccess: "read" }) }),
+    env,
+    exec,
+  );
+  expect(ok.status).toBe(201);
+  const created = (await ok.json()) as { viewUrl: string };
+  expect(created.viewUrl).toStartWith(plain + "/s/");
+});
+
+test("behind a TLS proxy celld doesn't trust, PUBLIC_ORIGIN sets the Origin check, Secure and handed-out URLs", async () => {
+  const { env } = makeEnv();
+  const pub = "https://gunk.work";
+  const e = { ...env, PUBLIC_ORIGIN: pub } as Env;
+  // celld sees http://127.0.0.1:8080; the browser is on https://gunk.work.
+  const inner = "http://127.0.0.1:8080";
+  const so = { "Sec-Fetch-Site": "same-origin", Origin: pub };
+  const login = await handle(new Request(inner + "/api/session", { method: "POST", headers: so, body: JSON.stringify({ password: "pw" }) }), e, exec);
+  expect(login.status).toBe(200);
+  expect(login.headers.get("set-cookie")).toContain("Secure");
+  const Cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const created = await handle(
+    new Request(inner + "/api/items", { method: "POST", headers: { ...so, Cookie }, body: JSON.stringify({ linkAccess: "write" }) }),
+    e,
+    exec,
+  );
+  expect(created.status).toBe(201);
+  const body = (await created.json()) as { item: { id: string }; viewUrl: string; editUrl: string };
+  expect(body.viewUrl).toStartWith(pub + "/s/");
+  expect(body.editUrl).toStartWith(pub + "/s/");
+  const open = await handle(
+    new Request(inner + `/api/items/${body.item.id}/open`, { method: "POST", headers: { ...so, Cookie }, body: "{}" }),
+    e,
+    exec,
+  );
+  expect(((await open.json()) as { url: string }).url).toStartWith(pub + "/c/");
+  // The request URL's own origin no longer passes.
+  const wrong = await handle(
+    new Request(inner + "/api/items", { method: "POST", headers: { "Sec-Fetch-Site": "same-origin", Origin: inner, Cookie }, body: "{}" }),
+    e,
+    exec,
+  );
+  expect(wrong.status).toBe(403);
+});
+
+test("a malformed PUBLIC_ORIGIN fails loudly", async () => {
+  const { env } = makeEnv();
+  const r = await handle(new Request(ORIGIN + "/api/session"), { ...env, PUBLIC_ORIGIN: "gunk.work" } as Env, exec);
+  expect(r.status).toBe(500);
 });
 
 test("a forged item ID is 404 and never reaches a DO", async () => {

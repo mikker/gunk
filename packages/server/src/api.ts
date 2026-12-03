@@ -162,7 +162,7 @@ export async function authenticate(c: Ctx): Promise<Principal> {
     return { scope: v.scope, by: attribution(v.actor, c.request), via: v.via, ...(v.tokenId ? { tokenId: v.tokenId } : {}) };
   }
   if (await hasSession(c.request, await c.key())) {
-    const problem = sameOriginProblem(c.request, c.url);
+    const problem = sameOriginProblem(c.request, c.origin);
     if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
     return { scope: "admin", by: attribution("owner", c.request, "web"), via: "session" };
   }
@@ -182,27 +182,29 @@ async function sessionGet(c: Ctx): Promise<Response> {
 }
 
 async function sessionLogin(c: Ctx): Promise<Response> {
-  const problem = loginOriginProblem(c.request, c.url);
+  const problem = loginOriginProblem(c.request, c.origin);
   if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
-  if (!c.state.logins.hit(clientIp(c.request))) {
+  const b = await readJsonObject(c.request);
+  const password = b.password;
+  const right = await c.state.logins.attempt(clientIp(c.request), async () =>
+    typeof password === "string" && !!c.env.OWNER_PASSWORD && (await sameSecret(password, c.env.OWNER_PASSWORD)),
+  );
+  if (right === null) {
     return errorResponse("rate_limited", "too many login attempts; wait a minute", {
       headers: { "Retry-After": "60", "Cache-Control": "private, no-store" },
     });
   }
-  const b = await readJsonObject(c.request);
-  if (typeof b.password !== "string" || !c.env.OWNER_PASSWORD || !(await sameSecret(b.password, c.env.OWNER_PASSWORD))) {
-    throw new ToiletError("unauthorized", "wrong password");
-  }
+  if (!right) throw new ToiletError("unauthorized", "wrong password");
   const value = await signSession(await c.key(), Date.now() + LIMITS.sessionTtlMs);
   return json({ authenticated: true, actor: "owner", scope: "admin", via: "session" }, 200, {
-    "Set-Cookie": sessionSetCookie(value, { secure: isHttps(c.url), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 }),
+    "Set-Cookie": sessionSetCookie(value, { secure: isHttps(c.origin), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 }),
   });
 }
 
 async function sessionLogout(c: Ctx): Promise<Response> {
-  const problem = loginOriginProblem(c.request, c.url);
+  const problem = loginOriginProblem(c.request, c.origin);
   if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
-  return json({ authenticated: false }, 200, { "Set-Cookie": sessionClearCookie({ secure: isHttps(c.url) }) });
+  return json({ authenticated: false }, 200, { "Set-Cookie": sessionClearCookie({ secure: isHttps(c.origin) }) });
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +336,7 @@ async function openItem(c: Ctx, id: string, caller: Caller, p: Principal): Promi
   const { accessVersion } = unwrap(await itemStub(c.env, id).openCapability(caller, role));
   const e = Math.floor((Date.now() + ttlMs) / 1000);
   const cap = await signCapability(await c.key(), { i: id, r: role, v: accessVersion, e });
-  return json({ url: `${c.url.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
+  return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
 }
 
 /** Data/text routes share ItemDO's artifact-facade semantics (§5.1). */
@@ -345,8 +347,8 @@ async function proxy(c: Ctx, id: string, caller: Caller, target: ItemFetchTarget
 
 function shareUrls(c: Ctx, t: ShareTokens): { viewUrl: string | null; editUrl: string | null } {
   return {
-    viewUrl: t.viewToken ? `${c.url.origin}${linkRoot(t.viewToken)}/` : null,
-    editUrl: t.editToken ? `${c.url.origin}${linkRoot(t.editToken)}/` : null,
+    viewUrl: t.viewToken ? `${c.origin}${linkRoot(t.viewToken)}/` : null,
+    editUrl: t.editToken ? `${c.origin}${linkRoot(t.editToken)}/` : null,
   };
 }
 

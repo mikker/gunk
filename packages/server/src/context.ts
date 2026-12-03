@@ -10,7 +10,16 @@ import {
   type SigningKey,
   ToiletError,
 } from "@toilet/shared";
-import { createRateLimiter, createTokenVerifier, signingKey, type RateLimiter, type TokenVerifier } from "./auth";
+import {
+  createLoginGate,
+  createTokenVerifier,
+  LOGIN_GLOBAL_PER_MINUTE,
+  LOGIN_SLOW_MS,
+  type LoginGate,
+  publicOrigin,
+  signingKey,
+  type TokenVerifier,
+} from "./auth";
 import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
 
@@ -19,13 +28,15 @@ export type Ctx = {
   env: Env;
   exec: ExecutionContext;
   url: URL;
+  /** The origin browsers use (PUBLIC_ORIGIN, else url.origin): for Origin checks, `Secure` and every URL handed out. */
+  origin: string;
   /** The imported SIGNING_KEY (lazy: routes that don't sign answer without it). */
   key: () => Promise<SigningKey>;
   /** Isolate-wide state (token cache, login limiter). */
   state: IsolateState;
 };
 
-export type IsolateState = { tokens: TokenVerifier; logins: RateLimiter };
+export type IsolateState = { tokens: TokenVerifier; logins: LoginGate };
 
 let isolate: IsolateState | null = null;
 
@@ -33,13 +44,27 @@ let isolate: IsolateState | null = null;
 export function isolateState(): IsolateState {
   isolate ??= {
     tokens: createTokenVerifier(),
-    logins: createRateLimiter(LIMITS.loginAttemptsPerMinute, 60_000),
+    logins: createLoginGate({
+      perKey: LIMITS.loginAttemptsPerMinute,
+      global: LOGIN_GLOBAL_PER_MINUTE,
+      windowMs: 60_000,
+      slowMs: LOGIN_SLOW_MS,
+    }),
   };
   return isolate;
 }
 
 export function makeCtx(request: Request, env: Env, exec: ExecutionContext): Ctx {
-  return { request, env, exec, url: new URL(request.url), key: () => signingKey(env.SIGNING_KEY), state: isolateState() };
+  const url = new URL(request.url);
+  return {
+    request,
+    env,
+    exec,
+    url,
+    origin: publicOrigin(env.PUBLIC_ORIGIN, url),
+    key: () => signingKey(env.SIGNING_KEY),
+    state: isolateState(),
+  };
 }
 
 /**

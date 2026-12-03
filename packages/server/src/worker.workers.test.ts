@@ -85,15 +85,19 @@ describe("owner session cookie", () => {
   it("rejects cookie API calls without same-origin headers, or with Origin: null", async () => {
     const Cookie = await login();
     const so = { Cookie, "Sec-Fetch-Site": "same-origin" };
-    expect((await call("/api/items", { headers: { Cookie } })).status).toBe(403);
     expect((await call("/api/items", { headers: { Cookie, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
     expect((await call("/api/items", { headers: { ...so, Origin: "null" } })).status).toBe(403);
     const post = (headers: Record<string, string>) => call("/api/items", { method: "POST", headers, body: "{}" });
     expect((await post(so)).status).toBe(403);
+    expect((await post({ Cookie })).status).toBe(403);
+    expect((await post({ Cookie, Origin: "null" })).status).toBe(403);
     expect((await post({ ...so, Origin: "null" })).status).toBe(403);
     expect((await post({ ...so, Origin: "https://evil.test" })).status).toBe(403);
     expect((await call("/api/items", { headers: so })).status).toBe(200);
     expect((await post({ ...so, Origin: ORIGIN })).status).toBe(201);
+    // Plain HTTP to a non-localhost host: no Sec-Fetch-Site, so Origin decides.
+    expect((await call("/api/items", { headers: { Cookie } })).status).toBe(200);
+    expect((await post({ Cookie, Origin: ORIGIN })).status).toBe(201);
   });
 
   it("a wrong password is 401 and a missing cookie is 401", async () => {

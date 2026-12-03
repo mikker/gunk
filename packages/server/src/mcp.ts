@@ -55,7 +55,7 @@ export async function handleMcp(c: Ctx): Promise<Response> {
   }
   // DNS-rebinding and cross-site guard (Streamable HTTP "Security"). Non-browser clients send no Origin.
   const origin = c.request.headers.get("Origin");
-  if (origin !== null && origin !== c.url.origin) return errorResponse("forbidden", "cross-origin MCP requests are refused");
+  if (origin !== null && origin !== c.origin) return errorResponse("forbidden", "cross-origin MCP requests are refused");
 
   const scope = await bearerScope(c);
   if (scope instanceof Response) return scope;

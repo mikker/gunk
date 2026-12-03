@@ -422,7 +422,7 @@ function summary(c: Ctx, m: OwnerItemMeta) {
 
 /** The item's page in the owner's dashboard (PLAN §6). */
 function dashboardUrl(c: Ctx, id: string): string {
-  return `${c.url.origin}/_/items/${encodeURIComponent(id)}`;
+  return `${c.origin}/_/items/${encodeURIComponent(id)}`;
 }
 
 // ---------------------------------------------------------------------------

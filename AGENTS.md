@@ -74,12 +74,31 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
 
 - celld does not terminate TLS: front it with Caddy, `tailscale serve` or
   Cloudflare (PLAN §4.6).
+- **Behind a TLS proxy, tell the Worker its public origin.** celld ignores
+  `X-Forwarded-Proto`/`-Host` unless started with `--trust-forwarded-headers`
+  (or `CELLD_TRUST_FORWARDED_HEADERS=1`), so `request.url` says
+  `http://…` while the browser is on `https://…`. Then the dashboard's cookie
+  writes fail the `Origin` check, the cookie loses `Secure`, and share/open URLs
+  come out `http://`. Either pass `--trust-forwarded-headers` (only if the
+  proxy replaces both headers), or set the `PUBLIC_ORIGIN` var (e.g.
+  `https://gunk.work`), which wins over `request.url` for all three.
+  `PUBLIC_ORIGIN` is the safer of the two: it doesn't trust a header.
+- **Client IP for the login limiter:** off Cloudflare the Worker uses the last
+  `X-Forwarded-For` hop, so the proxy must append the client IP to it (Caddy
+  and Go reverse proxies do). `CF-Connecting-IP` is only trusted on Cloudflare.
+  Without a proxy every client shares one bucket, plus a global cap.
+- **Plain HTTP** (no proxy) works: browsers send no `Sec-Fetch-Site` there, so
+  cookie writes pass on an exact `Origin` match; the cookie has no `Secure`.
 - Set `CELLD_LTX_RETENTION_SECS`, or the bucket keeps every old epoch (PLAN §10).
 - **Secrets:** `celld deploy` does not read `.dev.vars` and has no
   `secret put`. Only `vars` from the config reach the Worker, so a production
   celld deploy must inject `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` and
   `SIGNING_KEY` into `vars` of a deploy-time copy of `wrangler.jsonc` that is
   never committed. (Open: a `scripts/celld-deploy` that does this.)
+  `PUBLIC_ORIGIN` isn't secret and can go in the same `vars`.
+- **`BOOTSTRAP_TOKEN` never expires.** It stays a valid admin token for as
+  long as it is set; rotate it by changing the value (`wrangler secret put`,
+  or the celld deploy-time `vars`) and redeploying.
 
 **Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):
 
