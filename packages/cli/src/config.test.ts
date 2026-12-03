@@ -53,5 +53,18 @@ test("resolveServer: default, --server, env overrides", () => {
   expect(resolveServer(c, { env: { TOILET_URL: "https://b.test" } })).toEqual({ name: "b", url: "https://b.test", token: "ts_b" });
   expect(resolveServer(c, { env: { TOILET_URL: "https://new.test", TOILET_TOKEN: "t" } })).toEqual({ name: null, url: "https://new.test", token: "t" });
   expect(() => resolveServer(c, { env: { TOILET_URL: "https://new.test" } })).toThrow("no token");
+  expect(() => resolveServer({ servers: {} }, { env: { TOILET_TOKEN: "t" } })).toThrow("TOILET_URL");
   expect(() => resolveServer({ servers: {} }, { env: {} })).toThrow("not logged in");
+});
+
+test("resolveServer: --server never sends its token to TOILET_URL", () => {
+  const c: Config = {
+    default: "a",
+    servers: { a: { url: "https://a.test", token: "ts_a" }, b: { url: "https://b.test", token: "ts_b" } },
+  };
+  const env = { TOILET_URL: "https://evil.test", TOILET_TOKEN: "ts_env" };
+  expect(resolveServer(c, { server: "b", env })).toEqual({ name: "b", url: "https://b.test", token: "ts_b" });
+  expect(resolveServer(c, { server: "https://a.test", env: { TOILET_URL: "https://evil.test" } })).toEqual({ name: "a", url: "https://a.test", token: "ts_a" });
+  // TOILET_URL elsewhere without TOILET_TOKEN: the default's token isn't borrowed.
+  expect(() => resolveServer(c, { env: { TOILET_URL: "https://evil.test" } })).toThrow("no token for https://evil.test");
 });

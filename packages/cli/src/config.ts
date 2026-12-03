@@ -91,35 +91,44 @@ export function addServer(config: Config, name: string, entry: ServerEntry, make
 export type Resolved = { name: string | null; url: string; token: string };
 
 /**
- * The server to talk to: `--server <name>` (or a URL), else the default; then
- * TOILET_URL / TOILET_TOKEN override. With TOILET_URL alone, the token of a
- * configured server at that URL is used.
+ * The server to talk to.
+ *
+ * - `--server <name>` (or a configured server's URL): that server's URL and
+ *   token; TOILET_URL and TOILET_TOKEN are ignored, so its token never goes
+ *   anywhere else.
+ * - Else TOILET_URL: with TOILET_TOKEN, both; alone, only if a configured
+ *   server has that URL (its token), else an error.
+ * - Else the default server, with TOILET_TOKEN overriding its token.
  */
 export function resolveServer(config: Config, opts: { server?: string; env?: Env } = {}): Resolved {
   const env = opts.env ?? process.env;
-  let name: string | null = null;
-  let entry: ServerEntry | undefined;
   if (opts.server) {
-    entry = config.servers[opts.server];
-    if (entry) name = opts.server;
-    else {
-      const url = safeNormalize(opts.server);
-      const found = url ? Object.entries(config.servers).find(([, s]) => s.url === url) : undefined;
-      if (!found) throw new Error(`no server named "${opts.server}" (see \`toilet login\`)`);
-      [name, entry] = found;
-    }
-  } else if (env.TOILET_URL) {
-    const url = normalizeUrl(env.TOILET_URL);
-    const found = Object.entries(config.servers).find(([, s]) => s.url === url);
-    if (found) [name, entry] = found;
-    else entry = { url, token: "" };
-  } else if (config.default) {
-    entry = config.servers[config.default];
-    if (entry) name = config.default;
+    const named = config.servers[opts.server];
+    if (named) return checked(opts.server, named.url, named.token);
+    const url = safeNormalize(opts.server);
+    const found = url ? Object.entries(config.servers).find(([, s]) => s.url === url) : undefined;
+    if (!found) throw new Error(`no server named "${opts.server}" (see \`toilet login\`)`);
+    return checked(found[0], found[1].url, found[1].token);
   }
-  const url = env.TOILET_URL ? normalizeUrl(env.TOILET_URL) : entry?.url;
-  const token = env.TOILET_TOKEN || entry?.token;
-  if (!url) throw new Error("not logged in: run `toilet login <url>`, or set TOILET_URL and TOILET_TOKEN");
+  if (env.TOILET_URL) {
+    const url = normalizeUrl(env.TOILET_URL);
+    if (env.TOILET_TOKEN) {
+      const found = Object.entries(config.servers).find(([, s]) => s.url === url);
+      return checked(found?.[0] ?? null, url, env.TOILET_TOKEN);
+    }
+    const found = Object.entries(config.servers).find(([, s]) => s.url === url);
+    if (!found) throw new Error(`no token for ${url}: set TOILET_TOKEN too, or run \`toilet login ${url}\``);
+    return checked(found[0], url, found[1].token);
+  }
+  const def = config.default ? config.servers[config.default] : undefined;
+  if (!def) {
+    if (env.TOILET_TOKEN) throw new Error("TOILET_TOKEN is set but no server is: set TOILET_URL too, or run `toilet login <url>`");
+    throw new Error("not logged in: run `toilet login <url>`, or set TOILET_URL and TOILET_TOKEN");
+  }
+  return checked(config.default!, def.url, env.TOILET_TOKEN || def.token);
+}
+
+function checked(name: string | null, url: string, token: string): Resolved {
   if (!token) throw new Error(`no token for ${url}: run \`toilet login ${url}\`, or set TOILET_TOKEN`);
   return { name, url, token };
 }
