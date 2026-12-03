@@ -77,3 +77,28 @@ test("presence goes out, peers come in", async () => {
   expect(sock.peers).toHaveLength(1);
   sock.close();
 });
+
+test("a root set carries ifRev; other ops don't", async () => {
+  const { sock, ws } = await connected();
+  ws.recv({ type: "hello", role: "owner", dataRev: 7, textRev: 1, data: {}, text: null, peers: [] });
+  void sock.op({ op: "set", path: "", value: { a: 1 } }).catch(() => {});
+  expect(JSON.parse(ws.sent.at(-1)!)).toMatchObject({ op: "set", path: "", ifRev: 7 });
+  void sock.op({ op: "set", path: "/a", value: 1 }).catch(() => {});
+  expect(JSON.parse(ws.sent.at(-1)!).ifRev).toBeUndefined();
+  sock.close();
+});
+
+test("a 4003 close asks for a fresh capability and reconnects", async () => {
+  const failures: [number, number | null][] = [];
+  let n = 0;
+  const sock = new JsonSocket(async () => `ws://h/c/cap${++n}/_ws`, (a, code) => failures.push([a, code]));
+  await Bun.sleep(0);
+  const first = FakeWS.last!;
+  first.open();
+  first.onclose?.({ code: 4003 });
+  expect(failures).toEqual([[1, 4003]]);
+  await Bun.sleep(600);
+  expect(FakeWS.last).not.toBe(first);
+  expect(FakeWS.last!.url).toBe("ws://h/c/cap2/_ws");
+  sock.close();
+});

@@ -29,7 +29,7 @@ export class JsonSocket {
   constructor(
     private readonly url: () => Promise<string>,
     /** Called after a failed (re)connect, so the owner can mint a fresh capability. */
-    private readonly onFailure: (attempts: number) => void = () => {},
+    private readonly onFailure: (attempts: number, code: number | null) => void = () => {},
   ) {
     void this.connect();
   }
@@ -48,7 +48,11 @@ export class JsonSocket {
     this.send({ type: "presence", state });
   }
 
-  /** Sends an op; resolves with the new dataRev once committed, rejects on an error frame. */
+  /**
+   * Sends an op; resolves with the new dataRev once committed, rejects on an
+   * error frame. A `set` at the root replaces everything, so the server wants
+   * the revision it was based on: it is sent as `ifRev`.
+   */
   op(input: OpInput): Promise<number | undefined> {
     const id = `w${++this.seq}`;
     return new Promise((resolve, reject) => {
@@ -57,7 +61,8 @@ export class JsonSocket {
         return;
       }
       this.pending.set(id, { resolve, reject });
-      this.send({ type: "op", id, ...input });
+      const ifRev = input.op === "set" && input.path === "" ? { ifRev: this.data.dataRev } : {};
+      this.send({ type: "op", id, ...input, ...ifRev });
     });
   }
 
@@ -110,7 +115,11 @@ export class JsonSocket {
       this.pending.clear();
       this.emit();
       if (this.closed || e.code === CLOSE.goingAway || e.code === CLOSE.notFound) return;
-      if (!opened || e.code === CLOSE.forbidden) this.onFailure(this.attempts + 1);
+      if (e.code === CLOSE.forbidden) {
+        // Expired capability or a share change: get a fresh one, then reconnect at once.
+        this.onFailure(this.attempts + 1, e.code);
+        this.attempts = 0;
+      } else if (!opened) this.onFailure(this.attempts + 1, null);
       this.retry();
     };
   }

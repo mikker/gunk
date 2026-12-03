@@ -60,8 +60,9 @@ export class Capability {
     return this.inflight;
   }
 
-  /** Refreshes only when missing or about to expire. */
+  /** Refreshes only when missing or about to expire; waits for a refresh in flight. */
   async ensure(): Promise<CapState> {
+    if (this.inflight) return this.inflight;
     if (this.state && !isStale(this.state.expiresAt)) return this.state;
     return this.refresh();
   }

@@ -39,6 +39,8 @@ class Caret extends WidgetType {
   }
 }
 
+const CURSOR_INTERVAL_MS = 100;
+
 const PALETTE = ["#e0645c", "#e39b2f", "#4caf6a", "#2fa7b8", "#4f7be8", "#8f62e0", "#d659a6", "#8a8172"];
 
 // The editor sits in a shadow root, so styles.css doesn't reach in: the cursor
@@ -69,6 +71,8 @@ export function remoteCursors(ytext: Y.Text, awareness: Awareness): Extension {
   const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet = RangeSet.of([]);
+      private pending: { anchor: number; head: number } | null = null;
+      private timer: ReturnType<typeof setTimeout> | null = null;
       private listener: (ch: { added: number[]; updated: number[]; removed: number[] }) => void;
 
       constructor(view: EditorView) {
@@ -79,6 +83,7 @@ export function remoteCursors(ytext: Y.Text, awareness: Awareness): Extension {
       }
 
       destroy(): void {
+        if (this.timer) clearTimeout(this.timer);
         awareness.off("change", this.listener);
       }
 
@@ -109,11 +114,25 @@ export function remoteCursors(ytext: Y.Text, awareness: Awareness): Extension {
       }
 
       private publishLocal(u: ViewUpdate): void {
-        const local = awareness.getLocalState();
-        if (!local) return;
+        if (!awareness.getLocalState()) return;
         const focused = u.view.hasFocus && u.view.dom.ownerDocument.hasFocus();
         if (!focused) return;
-        const sel = u.state.selection.main;
+        this.pending = { anchor: u.state.selection.main.anchor, head: u.state.selection.main.head };
+        // The server drops awareness frames past 20/s per socket; fast typing
+        // would lose the last cursor move, so send at most one per 100 ms.
+        if (this.timer) return;
+        this.flush();
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          this.flush();
+        }, CURSOR_INTERVAL_MS);
+      }
+
+      private flush(): void {
+        const sel = this.pending;
+        this.pending = null;
+        const local = awareness.getLocalState();
+        if (!sel || !local) return;
         const anchor = Y.createRelativePositionFromTypeIndex(ytext, sel.anchor);
         const head = Y.createRelativePositionFromTypeIndex(ytext, sel.head);
         const cur = local.cursor as { anchor: unknown; head: unknown } | null | undefined;
