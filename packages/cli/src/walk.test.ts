@@ -39,3 +39,44 @@ test("reserved root names and missing paths are errors", async () => {
   await expect(collectFiles(join(dir, "bad"))).rejects.toThrow("reserved");
   await expect(collectFiles(join(dir, "nope"))).rejects.toThrow("no such file");
 });
+
+test("symlinks leading out of the folder are skipped, with a warning", async () => {
+  const root = join(dir, "escape");
+  await Bun.write(join(root, "secret", "id_rsa"), "PRIVATE KEY");
+  await Bun.write(join(root, "app", "index.html"), "<h1>app</h1>");
+  await Bun.write(join(root, "app", "sub", "inner.txt"), "in");
+  await symlink("../secret/id_rsa", join(root, "app", "leak.txt"));
+  await symlink("../secret", join(root, "app", "secretdir"));
+  await symlink("../nowhere", join(root, "app", "dangling"));
+  await symlink("sub/inner.txt", join(root, "app", "ok.txt")); // stays inside: followed
+  await symlink("sub", join(root, "app", "subalias")); // a folder inside: followed
+  const warnings: string[] = [];
+  const files = await collectFiles(join(root, "app"), { warn: (m) => warnings.push(m) });
+  expect(files.map((f) => f.path)).toEqual(["index.html", "ok.txt", "sub/inner.txt", "subalias/inner.txt"]);
+  expect(files.some((f) => f.abs.includes("secret"))).toBe(false);
+  expect(warnings.some((w) => w.startsWith("skipping leak.txt: symlink leads outside"))).toBe(true);
+  expect(warnings.some((w) => w.startsWith("skipping secretdir: symlink leads outside"))).toBe(true);
+  expect(warnings.some((w) => w.startsWith("skipping dangling: broken symlink"))).toBe(true);
+});
+
+test("a pushed folder reached through a symlink is walked by its real path", async () => {
+  const real = join(dir, "realapp");
+  await Bun.write(join(real, "a.txt"), "a");
+  await symlink(real, join(dir, "linkedapp"));
+  expect((await collectFiles(join(dir, "linkedapp"))).map((f) => f.path)).toEqual(["a.txt"]);
+});
+
+test("symlink cycles finish quickly", async () => {
+  const loop = join(dir, "loop");
+  await Bun.write(join(loop, "a.txt"), "a");
+  await symlink(".", join(loop, "self"));
+  await symlink(".", join(loop, "self2"));
+  await mkdir(join(loop, "deep", "er"), { recursive: true });
+  await symlink("../..", join(loop, "deep", "er", "up"));
+  const warnings: string[] = [];
+  const t0 = performance.now();
+  const files = await collectFiles(loop, { warn: (m) => warnings.push(m) });
+  expect(performance.now() - t0).toBeLessThan(1000);
+  expect(files.map((f) => f.path)).toEqual(["a.txt"]);
+  expect(warnings.filter((w) => w.endsWith("symlink loop")).length).toBe(3);
+});
