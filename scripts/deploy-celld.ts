@@ -5,10 +5,10 @@
 //   bun run deploy:celld --bucket s3://BUCKET [--domain example.com] [--origin URL]
 //                        [--secrets-file PATH] [--dry-run] [-- …more celld deploy args]
 //
-// Env: CELLD_BUCKET (instead of --bucket), TOILET_DOMAIN, TOILET_PUBLIC_ORIGIN,
-// TOILET_SECRETS_FILE, plus celld's own (S3_ENDPOINT, AWS_REGION, AWS credentials).
+// Env: CELLD_BUCKET (instead of --bucket), GUNK_DOMAIN, GUNK_PUBLIC_ORIGIN,
+// GUNK_SECRETS_FILE, plus celld's own (S3_ENDPOINT, AWS_REGION, AWS credentials).
 //
-// Secrets: ~/.config/toilet-store/<domain>.secrets, generated once if missing.
+// Secrets: ~/.config/gunk/<domain>.secrets, generated once if missing.
 // The copy is packages/server/wrangler.deploy.celld.json (git-ignored, mode
 // 0600), removed after the deploy.
 
@@ -32,7 +32,7 @@ const configPath = await writeDeployConfig("celld", {
 try {
   await run(["celld", "deploy", configPath, ...(bucket ? ["--bucket", bucket] : []), ...(dryRun ? ["--dry-run"] : []), ...rest], {
     cwd: SERVER_DIR,
-    // celld bundles with esbuild from PATH; it's a devDependency of @toilet/server.
+    // celld bundles with esbuild from PATH; it's a devDependency of @gunk/server.
     env: { PATH: `${join(SERVER_DIR, "node_modules/.bin")}:${process.env.PATH}` },
   });
 } finally {

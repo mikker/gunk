@@ -4,11 +4,11 @@
 //   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
-// Env: TOILET_DOMAIN, TOILET_PUBLIC_ORIGIN, TOILET_SECRETS_FILE, and
+// Env: GUNK_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
-// ~/.config/toilet-store/cloudflare.env, or TOILET_CLOUDFLARE_ENV, when unset).
+// ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
 //
-// 1. Secrets: ~/.config/toilet-store/<domain>.secrets; missing ones are
+// 1. Secrets: ~/.config/gunk/<domain>.secrets; missing ones are
 //    generated once, existing ones never change.
 // 2. Builds the web UI.
 // 3. Writes packages/server/wrangler.deploy.cloudflare.json (git-ignored): the
@@ -25,12 +25,12 @@ import { buildWeb, CONFIG_DIR, ensureSecrets, parseEnv, readBaseConfig, readTarg
 const { domain, origin, secretsFile, dryRun } = readTarget();
 
 if (!process.env.CLOUDFLARE_API_TOKEN) {
-  const credFile = Bun.file(process.env.TOILET_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
+  const credFile = Bun.file(process.env.GUNK_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
   if (await credFile.exists()) Object.assign(process.env, parseEnv(await credFile.text()));
 }
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 if (!accountId || !process.env.CLOUDFLARE_API_TOKEN) {
-  throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/toilet-store/cloudflare.env)");
+  throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/gunk/cloudflare.env)");
 }
 
 const secrets = await ensureSecrets(secretsFile);
@@ -57,7 +57,7 @@ for (const { bucket_name } of (base.r2_buckets ?? []) as { bucket_name: string }
 }
 
 // Secrets go up with the version (JSON, so no $-expansion), from a private temp file.
-const tmp = await mkdtemp(join(tmpdir(), "toilet-deploy-"));
+const tmp = await mkdtemp(join(tmpdir(), "gunk-deploy-"));
 try {
   const secretsJson = join(tmp, "secrets.json");
   await Bun.write(secretsJson, JSON.stringify(secrets));

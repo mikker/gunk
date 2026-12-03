@@ -9,11 +9,11 @@ import { WORDS } from "./words";
 
 export const ROOT = join(import.meta.dir, "..");
 export const SERVER_DIR = join(ROOT, "packages/server");
-export const CONFIG_DIR = join(homedir(), ".config/toilet-store");
+export const CONFIG_DIR = join(homedir(), ".config/gunk");
 
 export type Target = { domain: string; origin: string; secretsFile: string; dryRun: boolean; rest: string[] };
 
-/** --domain / TOILET_DOMAIN (default gunk.work), --origin / TOILET_PUBLIC_ORIGIN (default https://<domain>). */
+/** --domain / GUNK_DOMAIN (default gunk.work), --origin / GUNK_PUBLIC_ORIGIN (default https://<domain>). */
 export function readTarget(extra: Record<string, { type: "string" | "boolean" }> = {}): Target & { values: Record<string, unknown> } {
   const { values, positionals } = parseArgs({
     options: {
@@ -25,10 +25,10 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
     },
     allowPositionals: true,
   });
-  const domain = (values.domain as string | undefined) ?? process.env.TOILET_DOMAIN ?? "gunk.work";
-  const origin = ((values.origin as string | undefined) ?? process.env.TOILET_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
+  const domain = (values.domain as string | undefined) ?? process.env.GUNK_DOMAIN ?? "gunk.work";
+  const origin = ((values.origin as string | undefined) ?? process.env.GUNK_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
   const secretsFile =
-    (values["secrets-file"] as string | undefined) ?? process.env.TOILET_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
+    (values["secrets-file"] as string | undefined) ?? process.env.GUNK_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
 }
 

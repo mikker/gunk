@@ -1,4 +1,4 @@
-// Toilet Store server. PLAN §3.
+// Gunk server. PLAN §3.
 //
 // This file must stay inside the Wrangler subset that `celld deploy` accepts
 // (see AGENTS.md, "celld"): no `routes`, `observability`, `dev`, `account_id`
@@ -6,7 +6,7 @@
 // `html_handling`, `not_found_handling` and `run_worker_first` under `assets`.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "toilet-store",
+  "name": "gunk",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   // `delete_all_deletes_alarm` is listed explicitly: celld honors only the
@@ -24,7 +24,7 @@
   ],
 
   "r2_buckets": [
-    { "binding": "FILES", "bucket_name": "toilet-store-files" }
+    { "binding": "FILES", "bucket_name": "gunk-files" }
   ],
 
   // The Worker runs first for every request (auth, sandbox headers); it calls
