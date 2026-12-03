@@ -10,13 +10,16 @@ type Session = { authenticated: boolean; actor?: string; scope?: string; via?: s
 
 export const login: Command = {
   name: "login",
-  usage: "[<url>] [--token <tok>] [--name <name>] [--default]",
+  usage: "[<url>] [--token-stdin|--token <tok>|--password-stdin] [--name <name>] [--default]",
   summary: "Add a server (password or API token); with no URL, list servers",
   help:
-    "Without --token, asks for the owner password (or reads it with --password-stdin) and mints an API token.\n" +
+    "With an existing API token, prefer --token-stdin (e.g. `toilet login <url> --token-stdin < token.txt`) over --token,\n" +
+    "which leaves the token in shell history and the process list. Without either, asks for the owner password (or reads\n" +
+    "it with --password-stdin) and mints an API token.\n" +
     "The first server becomes the default. TOILET_URL and TOILET_TOKEN override the config.",
   flags: {
     token: { type: "string" },
+    "token-stdin": { type: "boolean" },
     name: { type: "string" },
     default: { type: "boolean" },
     "password-stdin": { type: "boolean" },
@@ -29,7 +32,10 @@ export const login: Command = {
 
     const url = normalizeUrl(rawUrl);
     const name = str(ctx.args, "name") ?? defaultServerName(url);
-    let token = str(ctx.args, "token");
+    const given = ["token", "token-stdin", "password-stdin"].filter((f) => ctx.args.flags[f] !== undefined);
+    if (given.length > 1) throw new UsageError(`use only one of ${given.map((f) => `--${f}`).join(", ")}`);
+    let token = bool(ctx.args, "token-stdin") ? (await ctx.readStdin()).trim() : str(ctx.args, "token");
+    if (token === "") throw new UsageError("--token-stdin read an empty token");
     let minted: string | null = null;
     if (!token) {
       const scope = str(ctx.args, "scope") ?? "admin";
