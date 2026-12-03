@@ -89,3 +89,15 @@ test("login: --token-stdin is exclusive with --token and --password-stdin, and n
   await main(["login", "--help"], { ...io, stdout: (s: string) => void (out += s) }, env);
   expect(out).toContain("prefer --token-stdin");
 });
+
+test("--skill prints the embedded SKILL.md", async () => {
+  let out = "";
+  const io = { stdout: (s: string) => void (out += s), stderr: () => {}, stdin: async () => "", isTTY: false };
+  expect(await main(["--skill"], io)).toBe(0);
+  const file = await Bun.file(new URL("../SKILL.md", import.meta.url)).text();
+  expect(out.trimEnd()).toBe(file.trimEnd());
+  expect(out).toStartWith("---\nname: gunk\n");
+  out = "";
+  expect(await main(["skill"], io)).toBe(0);
+  expect(out.trimEnd()).toBe(file.trimEnd());
+});

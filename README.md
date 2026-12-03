@@ -27,6 +27,12 @@ gunk login https://gunk.work        # owner password; mints an API token
 gunk update                         # later: the latest release
 ```
 
+Give your agents the skill (the copy matching your CLI):
+
+```bash
+mkdir -p ~/.agents/skills/gunk && gunk --skill > ~/.agents/skills/gunk/SKILL.md
+```
+
 The installer puts a standalone binary (no Bun needed) for macOS or Linux,
 arm64 or x64, at `~/.local/bin/gunk` after checking its sha256.
 `GUNK_INSTALL_DIR` picks another folder and `GUNK_VERSION` a release.

@@ -16,6 +16,7 @@ import { watch } from "./commands/watch";
 import { VERSION } from "./build-info";
 import { type Command, Ctx, GLOBAL_FLAGS, type Io, processIo } from "./context";
 import { noticeEnabled, startNotice } from "./notice";
+import { SKILL } from "./skill";
 
 export const COMMANDS: Command[] = [
   login,
@@ -55,6 +56,7 @@ export function usage(): string {
     "",
     "<item> is an ID, a slug, or a dashboard URL. Every command takes --json.",
     "Run `gunk <command> --help` for its options.",
+    "`gunk --skill` prints the agent skill (SKILL.md).",
   ].join("\n");
 }
 
@@ -68,6 +70,10 @@ export async function main(argv: string[], io: Io = processIo, env = process.env
   if (!name || name === "help" || name === "--help" || name === "-h") {
     const c = rest[0] ? findCommand(rest[0]) : undefined;
     io.stdout((c ? commandHelp(c) : usage()) + "\n");
+    return 0;
+  }
+  if (name === "--skill" || name === "skill") {
+    io.stdout(SKILL.endsWith("\n") ? SKILL : SKILL + "\n");
     return 0;
   }
   if (name === "--version" || name === "-v" || name === "version") {

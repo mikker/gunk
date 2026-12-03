@@ -24,8 +24,9 @@ bun run build            # or: a single binary at dist/gunk (bun build --compile
 
 Releases: `bun run release:cli` at the repo root (see AGENTS.md, "Deploying").
 
-To give agents the skill, link or copy `SKILL.md` into a skills folder, e.g.
-`mkdir -p ~/.agents/skills/gunk && ln -s "$PWD/SKILL.md" ~/.agents/skills/gunk/SKILL.md`.
+To give agents the skill, write it into a skills folder. `gunk --skill` prints the copy that matches
+the installed CLI:
+`mkdir -p ~/.agents/skills/gunk && gunk --skill > ~/.agents/skills/gunk/SKILL.md`.
 
 ## Use
 
