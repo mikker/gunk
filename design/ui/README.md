@@ -17,7 +17,7 @@ packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts   # PORT=5
 
 `/?look=<id>&page=<page>&scheme=<light|dark>`
 
-- `look`: `ink-paramount` (the default), `ink-plex`, `ink-mono`, `ink-duo`, `ink-quattro`, `ink-geist`
+- `look`: `ink-system` (the default), `ink-paramount`, `ink-plex`, `ink-mono`, `ink-duo`, `ink-quattro`, `ink-geist`
 - `page`: `login`, `dashboard`, `item`, `item-share`, `item-files`,
   `item-history`, `item-data`, `item-details`, `dialog`, `missing`
 - `scheme`: forces the colour scheme (`<html data-scheme>`); left out, it

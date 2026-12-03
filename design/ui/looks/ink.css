@@ -5,6 +5,7 @@
    and the logo; nothing else is coloured.
 
    The variants differ in font, density and accent:
+     ink-system   system-ui,         14 / 16px, Paramount's greys, ink-plex's purple
      ink-paramount IBM Plex Mono,    14 / 16px, the colours of the vim theme Paramount
      ink-plex     IBM Plex Mono,     14 / 16px, purple
      ink-mono     iA Writer Mono,    14 / 16px, the blob's green
@@ -275,7 +276,7 @@
      red             #C30771               #E32791   (Error)
    Comes after the family block so its colours win. */
 
-:root[data-look="ink-paramount"] {
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) {
   --ink-font: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --ink-size: 14px;
   --ink-leading: 1.6;
@@ -301,14 +302,30 @@
   --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 /* Paramount's Visual: the purple itself, with the text kept in Normal. */
-:root[data-look="ink-paramount"] ::selection { background: var(--selection); color: var(--text); }
-:root[data-look="ink-paramount"] .btn-danger { background: var(--danger); color: var(--danger-text); }
-:root[data-look="ink-paramount"] .btn-danger:hover { background: var(--danger); opacity: 1; filter: brightness(1.08); }
-:root[data-look="ink-paramount"] .toast-error { background: var(--danger); color: var(--danger-text); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) ::selection { background: var(--selection); color: var(--text); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .btn-danger { background: var(--danger); color: var(--danger-text); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .btn-danger:hover { background: var(--danger); opacity: 1; filter: brightness(1.08); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .toast-error { background: var(--danger); color: var(--danger-text); }
 /* The preview pane is StatusLine grey; code there sits on the page white. */
-:root[data-look="ink-paramount"] .pane-side .prose code,
-:root[data-look="ink-paramount"] .pane-side .prose pre { background: var(--bg); }
-:root[data-look="ink-paramount"] .prose li::marker,
-:root[data-look="ink-paramount"] .prose h1::before,
-:root[data-look="ink-paramount"] .prose h2::before,
-:root[data-look="ink-paramount"] .prose h3::before { color: var(--faint); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .pane-side .prose code,
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .pane-side .prose pre { background: var(--bg); }
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose li::marker,
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose h1::before,
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose h2::before,
+:root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose h3::before { color: var(--faint); }
+
+/* --- ink-system: Paramount's greys, the system UI font, ink-plex's purple --- */
+
+:root[data-look="ink-system"] {
+  --ink-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --accent: light-dark(#7446d6, #b496f7);
+  --accent-fill: light-dark(#8f62e0, #a986f2);
+  --accent-text: light-dark(#ffffff, #160b2b);
+  --selection: color-mix(in srgb, var(--accent-fill) 24%, transparent);
+}
+:root[data-look="ink-system"] .prose code,
+:root[data-look="ink-system"] .prose pre,
+:root[data-look="ink-system"] .data,
+:root[data-look="ink-system"] .link-field input { font-family: var(--mono); }
+:root[data-look="ink-system"] .item-title { font-weight: 600; }
