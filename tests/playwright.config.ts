@@ -8,6 +8,7 @@ export default defineConfig({
   globalSetup: "./browser/global-setup.ts",
   fullyParallel: true,
   timeout: 30_000,
+  globalTimeout: 180_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? "line" : [["list"]],
   outputDir: "test-results",

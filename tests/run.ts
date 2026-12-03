@@ -7,6 +7,7 @@
 //   bun run e2e -- --protocol       # only the bun tests
 //   bun run e2e -- --browser        # only Playwright
 //   TOILET_E2E_URL=http://… bun run e2e   # against a server you started
+//   TOILET_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
 import { startServer } from "./lib/server";
@@ -15,26 +16,51 @@ const here = import.meta.dir;
 const args = process.argv.slice(2);
 const only = args.includes("--protocol") ? "protocol" : args.includes("--browser") ? "browser" : null;
 const started = performance.now();
+const children = new Set<{ kill(signal?: number): void }>();
+let server: Awaited<ReturnType<typeof startServer>> | null = null;
 
-const server = process.env.TOILET_E2E_URL ? null : await startServer();
-const env = { ...process.env, TOILET_E2E_URL: process.env.TOILET_E2E_URL ?? server!.base };
+// A watchdog for the whole run: a hang anywhere fails it instead of stalling.
+const limitS = Number(process.env.TOILET_E2E_TIMEOUT ?? 300);
+const watchdog = setTimeout(async () => {
+  console.error(`e2e: FAILED: timed out after ${limitS} s (TOILET_E2E_TIMEOUT)`);
+  for (const c of children) c.kill(9);
+  await Promise.race([server?.stop(), Bun.sleep(10_000)]);
+  process.exit(1);
+}, limitS * 1000);
+
+/** Runs a command with inherited output and returns whether it exited 0. */
+async function step(cmd: string[], extra: Record<string, string | undefined> = {}): Promise<boolean> {
+  const p = Bun.spawn(cmd, { cwd: here, env: { ...process.env, ...extra }, stdout: "inherit", stderr: "inherit" });
+  children.add(p);
+  const code = await p.exited;
+  children.delete(p);
+  return code === 0;
+}
+
+try {
+  if (!process.env.TOILET_E2E_URL) server = await startServer();
+} catch (e) {
+  console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);
+  process.exit(1);
+}
+const env = { TOILET_E2E_URL: process.env.TOILET_E2E_URL ?? server!.base };
 console.log(`e2e: server at ${env.TOILET_E2E_URL}${process.env.TOILET_E2E_RUNTIME === "celld" ? " (celld)" : ""}`);
 
 let failed = false;
 try {
-  if (only !== "browser") {
-    const p = Bun.spawn(["bun", "test", "./protocol", "--timeout", "60000"], { cwd: here, env, stdout: "inherit", stderr: "inherit" });
-    failed ||= (await p.exited) !== 0;
-  }
+  if (only !== "browser") failed ||= !(await step(["bun", "test", "./protocol", "--timeout", "60000"], env));
   if (only !== "protocol") {
+    const playwright = join(here, "node_modules/.bin/playwright");
     // Downloads Chromium on first use; a no-op (well under a second) once it's there.
-    const install = Bun.spawnSync([join(here, "node_modules/.bin/playwright"), "install", "chromium"], { cwd: here, stdout: "inherit", stderr: "inherit" });
-    if (install.exitCode !== 0) throw new Error("playwright install chromium failed");
-    const p = Bun.spawn([join(here, "node_modules/.bin/playwright"), "test"], { cwd: here, env, stdout: "inherit", stderr: "inherit" });
-    failed ||= (await p.exited) !== 0;
+    if (!(await step([playwright, "install", "chromium"]))) throw new Error("playwright install chromium failed");
+    failed ||= !(await step([playwright, "test"], env));
   }
+} catch (e) {
+  failed = true;
+  console.error(String(e));
 } finally {
   await server?.stop();
+  clearTimeout(watchdog);
 }
 
 console.log(`e2e: ${failed ? "FAILED" : "passed"} in ${((performance.now() - started) / 1000).toFixed(1)} s`);

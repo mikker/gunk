@@ -55,6 +55,12 @@ bun run e2e:celld             # the same against `celld dev`
 TOILET_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
 ```
 
+A run fails rather than hangs: the whole run stops after 300 s
+(`TOILET_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
+own timeout. Keep it that way in new tests, and give every `node:child_process`
+spawn an `error` listener: under Bun an unhandled spawn failure leaves the
+process spinning at 100% CPU.
+
 A test that finds a product bug is marked `test.failing` (or `test.fail`)
 with a `BUG:` comment naming the owning file; remove the mark with the fix.
 

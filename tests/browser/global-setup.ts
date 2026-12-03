@@ -10,6 +10,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     method: "POST",
     headers: { Origin: server.base, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" },
     body: JSON.stringify({ password: SECRETS.OWNER_PASSWORD }),
+    signal: AbortSignal.timeout(15_000),
   });
   const cookie = /^ts_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
   if (res.status !== 200 || !cookie) throw new Error(`owner login failed: ${res.status} ${await res.text()}`);

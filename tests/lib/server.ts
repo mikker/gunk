@@ -107,18 +107,25 @@ async function buildWeb(outDir: string): Promise<void> {
   let output = "";
   proc.stdout!.on("data", (c: Buffer) => (output += c.toString()));
   proc.stderr!.on("data", (c: Buffer) => (output += c.toString()));
+  // Every spawn listens for "error": an unhandled spawn failure under Bun leaves
+  // the process spinning at 100% CPU on a promise that never settles.
   const code = await new Promise<number | null>((resolve, reject) => {
-    proc.once("exit", resolve);
-    proc.once("error", reject);
+    const t = setTimeout(() => {
+      proc.kill("SIGKILL");
+      reject(new Error(`vite build timed out after 60 s\n${output}`));
+    }, 60_000);
+    proc.once("exit", (c) => (clearTimeout(t), resolve(c)));
+    proc.once("error", (e) => (clearTimeout(t), reject(e)));
   });
   if (code !== 0) throw new Error(`vite build failed (${code})\n${output}`);
 }
 
+/** SIGTERM, SIGKILL after 5 s, and never waits more than 10 s. */
 async function kill(proc: ChildProcess): Promise<void> {
   if (proc.pid === undefined || proc.exitCode !== null || proc.signalCode !== null) return;
   const exited = new Promise((r) => proc.once("exit", r));
   proc.kill("SIGTERM");
   const t = setTimeout(() => proc.kill("SIGKILL"), 5000);
-  await exited;
+  await Promise.race([exited, new Promise((r) => setTimeout(r, 10_000))]);
   clearTimeout(t);
 }

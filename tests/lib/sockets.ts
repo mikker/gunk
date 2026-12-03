@@ -11,8 +11,14 @@ import { RawWebSocket } from "./rawws";
 type Msg = { type: string; [k: string]: any }; // any: protocol frames are probed field by field
 
 /** Resolves when the socket is open; rejects if it closes first. */
-function opened(ws: RawWebSocket): Promise<void> {
+function opened(ws: RawWebSocket, ms = 5000): Promise<void> {
   return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      ws.close();
+      reject(new Error(`socket didn't open in ${ms} ms`));
+    }, ms);
+    ws.addEventListener("open", () => clearTimeout(t), { once: true });
+    ws.addEventListener("close", () => clearTimeout(t), { once: true });
     ws.addEventListener("open", () => resolve(), { once: true });
     ws.addEventListener("close", (e: any) => reject(new Error(`closed before open: ${e.code} ${e.reason}`)), { once: true });
     ws.addEventListener("error", () => reject(new Error("socket error before open")), { once: true });
