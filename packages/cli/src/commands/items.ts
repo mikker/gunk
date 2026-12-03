@@ -1,0 +1,182 @@
+import type { IndexRow, OwnerItemMeta } from "@toilet/shared";
+import { bool, int, oneOf, str, strs, UsageError } from "../args";
+import { itemPath, pointerPath } from "../client";
+import { type Command, type Ctx, getItem, itemRef, type ShareResult } from "../context";
+import { bytes, itemSummary, lifecycle, relTime, table } from "../format";
+import { jsonArg, pointerArg, revFromEtag } from "../json-arg";
+
+export const newItem: Command = {
+  name: "new",
+  usage: "[title] [--body <md>|-] [--data <json>|-] [--slug s] [--tag t]... [--ttl 30d|--pin] [--read|--write]",
+  summary: "Create an item (a note, a JSON doc, or a home for files)",
+  flags: {
+    body: { type: "string" },
+    data: { type: "string" },
+    slug: { type: "string" },
+    tag: { type: "strings" },
+    ttl: { type: "string" },
+    pin: { type: "boolean" },
+    read: { type: "boolean" },
+    write: { type: "boolean" },
+  },
+  args: [0, 1],
+  async run(ctx) {
+    const bodyArg = str(ctx.args, "body");
+    const dataArg = str(ctx.args, "data");
+    if (bodyArg === "-" && dataArg === "-") throw new UsageError("only one of --body and --data can read stdin");
+    const input: Record<string, unknown> = { title: ctx.args.positionals[0] ?? "Untitled", ...lifecycleInput(ctx) };
+    if (bodyArg !== undefined) input.body = bodyArg === "-" ? await ctx.readStdin() : bodyArg;
+    if (dataArg !== undefined) input.data = await jsonArg(dataArg, "--data", () => ctx.readStdin());
+    const slug = str(ctx.args, "slug");
+    if (slug) input.slug = slug;
+    const tags = strs(ctx.args, "tag");
+    if (tags.length) input.tags = tags;
+    const access = oneOf(ctx.args, ["read", "write"] as const);
+    if (access) input.linkAccess = access;
+
+    const client = await ctx.client();
+    const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+    ctx.result(r, () => [`Created ${r.item.id}  ${r.item.title}`, ...urlLines(r)]);
+  },
+};
+
+/** --ttl / --pin, shared by new, push and import. */
+export function lifecycleInput(ctx: Ctx): { ttl?: string; pinned?: true } {
+  const ttl = str(ctx.args, "ttl");
+  const pin = bool(ctx.args, "pin");
+  if (ttl && pin) throw new UsageError("use --ttl or --pin, not both");
+  return pin ? { pinned: true } : ttl ? { ttl } : {};
+}
+
+export function urlLines(r: { viewUrl: string | null; editUrl: string | null }): string[] {
+  const lines: string[] = [];
+  if (r.viewUrl) lines.push(`view: ${r.viewUrl}`);
+  if (r.editUrl) lines.push(`edit: ${r.editUrl}`);
+  return lines;
+}
+
+export const ls: Command = {
+  name: "ls",
+  usage: "[--q <text>] [--tag t] [--pinned|--unpinned] [--access none|read|write] [--limit n] [--cursor c]",
+  summary: "List items, newest first",
+  flags: {
+    q: { type: "string" },
+    tag: { type: "string" },
+    pinned: { type: "boolean" },
+    unpinned: { type: "boolean" },
+    access: { type: "string" },
+    limit: { type: "string" },
+    cursor: { type: "string" },
+  },
+  args: [0, 0],
+  async run(ctx) {
+    const pinned = oneOf(ctx.args, ["pinned", "unpinned"] as const);
+    const client = await ctx.client();
+    const r = await client.json<{ items: IndexRow[]; cursor: string | null }>("GET", "/api/items", {
+      query: {
+        q: str(ctx.args, "q"),
+        tag: str(ctx.args, "tag"),
+        pinned: pinned ? pinned === "pinned" : undefined,
+        linkAccess: str(ctx.args, "access"),
+        limit: int(ctx.args, "limit"),
+        cursor: str(ctx.args, "cursor"),
+      },
+    });
+    ctx.result(r, () => {
+      if (r.items.length === 0) return "No items.";
+      const rows = r.items.map((i) => [
+        i.id,
+        i.slug ?? "",
+        i.title,
+        i.linkAccess,
+        lifecycle(i),
+        i.fileCount ? `${i.fileCount} files, ${bytes(i.totalBytes)}` : "",
+        relTime(i.updatedAt),
+      ]);
+      const out = table(rows, ["ID", "SLUG", "TITLE", "ACCESS", "LIFETIME", "FILES", "UPDATED"]);
+      return r.cursor ? `${out}\n(more: --cursor ${r.cursor})` : out;
+    });
+  },
+};
+
+export const get: Command = {
+  name: "get",
+  usage: "<item> [/json/pointer] [--body]",
+  summary: "Show an item; with a pointer, its data there; with --body, the Markdown body",
+  help:
+    "With a pointer, prints the value (with --json: { path, dataRev, value }).\n" +
+    "With --body, prints the Markdown (with --json: { body, textRev }).",
+  flags: { body: { type: "boolean" } },
+  args: [1, 2],
+  async run(ctx) {
+    const [rawItem, rawPtr] = ctx.args.positionals as [string, string | undefined];
+    const item = itemRef(rawItem);
+    const client = await ctx.client();
+    if (bool(ctx.args, "body")) {
+      if (rawPtr !== undefined) throw new UsageError("use either a pointer or --body");
+      const res = await client.request("GET", itemPath(item, "/text"));
+      const body = await res.text();
+      const textRev = revFromEtag(res.headers.get("etag"));
+      ctx.result({ body, textRev }, () => body);
+      return;
+    }
+    if (rawPtr !== undefined) {
+      const path = pointerArg(rawPtr);
+      const res = await client.request("GET", itemPath(item, `/data${pointerPath(path)}`));
+      const value: unknown = await res.json();
+      const dataRev = revFromEtag(res.headers.get("etag"));
+      ctx.result({ path, dataRev, value }, () => JSON.stringify(value, null, 2));
+      return;
+    }
+    const snap = await getItem(client, item, { body: true, data: true });
+    ctx.result(snap, () => {
+      const lines = itemSummary(snap.item);
+      if (snap.files.length) {
+        lines.push("", table(snap.files.map((f) => [f.path, bytes(f.size), f.contentType.split(";")[0]!])));
+      }
+      const data = JSON.stringify(snap.data ?? {}, null, 2);
+      if (data !== "{}") lines.push("", "data:", clip(data, 40));
+      if (snap.body) lines.push("", "body:", clip(snap.body, 40));
+      return lines;
+    });
+  },
+};
+
+function clip(s: string, maxLines: number): string {
+  const lines = s.split("\n");
+  if (lines.length <= maxLines) return s;
+  return [...lines.slice(0, maxLines), `… (${lines.length - maxLines} more lines)`].join("\n");
+}
+
+export const rm: Command = {
+  name: "rm",
+  usage: "<item>",
+  summary: "Delete an item (its links stop working at once)",
+  flags: {},
+  args: [1, 1],
+  async run(ctx) {
+    const item = itemRef(ctx.args.positionals[0]!);
+    const client = await ctx.client();
+    const r = await client.json<{ deletingAt: string }>("DELETE", itemPath(item));
+    ctx.result({ id: item, ...r }, () => `Deleted ${item}.`);
+  },
+};
+
+export const pin: Command = {
+  name: "pin",
+  usage: "<item> [--unpin [--ttl 30d]]",
+  summary: "Pin an item (keep it forever), or unpin it with an optional TTL",
+  flags: { unpin: { type: "boolean" }, ttl: { type: "string" } },
+  args: [1, 1],
+  async run(ctx) {
+    const item = itemRef(ctx.args.positionals[0]!);
+    const unpin = bool(ctx.args, "unpin");
+    const ttl = str(ctx.args, "ttl");
+    if (ttl && !unpin) throw new UsageError("--ttl goes with --unpin (a pinned item never expires)");
+    const patch: Record<string, unknown> = { pinned: !unpin };
+    if (ttl) patch.ttl = ttl;
+    const client = await ctx.client();
+    const r = await client.json<{ item: OwnerItemMeta }>("PATCH", itemPath(item), { json: patch });
+    ctx.result(r, () => `${r.item.title}: ${lifecycle(r.item)}.`);
+  },
+};
