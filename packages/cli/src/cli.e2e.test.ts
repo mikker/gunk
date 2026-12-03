@@ -1,5 +1,13 @@
 // End to end: boots `wrangler dev` (like packages/server/scripts/smoke.ts) and
 // drives the real CLI against it as a subprocess.
+//
+// Robust under a parallel `bun run test`:
+// - wrangler dev serves an empty assets folder of its own, not
+//   packages/server/public: the server package's tests rebuild that folder
+//   mid-run, and wrangler dev reloads on the change, dropping sockets (a
+//   `watch` saw 1006 and missed an op).
+// - every CLI run, fetch and wait has its own timeout, generous for a loaded
+//   machine, and says what it was waiting for when it fails.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm, symlink } from "node:fs/promises";
@@ -18,13 +26,21 @@ let server: ReturnType<typeof Bun.spawn> | null = null;
 let serverOutput = "";
 
 let envFile: string;
+let assetsDir: string;
+
+/** CLI runs and fetches: generous for a loaded machine, never unbounded. */
+const STEP_MS = 60_000;
+const get = (url: string) => fetch(url, { signal: AbortSignal.timeout(STEP_MS) });
 
 /** Boots `wrangler dev` on `port` with state in `work/state` (kept across restarts). */
 async function startServer(): Promise<void> {
   serverOutput = "";
   const wrangler = join(serverDir, "node_modules/.bin/wrangler");
   server = Bun.spawn(
-    [wrangler, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(work, "state"), "--env-file", envFile],
+    [
+      wrangler, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(work, "state"), "--env-file", envFile,
+      "--assets", assetsDir, "--show-interactive-dev-session=false",
+    ],
     { cwd: serverDir, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", CI: "1" } },
   );
   const proc = server;
@@ -48,14 +64,20 @@ async function startServer(): Promise<void> {
 }
 
 async function stopServer(): Promise<void> {
-  server?.kill();
-  await server?.exited;
+  const s = server;
   server = null;
+  if (!s) return;
+  s.kill();
+  const t = setTimeout(() => s.kill(9), 10_000);
+  await s.exited;
+  clearTimeout(t);
 }
 
 beforeAll(async () => {
   work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
   envFile = join(work, "dev.vars");
+  assetsDir = join(work, "public");
+  await Bun.write(join(assetsDir, "_", "index.html"), "<!doctype html><title>cli e2e</title>");
   await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=gk_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
   await startServer();
 }, 120_000);
@@ -81,7 +103,14 @@ async function gunk(args: string[], opts: { stdin?: string; env?: Record<string,
       ...opts.env,
     },
   });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    p.kill(9);
+  }, STEP_MS);
   const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  clearTimeout(timer);
+  if (timedOut) throw new Error(`gunk ${args.join(" ")} took over ${STEP_MS / 1000} s\n${stderr}\n${stdout}`);
   let json: unknown = null;
   try {
     json = JSON.parse(stdout);
@@ -173,10 +202,10 @@ test(
     expect(pushed.json.ownerUrl).toStartWith(`${base}/c/`);
     expect(pushed.json.viewUrl).toStartWith(`${base}/s/`);
     expect(pushed.json.editUrl).toBeNull();
-    expect(await (await fetch(pushed.json.viewUrl)).text()).toContain("E2E app");
-    const js = await fetch(pushed.json.ownerUrl + "assets/app.js");
+    expect(await (await get(pushed.json.viewUrl)).text()).toContain("E2E app");
+    const js = await get(pushed.json.ownerUrl + "assets/app.js");
     expect(js.headers.get("content-type")).toStartWith("text/javascript");
-    expect(await (await fetch(pushed.json.viewUrl + "notes/a%20b.md")).text()).toBe("# spaced");
+    expect(await (await get(pushed.json.viewUrl + "notes/a%20b.md")).text()).toBe("# spaced");
 
     // push again with --sync after removing a file locally
     await rm(join(app, "notes"), { recursive: true });
@@ -190,7 +219,7 @@ test(
     expect(dry.json).toMatchObject({ dryRun: true, id: appId, deletes: ["notes/a b.md"] });
     expect(dry.json.uploads.map((f: { path: string }) => f.path)).toEqual(["assets/app.js", "index.html"]);
     expect((await ok(["push", app, "--dry-run"])).stdout).toContain("Dry run: would create an item: upload 2 files");
-    expect(await (await fetch(pushed.json.viewUrl)).text()).toContain("E2E app");
+    expect(await (await get(pushed.json.viewUrl)).text()).toContain("E2E app");
     expect((await ok(["get", appId, "--json"])).json.item.fileCount).toBe(3);
     const synced = await ok(["push", app, "--id", appId, "--sync", "--json"]);
     expect(synced.json).toMatchObject({ created: false, deleted: ["notes/a b.md"] });
@@ -199,7 +228,7 @@ test(
     await rm(join(app, "gone.txt"));
     expect((await ok(["push", app, "--id", appId, "--sync"])).stdout).toContain("deleted gone.txt");
     expect(synced.json.item.fileCount).toBe(2);
-    expect(await (await fetch(pushed.json.viewUrl)).text()).toContain("v2");
+    expect(await (await get(pushed.json.viewUrl)).text()).toContain("v2");
 
     // share
     const shared = await ok(["share", appId, "--write", "--json"]);
@@ -208,12 +237,12 @@ test(
     expect(kept.json.item.linkAccess).toBe("write");
     const off = await ok(["share", appId, "--none", "--json"]);
     expect(off.json).toMatchObject({ viewUrl: null, editUrl: null });
-    expect((await fetch(pushed.json.viewUrl)).status).not.toBe(200);
+    expect((await get(pushed.json.viewUrl)).status).not.toBe(200);
 
     // open --print
     const opened = await ok(["open", appId, "--print", "--json"]);
     expect(opened.json).toMatchObject({ role: "write", opened: false });
-    expect((await fetch(opened.json.url)).status).toBe(200);
+    expect((await get(opened.json.url)).status).toBe(200);
 
     // watch sees a data op
     const watcher = Bun.spawn(["bun", mainTs, "watch", id, "--json", "--data", "--count", "1"], {
@@ -233,10 +262,10 @@ test(
         lines.push(...parts.filter(Boolean));
       }
     })();
-    for (let i = 0; i < 100 && lines.length === 0; i++) await Bun.sleep(100);
+    await until(() => lines.length > 0, "watch's hello");
     expect(JSON.parse(lines[0]!)).toMatchObject({ type: "hello", role: "view" });
     await ok(["merge", id, "", '{"watched":true}']);
-    const code = await Promise.race([watcher.exited, Bun.sleep(15_000).then(() => "timeout" as const)]);
+    const code = await Promise.race([watcher.exited, Bun.sleep(STEP_MS).then(() => "timeout" as const)]);
     if (code === "timeout") watcher.kill();
     await reader;
     expect(code).toBe(0);
@@ -255,12 +284,12 @@ test(
     expect(imported.json.item).toMatchObject({ title: "E2E app", fileCount: 2, linkAccess: "none" });
     expect(imported.json.viewUrl).toBeNull();
     const copyOpen = await ok(["open", copyId, "--print", "--read", "--json"]);
-    expect(await (await fetch(copyOpen.json.url)).text()).toContain("v2");
+    expect(await (await get(copyOpen.json.url)).text()).toContain("v2");
     const keptShare = await ok(["import", tarPath, "--keep-sharing", "--json"]);
     expect(keptShare.json.item.linkAccess).toBe("read");
     expect(keptShare.json.viewUrl).toStartWith(`${base}/s/`);
     expect(keptShare.json.viewUrl).not.toBe(sharedAgain.json.viewUrl);
-    expect(await (await fetch(keptShare.json.viewUrl)).text()).toContain("v2");
+    expect(await (await get(keptShare.json.viewUrl)).text()).toContain("v2");
     expect((await gunk(["import", tarPath, "--keep-sharing", "--read"])).code).toBe(2);
     await ok(["rm", keptShare.json.id]);
 
@@ -345,7 +374,7 @@ function spawnWatch(args: string[]) {
   return w;
 }
 
-async function until(cond: () => boolean, what: string, ms = 30_000): Promise<void> {
+async function until(cond: () => boolean, what: string, ms = STEP_MS): Promise<void> {
   for (let t = 0; t < ms; t += 100) {
     if (cond()) return;
     await Bun.sleep(100);
@@ -381,7 +410,7 @@ test(
       await startServer();
       await until(() => hellos() === 3, "a hello after the restart", 60_000);
       await ok(["merge", id, "", '{"c":3}']);
-      const code = await Promise.race([w.proc.exited, Bun.sleep(15_000).then(() => "timeout" as const)]);
+      const code = await Promise.race([w.proc.exited, Bun.sleep(STEP_MS).then(() => "timeout" as const)]);
       expect(code).toBe(0);
       expect(w.stderr).not.toContain("gunk:"); // no error on the way
     } finally {
