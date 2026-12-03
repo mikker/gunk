@@ -11,7 +11,7 @@
     "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts' && bun run test:workers",
     "smoke": "bun run build:web && bun scripts/smoke.ts",
     "smoke:celld": "bun run build:web && bun scripts/smoke.ts --celld",
-    "test:workers": "vitest run",
+    "test:workers": "bun run build:web && vitest run",
     "build:web": "bun run --cwd ../web build"
   },
   "dependencies": {

@@ -46,8 +46,9 @@ Both read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
 ## Web UI (`packages/web`)
 
 - **Build output is not committed.** `packages/server/public/_/` is
-  git-ignored. `dev`, `dev:celld`, `deploy`, `smoke` and `smoke:celld` in
-  `packages/server` run `build:web` first (`vite build`, about a second).
+  git-ignored. `dev`, `dev:celld`, `deploy`, `smoke`, `smoke:celld` and
+  `test:workers` in `packages/server` run `build:web` first (`vite build`,
+  about a second).
   `bun run build` at the root builds it alone; `bun run dev:web` rebuilds on
   change while `bun run dev` runs (wrangler picks up the new assets).
 - **The trusted CSP** (`server/src/headers.ts`) allows no inline scripts *or
