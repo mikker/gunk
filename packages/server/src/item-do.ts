@@ -53,7 +53,7 @@ import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
-import { guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
+import { closeSocket, guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
 import * as store from "./store";
 
 type Need = { owner?: boolean; write?: boolean };
@@ -427,11 +427,8 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
     this.hub.closed(ws);
-    try {
-      ws.close(code === 1005 || code === 1006 ? 1000 : code, reason);
-    } catch {
-      // already closed
-    }
+    // Echo the client's close; 1000 where the runtime refuses its code.
+    closeSocket(ws, code === 1005 || code === 1006 ? 1000 : code, reason, 1000);
   }
 
   override webSocketError(ws: WebSocket): void {

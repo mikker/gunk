@@ -242,12 +242,11 @@ describe("lifecycle", () => {
     }, 10_000, "the index to drop it");
   }, 30_000);
 
-  // BUG (celld only): on celld, deletion and TTL expiry don't close live sockets.
-  // They stay open until their next frame, which gets 4004. Under wrangler dev
-  // they close with 1001 at once. Owner: server/src/item-do.ts (delete/alarm ->
-  // SocketHub.closeAll), or celld. Repro: TOILET_E2E_RUNTIME=celld bun run e2e.
-  const closesTest = process.env.TOILET_E2E_RUNTIME === "celld" ? test.failing : test;
-  closesTest("deletion and TTL expiry close live sockets with 1001", async () => {
+  // celld (0.6.3) refuses ws.close(1001) on a server socket (it applies the
+  // browser rule: 1000 or 3000-4999), so there the server closes with 4004,
+  // which every client also reads as "gone" (server/src/sockets.ts closeSocket).
+  const goneCode = process.env.TOILET_E2E_RUNTIME === "celld" ? 4004 : 1001;
+  test("deletion and TTL expiry close live sockets with 1001 (4004 on celld)", async () => {
     const expiring = await api.create({ title: "expiring", ttl: "2s", linkAccess: "read" });
     const deleted = await api.create({ title: "deleted", linkAccess: "read" });
     const a = await JsonSocket.open(wsUrl(expiring.viewUrl!, "_ws"));
@@ -255,9 +254,17 @@ describe("lifecycle", () => {
     await a.next((m) => m.type === "hello");
     await b.next((m) => m.type === "hello");
     expect((await api.fetch(`/api/items/${deleted.item.id}`, { method: "DELETE" })).status).toBe(202);
-    expect((await closedWithin(b, 3000)).code).toBe(1001);
-    expect((await closedWithin(a, 8000)).code).toBe(1001);
+    expect((await closedWithin(b, 3000)).code).toBe(goneCode);
+    expect((await closedWithin(a, 8000)).code).toBe(goneCode);
   }, 15_000);
+
+  test("an oversized frame closes the socket with 1009 (4009 on celld)", async () => {
+    const created = await api.create({ title: "big", linkAccess: "write" });
+    const ws = await JsonSocket.open(wsUrl(created.editUrl!, "_ws"));
+    await ws.next((m) => m.type === "hello");
+    ws.send({ type: "set", path: "/x", value: "x".repeat(600 * 1024) });
+    expect((await closedWithin(ws, 3000)).code).toBe(process.env.TOILET_E2E_RUNTIME === "celld" ? 4009 : 1009);
+  });
 
   test("history restore brings back a destroyed body and data", async () => {
     const created = await api.create({ title: "undo", body: "precious words", data: { keep: [1, 2, 3] } });
