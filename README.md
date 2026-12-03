@@ -19,11 +19,30 @@ bun run deploy:celld --bucket s3://BUCKET
 Secrets are generated once into `~/.config/gunk/<domain>.secrets` and
 reused on every deploy. Details: AGENTS.md, "Deploying".
 
-## Connect
+## Install the CLI
 
 ```bash
+curl -fsSL https://gunk.work/install.sh | bash
 gunk login https://gunk.work        # owner password; mints an API token
+gunk update                         # later: the latest release
 ```
+
+The installer puts a standalone binary (no Bun needed) for macOS or Linux,
+arm64 or x64, at `~/.local/bin/gunk` after checking its sha256.
+`GUNK_INSTALL_DIR` picks another folder and `GUNK_VERSION` a release.
+`gunk update --check` only reports; `gunk update --version X` installs that
+release. Every Gunk server serves its own installer at `/install.sh`.
+
+Releasing a new CLI version (binaries go to R2, served at `/cli/…`):
+
+```bash
+# bump "version" in packages/cli/package.json and commit, then:
+bun run release:cli
+```
+
+Details: AGENTS.md, "Deploying".
+
+## Connect
 
 MCP: `POST https://gunk.work/mcp` with `Authorization: Bearer gk_…` (an API
 token from `gunk login`, the dashboard or `POST /api/tokens`).

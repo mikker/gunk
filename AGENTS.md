@@ -41,6 +41,9 @@ Optional: `bun run smoke:celld` does the same smoke test on celld (needs
 - `tests/protocol/`: bun tests over HTTP, `_ws`, `_yjs` (y-websocket), MCP
   and the CLI: multiplayer, convergence, 409s, fencing (4003 and dead HTTP
   links), read-only sockets, TTL expiry, restore, export/import.
+  `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on celld):
+  `release:cli --local` publishes two builds for this machine, then
+  `install.sh` installs one and `gunk update` moves it to the other.
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
   the SDK, the storage shim, dialogs, popups, and what an artifact must not
   reach: the owner's API and UI, other items, cookies, the Referer) and a
@@ -87,6 +90,7 @@ bun run deploy:cloudflare                      # gunk.work
 bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
 bun run deploy:cloudflare --dry-run            # build and package only
 bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
+bun run release:cli                            # CLI binaries to R2 (after a version bump)
 ```
 
 - **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
@@ -102,6 +106,22 @@ bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region au
   --secrets-file`, so the secrets ship with the version as Worker secrets.
   Logs: `wrangler tail -c packages/server/wrangler.deploy.cloudflare.json`.
   `bun run deploy` in `packages/server` runs the same script.
+- **CLI releases** (`scripts/release-cli.ts`, `bun run release:cli`): builds
+  `gunk` with `bun build --compile` for `darwin-arm64`, `darwin-x64`,
+  `linux-x64` and `linux-arm64` (x64 on Bun's baseline target), with the
+  version from `packages/cli/package.json` and the origin baked in via
+  `--define`, and uploads them to the `gunk-files` bucket with `wrangler r2
+  object put`: `cli/<version>/gunk-<os>-<arch>`, then
+  `cli/<version>/manifest.json`, then `cli/latest.json` last (left alone if
+  the published one is newer). It refuses a version that's already published
+  unless `--force`. Release = bump the version, commit, land, run it.
+  `--local [--persist-to DIR]` publishes to wrangler's local R2 instead (what
+  `bun run dev` reads), `--dry-run` only builds, `--platforms`, `--version`,
+  `--origin` override. The Worker serves `GET /install.sh` (with
+  `PUBLIC_ORIGIN` baked in), `/cli/latest.json` and `/cli/<version>/<file>`
+  publicly (`server/src/cli-release.ts`); users install with
+  `curl -fsSL https://gunk.work/install.sh | bash` and update with
+  `gunk update`. Deploy the Worker before the first release.
 - **celld** (`scripts/deploy-celld.ts`) puts the secrets and `PUBLIC_ORIGIN`
   into `vars` of the copy (celld has no secret store), runs `celld deploy`,
   and deletes the copy afterwards. Run the nodes as in "celld" below.

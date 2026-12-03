@@ -5,10 +5,24 @@
 ## Install
 
 ```bash
+curl -fsSL https://gunk.work/install.sh | bash   # a release binary in ~/.local/bin
+gunk update                                      # later
+```
+
+`gunk update [--check] [--version X] [--json]` reads `<server>/cli/latest.json` from the default server (or
+`--server`; with none, the origin baked in at build time), checks the download's sha256 and swaps the binary in place.
+A release binary also prints a one-line "update available" notice on stderr at most once a day (only on a terminal,
+never with `--json`; cached in `~/.config/gunk/update-check.json`; `GUNK_NO_UPDATE_NOTICE=1` turns it off).
+
+From a checkout (`gunk update` refuses there: use git):
+
+```bash
 cd packages/cli
 bun link                 # puts `gunk` in ~/.bun/bin (add it to PATH)
 bun run build            # or: a single binary at dist/gunk (bun build --compile)
 ```
+
+Releases: `bun run release:cli` at the repo root (see AGENTS.md, "Deploying").
 
 To give agents the skill, link or copy `SKILL.md` into a skills folder, e.g.
 `mkdir -p ~/.agents/skills/gunk && ln -s "$PWD/SKILL.md" ~/.agents/skills/gunk/SKILL.md`.
@@ -45,6 +59,8 @@ gunk help                               # every command; `gunk <cmd> --help` for
 
 ```
 src/main.ts        entry: command table, help, error output
+src/update.ts      releases, versions, binary swap   src/notice.ts   the daily update notice
+src/build-info.ts  version and origin (--define)
 src/args.ts        argv parser            src/config.ts   config file and server resolution
 src/client.ts      /api client, errors    src/context.ts  what commands share (Ctx, item helpers)
 src/tar.ts         ustar writer/reader    src/walk.ts     files to push

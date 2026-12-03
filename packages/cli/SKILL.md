@@ -13,6 +13,9 @@ Add `--json` to any command for machine-readable output (errors go to stderr as 
 1 for errors, 2 for usage). Run `gunk <command> --help` for options. If `gunk ls` says "not logged in", ask the user
 to run `gunk login <url>`, or set `GUNK_URL` and `GUNK_TOKEN`.
 
+If `gunk` isn't installed: `curl -fsSL https://gunk.work/install.sh | bash` (or `<server>/install.sh`); `gunk update`
+updates it.
+
 ## Publish an HTML app or page
 
 ```sh
