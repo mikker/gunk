@@ -1,0 +1,377 @@
+// The system as a whole, over the wire (PLAN §9 Wave 3): one real server, the
+// public HTTP and WebSocket surfaces, MCP and the CLI. No browser here; the
+// sandbox is tests/browser/.
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Api, until, wsUrl } from "../lib/api";
+import { useServer, type Server, SECRETS } from "../lib/server";
+import { closedWithin, JsonSocket, YjsClient } from "../lib/sockets";
+
+let server: Server;
+let api: Api;
+
+beforeAll(async () => {
+  server = await useServer();
+  api = new Api(server.base);
+}, 120_000);
+
+afterAll(async () => {
+  await server?.stop();
+});
+
+describe("an HTML app with live multiplayer", () => {
+  let id: string;
+  let editUrl: string;
+
+  test("create and push an app with assets", async () => {
+    const created = await api.create({ title: "E2E app", body: "# App\n\nhello", data: { todos: {} }, linkAccess: "write" });
+    id = created.item.id;
+    editUrl = created.editUrl!;
+    expect(editUrl).toStartWith(`${server.base}/s/`);
+    await api.putFile(id, "index.html", '<!doctype html><script src="/_sdk.js"></script><script type="module" src="./app.js"></script><h1>E2E app</h1>', "text/html");
+    await api.putFile(id, "app.js", "export const x = 1;", "text/javascript");
+    await api.putFile(id, "img/dot.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', "image/svg+xml");
+
+    const page = await fetch(editUrl);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts");
+    expect(await page.text()).toContain("E2E app");
+    const js = await fetch(editUrl + "app.js");
+    expect(js.headers.get("content-type")).toStartWith("text/javascript");
+    expect(js.headers.get("access-control-allow-origin")).toBe("*");
+    expect(await js.text()).toBe("export const x = 1;");
+    const svg = await fetch(editUrl + "img/dot.svg");
+    expect(svg.headers.get("content-security-policy")).toStartWith("sandbox");
+    const meta = await (await fetch(editUrl + "_meta")).json();
+    expect(meta.files.map((f: { path: string }) => f.path).sort()).toEqual(["app.js", "img/dot.svg", "index.html"]);
+  });
+
+  test("two _ws clients see each other's ops and presence", async () => {
+    const a = await JsonSocket.open(wsUrl(editUrl, "_ws"));
+    const b = await JsonSocket.open(wsUrl(editUrl, "_ws"));
+    try {
+      const hello = await a.next((m) => m.type === "hello");
+      expect(hello).toMatchObject({ role: "edit", data: { todos: {} }, text: "# App\n\nhello" });
+      await b.next((m) => m.type === "hello");
+
+      const ack = await a.request({ type: "op", op: "set", path: "/todos/t1", value: { title: "milk" } });
+      expect(ack).toMatchObject({ type: "ack", dataRev: hello.dataRev + 1 });
+      const seen = await b.next((m) => m.type === "op" && m.path === "/todos/t1");
+      expect(seen).toMatchObject({ op: "set", value: { title: "milk" }, dataRev: ack.dataRev });
+      expect(seen.actor).toStartWith("guest:");
+
+      await b.request({ type: "op", op: "merge", path: "/todos/t1", value: { done: true } });
+      await a.next((m) => m.type === "op" && m.op === "merge");
+
+      b.send({ type: "presence", state: { name: "Bea" } });
+      const pres = await a.next((m) => m.type === "presence" && m.peers.some((p: any) => p.state?.name === "Bea"));
+      expect(pres.peers.length).toBe(2);
+
+      await b.request({ type: "text_patch", oldText: "hello", newText: "hello there" });
+      const delta = await a.next((m) => m.type === "text_delta");
+      expect(delta.delta).toContainEqual({ insert: " there" });
+
+      expect(await api.data(id)).toEqual({ todos: { t1: { title: "milk", done: true } } });
+      expect(await api.text(id)).toBe("# App\n\nhello there");
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+});
+
+describe("collaborative text", () => {
+  test("a _yjs client typing while REST text/patch lands converges", async () => {
+    const { item } = await api.create({ title: "yjs", body: "START middle END" });
+    const root = await api.open(item.id, "write");
+    const y = await YjsClient.open(wsUrl(root, "_yjs"));
+    try {
+      await until(() => y.synced && y.text.toString() === "START middle END", 5000, "sync");
+      const typed = "abcdefghijklmnopqrst";
+      const patches: Promise<Response>[] = [];
+      for (let i = 0; i < typed.length; i++) {
+        y.text.insert(y.text.length, typed[i]!); // type at the end
+        if (i === 5) patches.push(api.fetch(`/api/items/${item.id}/text/patch`, { method: "POST", body: JSON.stringify({ oldText: "START", newText: "BEGIN" }) }));
+        if (i === 12) patches.push(api.fetch(`/api/items/${item.id}/text/patch`, { method: "POST", body: JSON.stringify({ oldText: "middle", newText: "MIDDLE" }) }));
+        await Bun.sleep(15);
+      }
+      for (const r of await Promise.all(patches)) expect(r.status).toBe(200);
+      const want = `BEGIN MIDDLE END${typed}`;
+      await until(() => y.text.toString() === want, 5000, "the client to see the REST patches");
+      await until(async () => (await api.text(item.id)) === want, 5000, "the server to hold every keystroke");
+    } finally {
+      y.close();
+    }
+  });
+
+  test("a stale PUT on the text gets 409", async () => {
+    const created = await api.create({ title: "stale", body: "one" });
+    const id = created.item.id;
+    const res = await api.fetch(`/api/items/${id}/text`);
+    const etag = res.headers.get("etag")!;
+    expect(etag).toMatch(/^"t\d+"$/);
+    await api.json("POST", `/api/items/${id}/text/patch`, { oldText: "one", newText: "two" });
+    const stale = await api.fetch(`/api/items/${id}/text`, { method: "PUT", body: "clobber", headers: { "If-Match": etag, "Content-Type": "text/markdown" } });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe("conflict");
+    const none = await api.fetch(`/api/items/${id}/text`, { method: "PUT", body: "clobber", headers: { "Content-Type": "text/markdown" } });
+    expect(none.status).toBe(428);
+    const fresh = (await api.fetch(`/api/items/${id}/text`)).headers.get("etag")!;
+    const ok = await api.fetch(`/api/items/${id}/text`, { method: "PUT", body: "three", headers: { "If-Match": fresh, "Content-Type": "text/markdown" } });
+    expect(ok.status).toBe(200);
+    expect(await api.text(id)).toBe("three");
+  });
+
+  test("a read-only _yjs socket can't write", async () => {
+    const created = await api.create({ title: "ro", body: "keep me", linkAccess: "read" });
+    const view = await YjsClient.open(wsUrl(created.viewUrl!, "_yjs"));
+    const capView = await YjsClient.open(wsUrl(await api.open(created.item.id, "read"), "_yjs"));
+    try {
+      await until(() => view.synced && capView.synced, 5000, "sync");
+      expect(view.text.toString()).toBe("keep me");
+      view.text.insert(0, "VANDAL ");
+      capView.text.insert(0, "OWNER-RO ");
+      await Bun.sleep(500);
+      expect(await api.text(created.item.id)).toBe("keep me");
+      // and the socket still works as a reader
+      await api.json("POST", `/api/items/${created.item.id}/text/patch`, { oldText: "keep", newText: "kept" });
+      let closedWith = "";
+      void view.closed.then((e) => (closedWith = ` (socket closed ${e.code} ${e.reason})`));
+      await until(() => view.text.toString().includes("kept me"), 5000, "the reader to see the owner's edit").catch((e) => {
+        throw new Error(`${e.message}; reader has ${JSON.stringify(view.text.toString())}${closedWith}`);
+      });
+    } finally {
+      view.close();
+      capView.close();
+    }
+  });
+});
+
+describe("sharing and fencing", () => {
+  test("none/read/write and rotate close sockets (4003) and stop old HTTP links", async () => {
+    const created = await api.create({ title: "fence", body: "secret", linkAccess: "write" });
+    const id = created.item.id;
+    const view1 = created.viewUrl!;
+    const edit1 = created.editUrl!;
+    const cap1 = await api.open(id, "write");
+
+    const status = async (url: string) => (await fetch(url + "_text")).status;
+    expect(await status(view1)).toBe(200);
+    expect(await status(edit1)).toBe(200);
+    expect(await status(cap1)).toBe(200);
+
+    // write -> read: the edit link dies, the view link lives; owner capabilities are fenced on any change.
+    let viewWs = await JsonSocket.open(wsUrl(view1, "_ws"));
+    const editWs = await JsonSocket.open(wsUrl(edit1, "_ws"));
+    const capWs = await JsonSocket.open(wsUrl(cap1, "_ws"));
+    const editY = await YjsClient.open(wsUrl(edit1, "_yjs"));
+    await viewWs.next((m) => m.type === "hello");
+    await editWs.next((m) => m.type === "hello");
+    await capWs.next((m) => m.type === "hello");
+    const read = await api.share(id, "read");
+    expect(read.editUrl).toBeNull();
+    expect(read.viewUrl).toBe(view1);
+    expect((await closedWithin(editWs)).code).toBe(4003);
+    expect((await closedWithin(editY)).code).toBe(4003);
+    expect((await closedWithin(capWs)).code).toBe(4003);
+    expect(await status(edit1)).toBe(403);
+    expect(await status(cap1)).toBe(403);
+    expect(await status(view1)).toBe(200);
+    expect(viewWs.ws.readyState).toBe(1);
+    // a stale edit link can't write over HTTP either
+    const w = await fetch(edit1 + "_data/x", { method: "PUT", body: "1", headers: { "Content-Type": "application/json" } });
+    expect(w.status).toBe(403);
+
+    // read -> none: every link dies
+    await api.share(id, "none");
+    expect((await closedWithin(viewWs)).code).toBe(4003);
+    expect(await status(view1)).toBe(403);
+    expect((await fetch(view1)).status).toBe(403);
+
+    // none -> read: the same view token works again (no rotation)
+    await api.share(id, "read");
+    expect(await status(view1)).toBe(200);
+
+    // rotate view: the old link stops, the new one works, and its socket closes
+    viewWs = await JsonSocket.open(wsUrl(view1, "_ws"));
+    await viewWs.next((m) => m.type === "hello");
+    const rotated = await api.share(id, "read", "view");
+    const view2 = rotated.viewUrl!;
+    expect(view2).not.toBe(view1);
+    expect((await closedWithin(viewWs)).code).toBe(4003);
+    expect(await status(view1)).toBe(403);
+    expect(await status(view2)).toBe(200);
+    await expect(JsonSocket.open(wsUrl(view1, "_ws"))).rejects.toThrow();
+
+    // read -> write -> rotate edit
+    const write = await api.share(id, "write");
+    const edit2 = write.editUrl!;
+    expect(await status(edit2)).toBe(200);
+    const edit2Ws = await JsonSocket.open(wsUrl(edit2, "_ws"));
+    await edit2Ws.next((m) => m.type === "hello");
+    const edit3 = (await api.share(id, "write", "edit")).editUrl!;
+    expect((await closedWithin(edit2Ws)).code).toBe(4003);
+    expect(await status(edit2)).toBe(403);
+    expect(await status(edit3)).toBe(200);
+    expect(await status(view2)).toBe(200);
+
+    // a fresh owner capability works after all that
+    expect(await status(await api.open(id))).toBe(200);
+  });
+});
+
+describe("lifecycle", () => {
+  test("a short TTL expires: the alarm deletes it, and it answers 410 or 404", async () => {
+    const created = await api.create({ title: "ephemeral", body: "bye", ttl: "2s", linkAccess: "read" });
+    const id = created.item.id;
+    expect(created.item.expiresAt).not.toBeNull();
+    const gone = await until(async () => {
+      const s = (await api.fetch(`/api/items/${id}`)).status;
+      return s === 410 || s === 404 ? s : null;
+    }, 15_000, "the item to be gone");
+    expect([404, 410]).toContain(gone);
+    expect([403, 404, 410]).toContain((await fetch(created.viewUrl!)).status);
+    expect([403, 404, 410]).toContain((await fetch(created.viewUrl! + "_data")).status);
+    // and the alarm finishes the delete: the index forgets it
+    await until(async () => {
+      const list = await api.json<{ items: { id: string }[] }>("GET", "/api/items?limit=200");
+      return !list.items.some((i) => i.id === id);
+    }, 10_000, "the index to drop it");
+  }, 30_000);
+
+  // BUG (celld only): on celld, deletion and TTL expiry don't close live sockets.
+  // They stay open until their next frame, which gets 4004. Under wrangler dev
+  // they close with 1001 at once. Owner: server/src/item-do.ts (delete/alarm ->
+  // SocketHub.closeAll), or celld. Repro: TOILET_E2E_RUNTIME=celld bun run e2e.
+  const closesTest = process.env.TOILET_E2E_RUNTIME === "celld" ? test.failing : test;
+  closesTest("deletion and TTL expiry close live sockets with 1001", async () => {
+    const expiring = await api.create({ title: "expiring", ttl: "2s", linkAccess: "read" });
+    const deleted = await api.create({ title: "deleted", linkAccess: "read" });
+    const a = await JsonSocket.open(wsUrl(expiring.viewUrl!, "_ws"));
+    const b = await JsonSocket.open(wsUrl(deleted.viewUrl!, "_ws"));
+    await a.next((m) => m.type === "hello");
+    await b.next((m) => m.type === "hello");
+    expect((await api.fetch(`/api/items/${deleted.item.id}`, { method: "DELETE" })).status).toBe(202);
+    expect((await closedWithin(b, 3000)).code).toBe(1001);
+    expect((await closedWithin(a, 8000)).code).toBe(1001);
+  }, 15_000);
+
+  test("history restore brings back a destroyed body and data", async () => {
+    const created = await api.create({ title: "undo", body: "precious words", data: { keep: [1, 2, 3] } });
+    const id = created.item.id;
+    const ws = await JsonSocket.open(wsUrl(await api.open(id), "_ws"));
+    await ws.next((m) => m.type === "hello");
+    // the agent PUT {} and clobbers the body
+    const etag = (await api.fetch(`/api/items/${id}/data`)).headers.get("etag")!;
+    expect((await api.fetch(`/api/items/${id}/data`, { method: "PUT", body: "{}", headers: { "If-Match": etag } })).status).toBe(200);
+    const tetag = (await api.fetch(`/api/items/${id}/text`)).headers.get("etag")!;
+    await api.fetch(`/api/items/${id}/text`, { method: "PUT", body: "oops", headers: { "If-Match": tetag, "Content-Type": "text/markdown" } });
+    expect(await api.data(id)).toEqual({});
+
+    const history = await api.json<{ id: string; preview: string; dataRev: number }[]>("GET", `/api/items/${id}/history`);
+    const before = history.find((h) => h.preview === "precious words");
+    expect(before).toBeDefined();
+    const restored = await api.json("POST", `/api/items/${id}/restore`, { historyId: before!.id });
+    expect(restored.dataRev).toBeGreaterThan(0);
+    expect(await api.text(id)).toBe("precious words");
+    expect(await api.data(id)).toEqual({ keep: [1, 2, 3] });
+    // live clients see the restore as a root set
+    const op = await ws.next((m) => m.type === "op" && m.path === "" && m.op === "set" && m.value?.keep);
+    expect(op.value).toEqual({ keep: [1, 2, 3] });
+    ws.close();
+    // the restore itself can be undone
+    const after = await api.json<{ preview: string }[]>("GET", `/api/items/${id}/history`);
+    expect(after.some((h) => h.preview === "oops")).toBe(true);
+  });
+});
+
+describe("MCP", () => {
+  test("initialize, then tool calls create and read an item", async () => {
+    const headers = { Authorization: `Bearer ${SECRETS.BOOTSTRAP_TOKEN}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+    const rpc = async (id: number | null, method: string, params?: unknown, extra: Record<string, string> = {}) => {
+      const res = await fetch(`${server.base}/mcp`, {
+        method: "POST",
+        headers: { ...headers, ...extra },
+        body: JSON.stringify({ jsonrpc: "2.0", ...(id === null ? {} : { id }), method, ...(params ? { params } : {}) }),
+      });
+      return res;
+    };
+    const init = await rpc(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "e2e", version: "0" } });
+    expect(init.status).toBe(200);
+    const initBody = await init.json();
+    expect(initBody.result.protocolVersion).toBe("2025-11-25");
+    expect(initBody.result.capabilities.tools).toBeDefined();
+    const v = { "MCP-Protocol-Version": "2025-11-25" };
+    expect((await rpc(null, "notifications/initialized", undefined, v)).status).toBe(202);
+
+    const call = async (name: string, args: unknown) => {
+      const res = await rpc(2, "tools/call", { name, arguments: args }, v);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.result.isError ?? false).toBe(false);
+      return body.result.structuredContent ?? JSON.parse(body.result.content[0].text);
+    };
+    const made = await call("item_create", { title: "from MCP", body: "agent wrote this", data: { n: 1 } });
+    const id = made.id ?? made.item?.id;
+    expect(typeof id).toBe("string");
+    await call("item_update_data", { item: id, op: "merge", path: "", value: { m: 2 } });
+    await call("item_update_text", { item: id, oldText: "agent", newText: "an agent" });
+    const got = await call("item_get", { item: id });
+    expect(JSON.stringify(got)).toContain("an agent wrote this");
+    expect(await api.data(id)).toEqual({ n: 1, m: 2 });
+    expect(await api.text(id)).toBe("an agent wrote this");
+  });
+});
+
+describe("CLI", () => {
+  let work: string;
+  beforeAll(async () => {
+    work = await mkdtemp(join(tmpdir(), "toilet-e2e-cli-"));
+  });
+  afterAll(async () => {
+    await rm(work, { recursive: true, force: true });
+  });
+
+  async function toilet(...args: string[]): Promise<any> {
+    // any: CLI JSON output is probed field by field
+    const p = Bun.spawn(["bun", join(import.meta.dir, "../../packages/cli/src/main.ts"), ...args, "--json"], {
+      cwd: work,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { PATH: process.env.PATH ?? "", HOME: work, TOILET_CONFIG: join(work, "config.json"), TOILET_URL: server.base, TOILET_TOKEN: SECRETS.BOOTSTRAP_TOKEN },
+    });
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    if (code !== 0) throw new Error(`toilet ${args.join(" ")} -> ${code}\n${err}\n${out}`);
+    return JSON.parse(out);
+  }
+
+  test("export and import round-trip body, data and files", async () => {
+    const created = await api.create({ title: "Round trip", body: "# Trip\n\nthere and back", data: { a: { b: [1, "two", null] } }, tags: ["e2e"] });
+    const id = created.item.id;
+    const bytes = new Uint8Array(256).map((_, i) => i);
+    await api.putFile(id, "index.html", "<h1>trip</h1>", "text/html");
+    await api.putFile(id, "bin/all-bytes.bin", bytes, "application/octet-stream");
+
+    const tar = join(work, "trip.tar");
+    const exported = await toilet("export", id, tar);
+    expect(exported.files).toBe(2);
+    const imported = await toilet("import", tar);
+    const copy: string = imported.id;
+    expect(copy).not.toBe(id);
+
+    const a = await api.json("GET", `/api/items/${id}`);
+    const b = await api.json("GET", `/api/items/${copy}`);
+    expect(b.item.title).toBe("Round trip");
+    expect(b.item.tags).toEqual(["e2e"]);
+    expect(b.body).toBe(a.body);
+    expect(b.data).toEqual(a.data);
+    const files = (x: { files: { path: string; size: number }[] }) => x.files.map((f) => [f.path, f.size]).sort();
+    expect(files(b)).toEqual(files(a));
+    const root = await api.open(copy, "read");
+    expect(new Uint8Array(await (await fetch(root + "bin/all-bytes.bin")).arrayBuffer())).toEqual(bytes);
+    expect(await (await fetch(root)).text()).toBe("<h1>trip</h1>");
+  });
+});

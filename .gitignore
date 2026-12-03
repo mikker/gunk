@@ -8,3 +8,5 @@ dist/
 *.log
 .DS_Store
 packages/server/public/_/
+tests/test-results/
+tests/playwright-report/
