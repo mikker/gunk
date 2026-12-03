@@ -5,6 +5,7 @@
    and the logo; nothing else is coloured.
 
    The variants differ in font, density and accent:
+     ink-plex     IBM Plex Mono,     14 / 16px, purple (the user's pick)
      ink-mono     iA Writer Mono,    14 / 16px, the blob's green
      ink-duo      iA Writer Duo,     15 / 18px, iA's cyan, roomy
      ink-quattro  iA Writer Quattro, 13 / 15px, the blob's green, dense
@@ -24,6 +25,20 @@
   --accent: light-dark(#10874e, #3ccf86);
   --accent-fill: light-dark(#16a05d, #3ccf86);
   --accent-text: light-dark(#ffffff, #0c1a12);
+}
+
+:root[data-look="ink-plex"] {
+  --ink-font: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --ink-size: 14px;
+  --ink-leading: 1.6;
+  --ink-doc-size: 16px;
+  --ink-doc-leading: 1.7;
+  --control: 30px;
+  --row-pad: 9px;
+  /* The purple of the peer palette (tc5), darkened for text on near-white. */
+  --accent: light-dark(#7446d6, #b496f7);
+  --accent-fill: light-dark(#8f62e0, #a986f2);
+  --accent-text: light-dark(#ffffff, #160b2b);
 }
 
 :root[data-look="ink-duo"] {

@@ -93,7 +93,7 @@ export class ItemSession {
     const at = this.text.toString().indexOf("the smoke test");
     const pos = (i: number) => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(this.text, i));
     const remote = 424242;
-    awareness.states.set(remote, { user: { name: "Heron", color: 5 }, cursor: { anchor: pos(at), head: pos(at + 9) } });
+    awareness.states.set(remote, { user: { name: "Heron", color: 1 }, cursor: { anchor: pos(at), head: pos(at + 9) } });
     awareness.meta.set(remote, { clock: 1, lastUpdated: FOREVER });
     // The editor mounts after this; tell its cursor plugin once it has.
     setTimeout(() => awareness.emit("change", [{ added: [remote], updated: [], removed: [] }, "remote"]), 50);

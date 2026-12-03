@@ -17,7 +17,7 @@ packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts   # PORT=5
 
 `/?look=<id>&page=<page>&scheme=<light|dark>`
 
-- `look`: `ink-mono`, `ink-duo`, `ink-quattro`, `ink-geist`
+- `look`: `ink-plex` (the default), `ink-mono`, `ink-duo`, `ink-quattro`, `ink-geist`
 - `page`: `login`, `dashboard`, `item`, `item-share`, `item-files`,
   `item-history`, `item-data`, `item-details`, `dialog`, `missing`
 - `scheme`: forces the colour scheme (`<html data-scheme>`); left out, it
@@ -30,6 +30,6 @@ Links work too: click into an item and back.
 `bun design/ui/shoot.ts [outDir] [looks] [pages] [schemes]` screenshots frames
 with Playwright's Chromium (comma-separated lists).
 
-Fonts in `public/fonts/`: iA Writer Mono, Duo and Quattro (Regular and Bold,
+Fonts in `public/fonts/`: IBM Plex Mono (OFL, Latin subset, 400 and 700), iA Writer Mono, Duo and Quattro (Regular and Bold,
 iA's unmodified webfonts, SIL OFL) and Geist Mono (OFL, Latin subset),
 self-hosted as the trusted CSP requires.
