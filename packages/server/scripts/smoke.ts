@@ -36,6 +36,9 @@ const checks: [string, number][] = [
   ["/_sdk.js", 200],
   ["/api/session", 200],
   ["/c/nope/", 404],
+  ["/install.sh", 200],
+  ["/cli/0.0.0/gunk-linux-x64", 404],
+  ["/cli/0.0.0/..%2Flatest.json", 404],
 ];
 
 let failed = false;
