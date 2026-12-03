@@ -30,7 +30,7 @@ import {
   type ShareInput,
   type TextDelta,
 } from "@toilet/shared";
-import { bodyText, composeDelta, fromYDelta, replaceOnce, setText } from "./body";
+import { bodyText, checkBodyUpdate, fromYDelta, replaceOnce, setText } from "./body";
 import { applyDataWrite, dataState, type DataState } from "./data";
 import { historyToPrune, preview } from "./history";
 import * as store from "./store";
@@ -44,6 +44,12 @@ export type Broadcaster = {
   /** A committed data op, for `_ws` data subscribers. */
   dataOp(msg: OpBroadcast): void;
 };
+
+/**
+ * When the alarm retries a queued index push. ItemDO pushes inline right after
+ * the write (pushIndexNow), so the alarm is only the fallback, not a wake-up per write.
+ */
+export const INDEX_RETRY_MS = 30_000;
 
 type YStats = { snapshotBytes: number; rows: number; bytes: number };
 
@@ -92,7 +98,7 @@ export class Item {
     const indexedChanged = INDEXED_FIELDS.some((f) => JSON.stringify(prev[f]) !== JSON.stringify(next[f]));
     if (indexedChanged) {
       next = { ...next, metaVersion: prev.metaVersion + 1 };
-      if (!next.deletingAt) store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(next)), now);
+      if (!next.deletingAt) store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(next)), now + INDEX_RETRY_MS);
     }
     store.writeMeta(this.sql, next);
     this.metaCache = next;
@@ -149,7 +155,7 @@ export class Item {
       store.writeMeta(this.sql, meta);
       store.writeChunks(this.sql, "yjs_snapshot_chunks", snapshot, this.limits.chunkBytes);
       store.writeChunks(this.sql, "data_chunks", utf8(dataJson), this.limits.chunkBytes);
-      store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta)), now);
+      store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta)), now + INDEX_RETRY_MS);
     });
     this.metaCache = meta;
     this.ydoc?.destroy();
@@ -238,13 +244,19 @@ export class Item {
   // Runs inside Yjs' transaction cleanup, in the same turn as the write.
   private onYUpdate(update: Uint8Array, origin: unknown): void {
     const now = Date.now();
-    store.appendYUpdate(this.sql, update);
-    this.ystats.rows += 1;
-    this.ystats.bytes += update.byteLength;
+    // A row is capped at 2 MB: an update too big for one goes straight into the chunked snapshot.
+    const tooBigForRow = update.byteLength >= this.limits.chunkBytes;
+    if (!tooBigForRow) {
+      store.appendYUpdate(this.sql, update);
+      this.ystats.rows += 1;
+      this.ystats.bytes += update.byteLength;
+    }
     const meta = this.meta()!;
     this.saveMeta(meta, this.touched({ ...meta, textRev: meta.textRev + 1 }, this.by ?? meta.updatedBy, now), now);
     this.out.yUpdate(update, origin);
-    if (this.ystats.rows > this.limits.compactAfterUpdates || this.ystats.bytes > this.limits.compactAfterBytes) this.compact(now);
+    if (tooBigForRow || this.ystats.rows > this.limits.compactAfterUpdates || this.ystats.bytes > this.limits.compactAfterBytes) {
+      this.compact(now);
+    }
   }
 
   /** Folds yjs_updates into the chunked snapshot, in one transaction. */
@@ -271,11 +283,21 @@ export class Item {
    * access and LIMITS.yjsUpdateBytes. too_large when the body is full.
    */
   applyYUpdate(by: Attribution, update: Uint8Array, origin: unknown): RpcResult<void> {
+    const invalid = checkBodyUpdate(update);
+    if (invalid) return err("bad_request", invalid);
     if (!this.bodyHasRoom(update.byteLength)) return err("too_large", "body is over the size limit");
+    const doc = this.doc();
     this.withActor(by, () => {
       this.maybeHistory(by.actor, Date.now());
-      Y.applyUpdate(this.doc(), update, origin);
+      Y.applyUpdate(doc, update, origin);
     });
+    // Structs whose dependencies we lack would wait in memory, unpersisted and
+    // uncounted toward the body cap. What did integrate is already saved; drop the rest.
+    if (doc.store.pendingStructs || doc.store.pendingDs) {
+      doc.store.pendingStructs = null;
+      doc.store.pendingDs = null;
+      return err("too_large", "update has missing dependencies");
+    }
     return ok(undefined);
   }
 

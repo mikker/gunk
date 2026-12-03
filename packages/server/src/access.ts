@@ -17,7 +17,7 @@ import {
 /** What a grant matched, kept on sockets so fencing can re-check it without the secret. */
 export type AccessBasis =
   | { kind: "owner"; scope: TokenScope }
-  | { kind: "cap"; role: CapabilityRole }
+  | { kind: "cap"; role: CapabilityRole; accessVersion: number }
   | { kind: "link"; link: LinkTokenKind; gen: number };
 
 /** The derived secrets for the meta's current generations. */
@@ -33,7 +33,7 @@ export function resolveGrant(meta: ItemMeta, grant: Grant, secrets: LinkSecrets 
       return ok(resolved(meta, { kind: "owner", scope: grant.scope })!);
     case "cap":
       if (grant.accessVersion !== meta.accessVersion) return err("forbidden", "capability is out of date");
-      return ok(resolved(meta, { kind: "cap", role: grant.role })!);
+      return ok(resolved(meta, { kind: "cap", role: grant.role, accessVersion: grant.accessVersion })!);
     case "link": {
       const s = secrets;
       if (s && s.editGen === meta.editTokenGen && timingSafeEqual(grant.secret, s.edit)) {
@@ -60,7 +60,8 @@ function resolved(meta: ItemMeta, basis: AccessBasis): Resolved | null {
     case "owner":
       return { basis, access: { role: "owner", write: basis.scope !== "ro", accessVersion: v } };
     case "cap":
-      // Sockets opened with a capability are the owner's: an access change does not fence them.
+      // A capability is minted for one accessVersion; any access change fences it (the web UI reopens).
+      if (basis.accessVersion !== v) return null;
       return basis.role === "write"
         ? { basis, access: { role: "owner", write: true, accessVersion: v } }
         : { basis, access: { role: "view", write: false, accessVersion: v } };

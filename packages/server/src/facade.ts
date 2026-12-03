@@ -27,8 +27,11 @@ export type FacadeOp =
   | { kind: "text_patch"; oldText: string; newText: string }
   | { kind: "upgrade"; protocol: "yjs" | "json"; subscribe: Subscription[] };
 
+/** The most body bytes a request may send: the text for `_text` and `_text/patch`, the data for `_data`. */
+export type BodyCaps = { textBytes: number; dataBytes: number };
+
 /** Turns a request into a FacadeOp, or an error Response for a malformed one. Touches no state. */
-export async function parseFacadeRequest(request: Request, target: ItemFetchTarget): Promise<FacadeOp | Response> {
+export async function parseFacadeRequest(request: Request, target: ItemFetchTarget, caps: BodyCaps): Promise<FacadeOp | Response> {
   const method = request.method.toUpperCase() as HttpMethod;
   if (!ARTIFACT_METHODS[target.kind].includes(method)) {
     return errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: ARTIFACT_METHODS[target.kind].join(", ") } });
@@ -49,10 +52,13 @@ export async function parseFacadeRequest(request: Request, target: ItemFetchTarg
         const ifRev = parseIfMatch(request.headers.get("If-Match"), "t");
         if (ifRev === null) return errorResponse("precondition_required", 'PUT on the text needs If-Match: "t<textRev>"');
         if (ifRev === "invalid") return errorResponse("bad_request", 'If-Match must be "t<textRev>"');
-        return { kind: "text_put", text: await request.text(), ifRev };
+        const text = await readText(request, caps.textBytes);
+        if (text instanceof Response) return text;
+        return { kind: "text_put", text, ifRev };
       }
     case "text_patch": {
-      const body = await readJson(request);
+      // oldText and newText, JSON-escaped: allow for both at full size.
+      const body = await readJson(request, 2 * caps.textBytes + 1024);
       if (body instanceof Response) return body;
       if (!isJsonObject(body) || typeof body.oldText !== "string" || typeof body.newText !== "string") {
         return errorResponse("bad_request", "expected { oldText, newText }");
@@ -67,7 +73,7 @@ export async function parseFacadeRequest(request: Request, target: ItemFetchTarg
       const ifRev = ifMatch ?? undefined;
       const withRev = (w: DataWrite): FacadeOp => ({ kind: "data_write", write: ifRev === undefined ? w : { ...w, ifRev } });
       if (method === "DELETE") return withRev({ op: { op: "del", path } });
-      const body = await readJson(request);
+      const body = await readJson(request, caps.dataBytes + 1024);
       if (body instanceof Response) return body;
       if (method === "PUT") return withRev({ op: { op: "set", path, value: body }, put: true });
       if (method === "PATCH") return withRev({ op: { op: "merge", path, value: body } });
@@ -78,10 +84,40 @@ export async function parseFacadeRequest(request: Request, target: ItemFetchTarg
   }
 }
 
-async function readJson(request: Request): Promise<Json | Response> {
+/** The body as text, or 413 once it passes `max` bytes (by Content-Length, or while streaming). */
+export async function readText(request: Request, max: number): Promise<string | Response> {
+  const tooLarge = () => errorResponse("too_large", `request body is over ${max} bytes`);
+  const declared = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > max) return tooLarge();
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    n += value.byteLength;
+    if (n > max) {
+      await reader.cancel();
+      return tooLarge();
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(n);
+  let o = 0;
+  for (const c of chunks) {
+    all.set(c, o);
+    o += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
+async function readJson(request: Request, max: number): Promise<Json | Response> {
+  const text = await readText(request, max);
+  if (text instanceof Response) return text;
   let v: unknown;
   try {
-    v = JSON.parse(await request.text());
+    v = JSON.parse(text);
   } catch {
     return errorResponse("bad_request", "body must be JSON");
   }

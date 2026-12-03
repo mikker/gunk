@@ -52,6 +52,34 @@ export function decodeYMessage(frame: Uint8Array): YMessage | null {
   }
 }
 
+/**
+ * Why a client's Yjs update can't be applied to the body, or null when it can.
+ * The body is plain Markdown in getText("body"): every inserted struct must be
+ * text (or already-deleted content) whose parent is that root, given either
+ * explicitly or through its origin. Embeds, format attributes, nested types and
+ * other roots would break the REST, MCP and delta views of the text.
+ */
+export function checkBodyUpdate(update: Uint8Array): string | null {
+  let structs: ReturnType<typeof Y.decodeUpdate>["structs"];
+  try {
+    structs = Y.decodeUpdate(update).structs;
+  } catch {
+    return "malformed update";
+  }
+  for (const s of structs) {
+    if (!(s instanceof Y.Item)) continue; // GC and Skip carry no content
+    if (!(s.content instanceof Y.ContentString) && !(s.content instanceof Y.ContentDeleted)) {
+      return "the body takes only plain text";
+    }
+    if (s.parentSub !== null) return "the body takes only plain text";
+    // A decoded (not yet integrated) Item's parent is a root's name, a nested type's ID, or
+    // null when implied by its origin, which (by induction) is in the body too. Yjs types say otherwise.
+    const parent: unknown = s.parent;
+    if (parent !== null && parent !== BODY_KEY) return `only getText("${BODY_KEY}") may be edited`;
+  }
+  return null;
+}
+
 function syncFrame(step: number, payload: Uint8Array): Uint8Array {
   const e = encoding.createEncoder();
   encoding.writeVarUint(e, MSG_SYNC);

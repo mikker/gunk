@@ -7,6 +7,7 @@ import * as Y from "yjs";
 import {
   CLOSE,
   deriveLinkSecret,
+  signCapability,
   importSigningKey,
   mintId,
   setItemFetchContext,
@@ -434,9 +435,10 @@ describe("socket limits and hibernation", () => {
     expect(res.status).toBe(429);
   });
 
-  test("a Yjs update over the cap closes the socket with 1009 and isn't applied", async () => {
-    const { id, stub } = await newItem({ body: "small" });
-    const sock = await connect(stub, id, owner, "yjs");
+  test("a guest's Yjs update over the cap closes the socket with 1009 and isn't applied", async () => {
+    const { id, stub } = await newItem({ body: "small", linkAccess: "write" });
+    const m = value(await stub.getMeta(owner));
+    const sock = await connect(stub, id, linkCaller(m.editToken!.split(".")[1]!), "yjs");
     const doc = new Y.Doc();
     bodyText(doc).insert(0, "y".repeat(300 * 1024));
     sock.ws.send(encodeUpdate(Y.encodeStateAsUpdate(doc)));
@@ -457,7 +459,7 @@ describe("access and fencing", () => {
     expect(JSON.stringify(pub)).not.toContain(m.viewToken!.split(".")[1]!);
   });
 
-  test("rotation closes sockets with 4003 and fences HTTP; owner cap sockets stay", async () => {
+  test("rotation closes sockets with 4003 and fences HTTP, owner cap sockets included", async () => {
     const { id, stub } = await newItem({ body: "x", linkAccess: "write" });
     const m = value(await stub.getMeta(owner));
     const editSecret = m.editToken!.split(".")[1]!;
@@ -475,13 +477,14 @@ describe("access and fencing", () => {
     expect(code(await stub.getText(capCaller("write", m.accessVersion)))).toBe("forbidden");
     expect((await facade(stub, id, linkCaller(editSecret), { kind: "text" })).status).toBe(403);
 
-    // linkAccess none: the view socket goes too; the owner's cap socket stays.
+    // The capability was minted for the old accessVersion: its socket is fenced too (the web UI reopens).
+    expect((await cap.closed).code).toBe(CLOSE.forbidden);
+    const cap2 = await connect(stub, id, capCaller("write", shared.meta.accessVersion), "ws");
+
+    // linkAccess none: the view socket goes too.
     value(await stub.share(owner, { linkAccess: "none" }));
     expect((await view.closed).code).toBe(CLOSE.forbidden);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(cap.closeCode()).toBeNull();
-    cap.ws.send(JSON.stringify({ type: "op", id: "k", op: "set", path: "/ok", value: true }));
-    await until(() => json(cap).some((m) => m.type === "ack"));
+    expect((await cap2.closed).code).toBe(CLOSE.forbidden);
     expect(code(await stub.getText(linkCaller(viewSecret)))).toBe("forbidden");
 
     // Back to read: the same (unrotated) view link works again.
@@ -599,7 +602,7 @@ describe("history", () => {
     const { id, stub } = await newItem({ body: "v1 body", data: { v: 1 } });
     // First write snapshots the pre-write state (no history yet).
     value(await stub.putText(owner, { text: "vandalized", ifRev: 0 }));
-    value(await stub.writeData(owner, { op: { op: "set", path: "", value: {} } }));
+    value(await stub.writeData(owner, { op: { op: "set", path: "", value: {} }, ifRev: 0 }));
     const list = value(await stub.listHistory(owner));
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ preview: "v1 body", textRev: 0, dataRev: 0, actor: "owner" });
@@ -616,5 +619,283 @@ describe("history", () => {
     await until(() => json(watcher).some((m) => m.type === "op" && m.op === "set" && m.path === ""));
     expect(value(await stub.listHistory(owner))).toHaveLength(2);
     expect(code(await stub.restore(owner, "nope"))).toBe("not_found");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Review fixes (Wave 1 audit)
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function awarenessSeen(s: Sock) {
+  return s.messages.flatMap((m) => {
+    if (typeof m === "string") return [];
+    const msg = decodeYMessage(new Uint8Array(m));
+    return msg?.type === "awareness" ? (decodeAwareness(msg.payload) ?? []) : [];
+  });
+}
+
+describe("review: body storage and validation", () => {
+  test("an update too big for one SQLite row goes into the chunked snapshot", async () => {
+    const { stub } = await newItem({ body: "start" });
+    // workerd doesn't enforce the 2 MB row cap, so shrink the chunk size instead.
+    await inDO(stub, (instance) => {
+      Object.assign(instance.limits, { chunkBytes: 1000 });
+    });
+    const big = "x".repeat(5000);
+    value(await stub.putText(owner, { text: big, ifRev: 0 }));
+    const rows = await inDO(stub, (_i, state) => ({
+      updates: state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM yjs_updates").one().n,
+      chunks: state.storage.sql.exec<{ n: number; m: number }>("SELECT COUNT(*) AS n, MAX(length(bytes)) AS m FROM yjs_snapshot_chunks").one(),
+    }));
+    expect(rows.updates).toBe(0);
+    expect(rows.chunks.n).toBeGreaterThan(1);
+    expect(rows.chunks.m).toBeLessThanOrEqual(1000);
+    // A small edit is still appended as a row.
+    value(await stub.putText(owner, { text: big + "!", ifRev: value(await stub.getText(owner)).textRev }));
+    await evictDurableObject(stub);
+    expect(value(await stub.getText(owner)).text).toBe(big + "!");
+  });
+
+  test("R3: an embed is refused (1003) and REST indices stay right", async () => {
+    const { id, stub } = await newItem({ body: "hello world" });
+    const sock = await connect(stub, id, owner, "yjs");
+    const doc = yClient(sock);
+    await until(() => bodyText(doc).toString() === "hello world");
+    bodyText(doc).insertEmbed(0, { img: 1 });
+    expect((await sock.closed).code).toBe(1003);
+    expect(value(await stub.getText(owner)).text).toBe("hello world");
+    value(await stub.patchText(owner, { oldText: "world", newText: "there" }));
+    expect(value(await stub.getText(owner)).text).toBe("hello there");
+  });
+
+  test("formatting and other root types are refused", async () => {
+    const { id, stub } = await newItem({ body: "hello" });
+    for (const edit of [(d: Y.Doc) => bodyText(d).format(0, 5, { bold: true }), (d: Y.Doc) => d.getMap("m").set("k", "v")]) {
+      const sock = await connect(stub, id, owner, "yjs");
+      const doc = yClient(sock);
+      await until(() => bodyText(doc).toString() === "hello");
+      edit(doc);
+      expect((await sock.closed).code).toBe(1003);
+    }
+    await evictDurableObject(stub);
+    const sock = await connect(stub, id, owner, "yjs");
+    const doc = yClient(sock);
+    await until(() => bodyText(doc).toString() === "hello");
+    expect(bodyText(doc).toDelta()).toEqual([{ insert: "hello" }]);
+    expect(doc.getMap("m").size).toBe(0);
+  });
+
+  test("R5: an update with missing dependencies closes the socket (1009) and leaves nothing pending", async () => {
+    const { id, stub } = await newItem({ body: "" });
+    const sock = await connect(stub, id, owner, "yjs");
+    const d = new Y.Doc();
+    const ups: Uint8Array[] = [];
+    d.on("update", (u: Uint8Array) => ups.push(u));
+    bodyText(d).insert(0, "a");
+    bodyText(d).insert(1, "b".repeat(1000));
+    sock.ws.send(encodeUpdate(ups[1]!)); // depends on ups[0], never sent
+    expect((await sock.closed).code).toBe(CLOSE.tooLarge);
+    const pending = await inDO(stub, (instance) => {
+      const store = instance.item.doc().store;
+      return store.pendingStructs !== null || store.pendingDs !== null;
+    });
+    expect(pending).toBe(false);
+    // Sending the missing update later doesn't resurrect the dropped one.
+    const again = await connect(stub, id, owner, "yjs");
+    again.ws.send(encodeUpdate(ups[0]!));
+    await until(async () => value(await stub.getText(owner)).text === "a");
+    expect(value(await stub.getText(owner)).text).toBe("a");
+  });
+
+  test("owners may send Yjs updates over yjsUpdateBytes; the body cap still holds", async () => {
+    const { id, stub } = await newItem({ body: "" });
+    const sock = await connect(stub, id, owner, "yjs");
+    const doc = yClient(sock);
+    await sleep(50);
+    bodyText(doc).insert(0, "p".repeat(600 * 1024)); // over yjsUpdateBytes and wsMessageBytes
+    let text = "";
+    for (let i = 0; i < 100 && text.length === 0; i++) {
+      text = value(await stub.getText(owner)).text;
+      await sleep(10);
+    }
+    expect(text.length).toBe(600 * 1024);
+    expect(sock.closeCode()).toBeNull();
+
+    await inDO(stub, (instance) => {
+      Object.assign(instance.limits, { bodyBytes: 700 * 1024 });
+    });
+    bodyText(doc).insert(0, "q".repeat(200 * 1024));
+    expect((await sock.closed).code).toBe(CLOSE.tooLarge);
+  });
+});
+
+describe("review: access", () => {
+  test("an ro token gets the view link but not the edit link", async () => {
+    const { stub } = await newItem({ linkAccess: "write" });
+    const ro: Caller = { grant: { kind: "owner", scope: "ro" }, by: { actor: "token:ro" } };
+    const full = value(await stub.getMeta(owner));
+    expect(full.editToken).not.toBeNull();
+    const m = value(await stub.getMeta(ro));
+    expect(m.viewToken).toBe(full.viewToken);
+    expect(m.editToken).toBeNull();
+    const item = value(await stub.getItem(ro, { body: false, data: false }));
+    expect(item.meta.viewToken).toBe(full.viewToken);
+    expect(item.meta.editToken).toBeNull();
+  });
+
+  test("facade bodies: access is checked first, and oversized bodies are refused", async () => {
+    const { id, stub } = await newItem({ body: "keep", linkAccess: "read" });
+    const m = value(await stub.getMeta(owner));
+    const view = linkCaller(m.viewToken!.split(".")[1]!);
+    let pulled = 0;
+    const body = () =>
+      new ReadableStream<Uint8Array>({
+        pull(c) {
+          pulled += 1;
+          if (pulled > 64) c.close();
+          else c.enqueue(new Uint8Array(64 * 1024).fill(120));
+        },
+      });
+    const put = (caller: Caller, headers: HeadersInit = {}) =>
+      facade(stub, id, caller, { kind: "text" }, { method: "PUT", body: body(), headers: { "If-Match": '"t0"', ...headers }, duplex: "half" } as RequestInit);
+    expect((await put(view)).status).toBe(403);
+    expect((await facade(stub, id, linkCaller("x".repeat(43)), { kind: "text_patch" }, { method: "POST", body: "{}" })).status).toBe(403);
+
+    await inDO(stub, (instance) => {
+      Object.assign(instance.limits, { bodyBytes: 100 * 1024, dataBytes: 1024 });
+    });
+    pulled = 0;
+    expect((await put(owner)).status).toBe(413); // streamed, no Content-Length
+    expect((await put(owner, { "Content-Length": String(4 * 1024 * 1024) })).status).toBe(413);
+    const data = await facade(stub, id, owner, { kind: "data", pointer: "/x" }, { method: "PUT", body: JSON.stringify("y".repeat(4096)) });
+    expect(data.status).toBe(413);
+    expect(value(await stub.getText(owner)).text).toBe("keep");
+  });
+
+  test("an owner-capability socket is closed when its capability expires", async () => {
+    const { id, stub } = await newItem();
+    const m = value(await stub.getMeta(owner));
+    const openCap = async (expiresInMs: number) => {
+      const cap = await signCapability(key, { i: id, r: "write", v: m.accessVersion, e: Math.floor((Date.now() + expiresInMs) / 1000) });
+      const req = new Request(`https://gunk.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
+      const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion), target: { kind: "ws" } }));
+      expect(res.status).toBe(101);
+      const ws = res.webSocket!;
+      const closed = new Promise<number>((resolve) => ws.addEventListener("close", (e) => resolve(e.code)));
+      const messages: string[] = [];
+      ws.addEventListener("message", (e) => messages.push(e.data as string));
+      ws.accept();
+      return { ws, closed, messages };
+    };
+    // Lazily, on the next message (with the alarm out of the way).
+    const a = await openCap(1000);
+    const far = await openCap(3_600_000);
+    await inDO(stub, (_i, state) => state.storage.deleteAlarm());
+    await sleep(2100);
+    a.ws.send(JSON.stringify({ type: "presence", state: {} }));
+    expect(await a.closed).toBe(CLOSE.forbidden);
+
+    // And by the alarm, with no message.
+    const b = await openCap(1000);
+    const alarmAt = await inDO(stub, (_i, state) => state.storage.getAlarm());
+    expect(alarmAt).not.toBeNull();
+    expect(alarmAt!).toBeLessThanOrEqual(Date.now() + 1000);
+    await sleep(2100);
+    await runDurableObjectAlarm(stub); // unless it already fired on its own
+    expect(await b.closed).toBe(CLOSE.forbidden);
+    far.ws.send(JSON.stringify({ type: "presence", state: { still: true } }));
+    await until(() => far.messages.some((x) => x.includes("still")));
+  });
+
+  test("guests get at most three quarters of the peer slots", async () => {
+    const { id, stub } = await newItem({ linkAccess: "read" });
+    await inDO(stub, (instance) => {
+      Object.assign(instance.limits, { peersPerItem: 4 });
+    });
+    const m = value(await stub.getMeta(owner));
+    const view = linkCaller(m.viewToken!.split(".")[1]!);
+    for (let i = 0; i < 3; i++) await connect(stub, id, view, "ws");
+    expect((await facade(stub, id, view, { kind: "yjs" }, { headers: { Upgrade: "websocket" } })).status).toBe(429);
+    await connect(stub, id, owner, "yjs");
+    expect((await facade(stub, id, owner, { kind: "ws" }, { headers: { Upgrade: "websocket" } })).status).toBe(429);
+  });
+});
+
+describe("review: presence and awareness", () => {
+  test("awareness: at most 16 client IDs per socket, none left behind, none stolen", async () => {
+    const { id, stub } = await newItem();
+    const a = await connect(stub, id, owner, "yjs");
+    const entries = Array.from({ length: 20 }, (_, i) => ({ clientId: 1000 + i, clock: 1, state: JSON.stringify({ user: i }) }));
+    a.ws.send(encodeAwarenessFrame(encodeAwareness(entries)));
+    await until(() => awarenessSeen(a).length > 0);
+    expect(new Set(awarenessSeen(a).map((e) => e.clientId)).size).toBe(16);
+
+    // Another socket can't take over (or remove) one of a's IDs.
+    const b = await connect(stub, id, owner, "yjs");
+    b.ws.send(encodeAwarenessFrame(encodeAwareness([{ clientId: 1000, clock: 9, state: '{"user":"evil"}' }, { clientId: 7, clock: 1, state: '{"user":"b"}' }])));
+    await until(() => awarenessSeen(a).some((e) => e.clientId === 7));
+    expect(awarenessSeen(a).some((e) => e.state.includes("evil"))).toBe(false);
+    // Oversized state is ignored.
+    b.ws.send(encodeAwarenessFrame(encodeAwareness([{ clientId: 8, clock: 1, state: JSON.stringify({ x: "z".repeat(5000) }) }])));
+
+    a.ws.close(1000);
+    await a.closed;
+    await until(() => awarenessSeen(b).filter((e) => e.state === "null").length >= 16);
+    const c = await connect(stub, id, owner, "yjs");
+    await until(() => c.messages.length >= 2);
+    await sleep(50);
+    const live = awarenessSeen(c).filter((e) => e.state !== "null").map((e) => e.clientId);
+    expect(live).toEqual([7]);
+  });
+
+  test("presence: frames past the per-second rate are dropped; big states are refused", async () => {
+    const { id, stub } = await newItem();
+    const a = await connect(stub, id, owner, "ws", "?subscribe=presence");
+    const b = await connect(stub, id, owner, "ws", "?subscribe=presence");
+    await until(() => json(b).length > 0);
+    await sleep(1000 - (Date.now() % 1000) + 20); // start of a second, so the burst lands in one
+    const before = json(b).filter((m) => m.type === "presence").length;
+    for (let i = 0; i < 50; i++) a.ws.send(JSON.stringify({ type: "presence", state: { i } }));
+    await sleep(200);
+    const relayed = json(b).filter((m) => m.type === "presence").length - before;
+    expect(relayed).toBeGreaterThan(0);
+    expect(relayed).toBeLessThanOrEqual(20);
+
+    await sleep(1000);
+    a.ws.send(JSON.stringify({ type: "presence", state: { big: "z".repeat(5000) } }));
+    await until(() => json(a).some((m) => m.type === "error" && m.code === "too_large"));
+  });
+});
+
+describe("review: index outbox and data root", () => {
+  test("a meta write doesn't wake the alarm; the queued push retries in 30 s", async () => {
+    const { stub } = await newItem();
+    value(await stub.patchMeta(owner, { title: "Pushed inline" }));
+    expect(await inDO(stub, (_i, state) => state.storage.getAlarm())).toBeNull();
+
+    // Queue one without pushing it: its retry is 30 s out, not now.
+    const t0 = Date.now();
+    const nextAt = await inDO(stub, (instance, state) => {
+      value(instance.item.patchMeta(owner.by, { title: "Queued" }, Date.now()));
+      return state.storage.sql.exec<{ next_at: number }>("SELECT next_at FROM outbox WHERE kind = 'index'").one().next_at;
+    });
+    expect(nextAt).toBeGreaterThanOrEqual(t0 + 29_000);
+  });
+
+  test("a data set at the root needs ifRev on every surface", async () => {
+    const { id, stub } = await newItem({ data: { keep: 1 } });
+    expect(code(await stub.writeData(owner, { op: { op: "set", path: "", value: {} } }))).toBe("precondition_required");
+    expect(code(await stub.writeData(owner, { op: { op: "set", path: "/new", value: { a: 1 } } }))).toBe("ok");
+
+    const sock = await connect(stub, id, owner, "ws");
+    sock.ws.send(JSON.stringify({ type: "op", id: "r1", op: "set", path: "", value: {} }));
+    await until(() => json(sock).some((m) => m.type === "error"));
+    expect(json(sock).find((m) => m.type === "error")).toMatchObject({ id: "r1", code: "bad_request" });
+    expect(value(await stub.getData(owner, "")).value).toEqual({ keep: 1, new: { a: 1 } });
+
+    sock.ws.send(JSON.stringify({ type: "op", id: "r2", op: "set", path: "", value: { fresh: true }, ifRev: 1 }));
+    await until(() => json(sock).some((m) => m.type === "ack"));
+    expect(value(await stub.getData(owner, "")).value).toEqual({ fresh: true });
   });
 });

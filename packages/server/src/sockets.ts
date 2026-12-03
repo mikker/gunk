@@ -55,18 +55,32 @@ export type SocketAttachment = {
   awareness: { clientId: number; clock: number }[];
   /** json only: the last presence state, when small enough to keep here. */
   presence?: Record<string, Json>;
+  /** Owner-capability sockets: when the capability expires (ms since epoch). */
+  capExpiresAt?: number;
 };
 
 const ATTACHMENT_PRESENCE_BYTES = 1024;
+/** Awareness client IDs one socket may announce (a y-websocket client has one). */
 const MAX_AWARENESS_IDS = 16;
+/** One presence state, or one awareness entry's state, at most. */
+export const PRESENCE_STATE_BYTES = 4 * 1024;
+/** Presence and awareness frames per socket per second; more are dropped. Cursors move per keystroke. */
+export const PRESENCE_PER_SECOND = 20;
+/** Unsupported data (RFC 6455): an update that isn't plain text in the body. */
+export const CLOSE_UNSUPPORTED = 1003;
 const OPEN = 1;
+
+/** Guests may hold at most this many of the item's socket slots, leaving the rest for the owner. */
+export function guestPeerLimit(limits: Limits): number {
+  return Math.floor((limits.peersPerItem * 3) / 4);
+}
 
 export class SocketHub implements Broadcaster {
   /** Set by ItemDO right after construction (Item and the hub reference each other). */
   item!: Item;
   private readonly presence = new Map<string, Record<string, Json>>();
   private readonly awareness = new Map<number, AwarenessEntry>();
-  private readonly rate = new Map<WebSocket, { second: number; count: number }>();
+  private readonly rate = new Map<WebSocket, { second: number; writes: number; chatter: number }>();
   private pendingText: { delta: TextDelta; actor: string } | null = null;
   private textTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -107,8 +121,14 @@ export class SocketHub implements Broadcaster {
     this.broadcastPresence({ skip: server });
   }
 
-  count(): number {
-    return this.ctx.getWebSockets().filter((ws) => ws.readyState === OPEN).length;
+  /** Open sockets; only link guests' with `guests`. */
+  count(guests = false): number {
+    const open = this.sockets(null);
+    if (!guests) return open.length;
+    return open.filter((ws) => {
+      const att = ws.deserializeAttachment() as SocketAttachment | null;
+      return att !== null && isGuest(att.basis);
+    }).length;
   }
 
   // -------------------------------------------------------------------------
@@ -121,8 +141,11 @@ export class SocketHub implements Broadcaster {
     const meta = this.item.meta();
     if (!meta) return void ws.close(CLOSE.notFound, "not found");
     if (meta.deletingAt) return void ws.close(CLOSE.goingAway, "deleted");
-    const size = typeof raw === "string" ? (raw.length * 3 > this.limits.wsMessageBytes ? utf8ByteLength(raw) : raw.length) : raw.byteLength;
-    if (size > this.limits.wsMessageBytes) return this.drop(ws, att, CLOSE.tooLarge, "message too large");
+    if (att.capExpiresAt !== undefined && Date.now() >= att.capExpiresAt) return this.drop(ws, att, CLOSE.forbidden, "capability expired");
+    // An owner's paste can be one big Yjs update: it is bounded by the body cap instead.
+    const max = att.protocol === "yjs" && att.write && !isGuest(att.basis) ? Math.max(this.limits.wsMessageBytes, this.limits.bodyBytes) : this.limits.wsMessageBytes;
+    const size = typeof raw === "string" ? (raw.length * 3 > max ? utf8ByteLength(raw) : raw.length) : raw.byteLength;
+    if (size > max) return this.drop(ws, att, CLOSE.tooLarge, "message too large");
     // Fencing normally rewrites attachments eagerly; re-check in case this socket was missed.
     if (att.accessVersion !== meta.accessVersion && !this.refence(ws, att, meta)) return;
     if (att.protocol === "yjs") this.yjsMessage(ws, att, raw);
@@ -141,28 +164,19 @@ export class SocketHub implements Broadcaster {
       case "update": {
         if (!att.write) return; // read-only sockets: dropped
         if (!this.allowWrite(ws, att)) return;
-        if (msg.update.byteLength > this.limits.yjsUpdateBytes) return this.drop(ws, att, CLOSE.tooLarge, "update too large");
+        if (isGuest(att.basis) && msg.update.byteLength > this.limits.yjsUpdateBytes) return this.drop(ws, att, CLOSE.tooLarge, "update too large");
         const r = this.item.applyYUpdate(att.by, msg.update, ws);
-        if (!r.ok) return this.drop(ws, att, CLOSE.tooLarge, r.error.message);
+        if (!r.ok) return this.drop(ws, att, r.error.code === "bad_request" ? CLOSE_UNSUPPORTED : CLOSE.tooLarge, r.error.message);
         return;
       }
       case "awareness": {
+        if (!this.allowChatter(ws)) return;
         const entries = decodeAwareness(msg.payload);
         if (!entries) return;
-        let ids = att.awareness;
-        for (const e of entries) {
-          ids = ids.filter((x) => x.clientId !== e.clientId);
-          if (e.state === "null") {
-            this.awareness.delete(e.clientId);
-          } else {
-            ids.push({ clientId: e.clientId, clock: e.clock });
-            this.awareness.set(e.clientId, e);
-          }
-        }
-        att.awareness = ids.slice(-MAX_AWARENESS_IDS);
-        ws.serializeAttachment(att);
+        const accepted = this.takeAwareness(ws, att, entries);
+        if (accepted.length === 0) return;
         // Relayed to everyone, the sender included, so a lone client sees its own state.
-        const frame = encodeAwarenessFrame(msg.payload);
+        const frame = encodeAwarenessFrame(encodeAwareness(accepted));
         for (const peer of this.sockets("yjs")) peer.send(frame);
         return;
       }
@@ -194,8 +208,13 @@ export class SocketHub implements Broadcaster {
         return send(ws, { type: "ack", id: msg.id, textRev: r.value.textRev });
       }
       case "presence": {
+        if (!this.allowChatter(ws)) return;
+        const bytes = utf8ByteLength(JSON.stringify(msg.state));
+        if (bytes > PRESENCE_STATE_BYTES) {
+          return send(ws, { type: "error", code: "too_large", message: `presence state is over ${PRESENCE_STATE_BYTES} bytes` });
+        }
         this.presence.set(att.peerId, msg.state);
-        const small = utf8ByteLength(JSON.stringify(msg.state)) <= ATTACHMENT_PRESENCE_BYTES;
+        const small = bytes <= ATTACHMENT_PRESENCE_BYTES;
         if (small) att.presence = msg.state;
         else delete att.presence;
         ws.serializeAttachment(att);
@@ -208,16 +227,68 @@ export class SocketHub implements Broadcaster {
   /** Guest write rate limit (LIMITS.guestWritesPerSecond). Closes the socket when over. */
   private allowWrite(ws: WebSocket, att: SocketAttachment): boolean {
     if (!isGuest(att.basis)) return true;
-    const second = Math.floor(Date.now() / 1000);
-    const r = this.rate.get(ws);
-    if (!r || r.second !== second) {
-      this.rate.set(ws, { second, count: 1 });
-      return true;
-    }
-    r.count += 1;
-    if (r.count <= this.limits.guestWritesPerSecond) return true;
+    if (this.tick(ws, "writes") <= this.limits.guestWritesPerSecond) return true;
     this.drop(ws, att, CLOSE.rateLimited, "too many writes");
     return false;
+  }
+
+  /** Presence and awareness frames: PRESENCE_PER_SECOND per socket; the rest are dropped. */
+  private allowChatter(ws: WebSocket): boolean {
+    return this.tick(ws, "chatter") <= PRESENCE_PER_SECOND;
+  }
+
+  /** Counts one frame of `kind` for this second; returns the count so far. */
+  private tick(ws: WebSocket, kind: "writes" | "chatter"): number {
+    const second = Math.floor(Date.now() / 1000);
+    let r = this.rate.get(ws);
+    if (!r || r.second !== second) {
+      r = { second, writes: 0, chatter: 0 };
+      this.rate.set(ws, r);
+    }
+    return ++r[kind];
+  }
+
+  /**
+   * Records the awareness entries this socket may set and returns them: client
+   * IDs it already announced, or new ones up to MAX_AWARENESS_IDS that no other
+   * socket owns, with a state of at most PRESENCE_STATE_BYTES.
+   */
+  private takeAwareness(ws: WebSocket, att: SocketAttachment, entries: AwarenessEntry[]): AwarenessEntry[] {
+    const accepted: AwarenessEntry[] = [];
+    let others: Set<number> | null = null;
+    for (const e of entries) {
+      const mine = att.awareness.findIndex((x) => x.clientId === e.clientId);
+      if (mine < 0) {
+        others ??= this.awarenessOwnedElsewhere(ws);
+        if (others.has(e.clientId)) continue;
+      }
+      if (e.state === "null") {
+        if (mine >= 0) {
+          att.awareness.splice(mine, 1);
+          this.awareness.delete(e.clientId);
+          accepted.push(e);
+        }
+        continue;
+      }
+      if (utf8ByteLength(e.state) > PRESENCE_STATE_BYTES) continue;
+      if (mine >= 0) att.awareness[mine] = { clientId: e.clientId, clock: e.clock };
+      else if (att.awareness.length < MAX_AWARENESS_IDS) att.awareness.push({ clientId: e.clientId, clock: e.clock });
+      else continue;
+      this.awareness.set(e.clientId, e);
+      accepted.push(e);
+    }
+    if (accepted.length > 0) ws.serializeAttachment(att);
+    return accepted;
+  }
+
+  /** Awareness client IDs announced by other open `_yjs` sockets (from attachments, so it survives hibernation). */
+  private awarenessOwnedElsewhere(ws: WebSocket): Set<number> {
+    const ids = new Set<number>();
+    for (const peer of this.sockets("yjs", ws)) {
+      const att = peer.deserializeAttachment() as SocketAttachment | null;
+      for (const a of att?.awareness ?? []) ids.add(a.clientId);
+    }
+    return ids;
   }
 
   // -------------------------------------------------------------------------
@@ -277,7 +348,7 @@ export class SocketHub implements Broadcaster {
   // -------------------------------------------------------------------------
   // Fencing (PLAN §3.1)
 
-  /** After accessVersion changed: close sockets that lost access (4003), downgrade the rest in place. */
+  /** After accessVersion changed: close sockets that lost access (4003), restamp the rest. */
   fence(meta: ItemMeta): void {
     for (const ws of this.sockets(null)) {
       const att = ws.deserializeAttachment() as SocketAttachment | null;
@@ -285,20 +356,40 @@ export class SocketHub implements Broadcaster {
     }
   }
 
-  /** Re-resolves one socket's access. Returns false when it was closed. */
+  /**
+   * Re-resolves one socket's access. Returns false when it was closed. A basis
+   * either keeps its role or loses access (access.ts), so nothing is downgraded.
+   */
   private refence(ws: WebSocket, att: SocketAttachment, meta: ItemMeta): boolean {
     const access = accessForBasis(meta, att.basis);
     if (!access) {
       this.drop(ws, att, CLOSE.forbidden, "access revoked");
       return false;
     }
-    const roleChanged = access.role !== att.role;
-    att.role = access.role;
-    att.write = access.write;
     att.accessVersion = access.accessVersion;
     ws.serializeAttachment(att);
-    if (roleChanged && att.protocol === "json") this.broadcastPresence();
     return true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Owner-capability expiry
+
+  /** Closes sockets whose capability has expired (4003). */
+  expireCaps(now: number): void {
+    for (const ws of this.sockets(null)) {
+      const att = ws.deserializeAttachment() as SocketAttachment | null;
+      if (att?.capExpiresAt !== undefined && att.capExpiresAt <= now) this.drop(ws, att, CLOSE.forbidden, "capability expired");
+    }
+  }
+
+  /** The earliest capability expiry among open sockets, for the alarm. */
+  nextCapExpiry(): number | null {
+    let next: number | null = null;
+    for (const ws of this.sockets(null)) {
+      const at = (ws.deserializeAttachment() as SocketAttachment | null)?.capExpiresAt;
+      if (at !== undefined) next = Math.min(next ?? Infinity, at);
+    }
+    return next;
   }
 
   // -------------------------------------------------------------------------

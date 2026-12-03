@@ -16,6 +16,7 @@ import {
   formatLinkToken,
   getAt,
   getItemFetchContext,
+  parseCapability,
   importSigningKey,
   deriveLinkSecret,
   INDEX_DO_NAME,
@@ -34,6 +35,7 @@ import {
   type HistoryEntry,
   type IndexRow,
   type ItemDORpc,
+  type ItemFetchTarget,
   type ItemMeta,
   type ItemSnapshot,
   type Json,
@@ -47,11 +49,11 @@ import {
   type ShareTokens,
   type SigningKey,
 } from "@toilet/shared";
-import { resolveGrant, type LinkSecrets, type Resolved } from "./access";
+import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access";
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
-import { SocketHub, type SocketAttachment } from "./sockets";
+import { guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
 import * as store from "./store";
 
 type Need = { owner?: boolean; write?: boolean };
@@ -128,8 +130,10 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     };
   }
 
-  private async ownerMeta(meta: ItemMeta): Promise<OwnerItemMeta> {
-    return toOwnerMeta(meta, await this.tokens(meta));
+  /** `canWrite`: whether the caller may write; a read-only token gets no edit link to escalate with. */
+  private async ownerMeta(meta: ItemMeta, canWrite: boolean): Promise<OwnerItemMeta> {
+    const tokens = await this.tokens(meta);
+    return toOwnerMeta(meta, canWrite ? tokens : { ...tokens, editToken: null });
   }
 
   // -------------------------------------------------------------------------
@@ -141,14 +145,14 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     this.scheduleAlarm();
     const meta = r.value;
     await this.pushIndexNow();
-    return ok({ meta: await this.ownerMeta(meta), tokens: await this.tokens(meta) });
+    return ok({ meta: await this.ownerMeta(meta, true), tokens: await this.tokens(meta) });
   }
 
   async getMeta(caller: Caller): Promise<RpcResult<OwnerItemMeta>> {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, { owner: true });
     if (!c.ok) return c;
-    return ok(await this.ownerMeta(c.value.meta));
+    return ok(await this.ownerMeta(c.value.meta, c.value.access.write));
   }
 
   async getItem(caller: Caller, opts: { body: boolean; data: boolean }): Promise<RpcResult<ItemSnapshot>> {
@@ -159,7 +163,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     const snap: Omit<ItemSnapshot, "meta"> = { files: this.item.files(), textRev: meta.textRev, dataRev: meta.dataRev };
     if (opts.body) snap.body = this.item.text();
     if (opts.data) snap.data = this.item.data().root;
-    return ok({ meta: await this.ownerMeta(meta), ...snap });
+    return ok({ meta: await this.ownerMeta(meta, c.value.access.write), ...snap });
   }
 
   async patchMeta(caller: Caller, patch: MetaPatch): Promise<RpcResult<OwnerItemMeta>> {
@@ -170,7 +174,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!r.ok) return r;
     this.scheduleAlarm();
     await this.pushIndexNow();
-    return ok(await this.ownerMeta(r.value));
+    return ok(await this.ownerMeta(r.value, true));
   }
 
   async share(caller: Caller, input: ShareInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>> {
@@ -183,7 +187,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
       this.scheduleAlarm();
       await this.pushIndexNow();
     }
-    return ok({ meta: await this.ownerMeta(meta), tokens: await this.tokens(meta) });
+    return ok({ meta: await this.ownerMeta(meta, true), tokens: await this.tokens(meta) });
   }
 
   async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number }>> {
@@ -350,14 +354,21 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   override async fetch(request: Request): Promise<Response> {
     const fc = getItemFetchContext(request);
     if (!fc) return errorResponse("bad_request", "missing item context");
-    const parsed = await parseFacadeRequest(request, fc.target);
+    // Check access before reading a body, so strangers can't make us buffer one.
+    await this.warm(fc.caller.grant);
+    const pre = this.check(fc.caller.grant, { write: isWriteRequest(request.method, fc.target) });
+    if (!pre.ok) return errorResponse(pre.error.code, pre.error.message, pre.error.details ? { details: pre.error.details } : undefined);
+    const parsed = await parseFacadeRequest(request, fc.target, {
+      textBytes: this.limits.bodyBytes,
+      dataBytes: this.limits.dataBytes,
+    });
     if (parsed instanceof Response) return parsed;
     await this.warm(fc.caller.grant);
-    // From here on: synchronous.
-    return this.serve(fc.caller, parsed);
+    // From here on: synchronous. serve() checks access again, as it may have changed meanwhile.
+    return this.serve(fc.caller, parsed, fc.caller.grant.kind === "cap" ? capExpiry(request, fc.id) : null);
   }
 
-  private serve(caller: Caller, op: FacadeOp): Response {
+  private serve(caller: Caller, op: FacadeOp, capExpiresAt: number | null): Response {
     const write = op.kind === "data_write" || op.kind === "text_put" || op.kind === "text_patch";
     const c = this.check(caller.grant, { write });
     if (!c.ok) return errorResponse(c.error.code, c.error.message, c.error.details ? { details: c.error.details } : undefined);
@@ -387,6 +398,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
       }
       case "upgrade": {
         if (this.hub.count() >= this.limits.peersPerItem) return errorResponse("rate_limited", "too many peers on this item");
+        if (isGuest(c.value.basis) && this.hub.count(true) >= guestPeerLimit(this.limits)) {
+          return errorResponse("rate_limited", "too many guests on this item");
+        }
         const pair = new WebSocketPair();
         const att: SocketAttachment = {
           protocol: op.protocol,
@@ -399,7 +413,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
           subscribe: op.protocol === "json" ? op.subscribe : [],
           awareness: [],
         };
+        if (capExpiresAt !== null) att.capExpiresAt = capExpiresAt;
         this.hub.accept(pair[1], att);
+        if (capExpiresAt !== null) this.scheduleAlarm();
         return new Response(null, { status: 101, webSocket: pair[0] });
       }
     }
@@ -432,6 +448,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!meta.deletingAt && !meta.pinned && meta.expiresAt && Date.parse(meta.expiresAt) <= now) {
       meta = this.startDeletion();
     }
+    this.hub.expireCaps(now);
     for (const row of store.dueOutbox(this.ctx.storage.sql, now)) {
       if (row.kind === "index") await this.pushIndexNow();
       else if (await this.runDeletion(row)) return; // storage is gone; nothing left to schedule
@@ -468,9 +485,13 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   private async pushIndexNow(): Promise<void> {
     const row = this.item.meta() ? store.getOutbox(this.ctx.storage.sql, "index") : null;
     if (!row) return;
+    this.scheduleAlarm(); // the retry, at row.nextAt, in case we don't get to finish
     try {
       await this.index().upsert(JSON.parse(row.payload) as IndexRow);
-      if (this.item.meta()) store.ackOutbox(this.ctx.storage.sql, "index", row.payload);
+      if (this.item.meta()) {
+        store.ackOutbox(this.ctx.storage.sql, "index", row.payload);
+        this.scheduleAlarm(); // drop the retry alarm if nothing else is pending
+      }
     } catch (e) {
       if (!this.item.meta()) return;
       console.warn("ItemDO index push failed; will retry", String(e));
@@ -483,7 +504,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return this.env.INDEX.get(this.env.INDEX.idFromName(INDEX_DO_NAME));
   }
 
-  /** Sets the alarm for the earliest pending thing: an outbox row, or the TTL. */
+  /** Sets the alarm for the earliest pending thing: an outbox row, the TTL, or a socket's capability expiry. */
   private scheduleAlarm(): void {
     const meta = this.item.meta();
     if (!meta) return;
@@ -491,7 +512,28 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     const outbox = store.nextOutboxAt(this.ctx.storage.sql);
     if (outbox !== null) times.push(outbox);
     if (!meta.deletingAt && !meta.pinned && meta.expiresAt) times.push(Date.parse(meta.expiresAt));
+    const cap = meta.deletingAt ? null : this.hub.nextCapExpiry();
+    if (cap !== null) times.push(cap);
     if (times.length === 0) void this.ctx.storage.deleteAlarm();
     else void this.ctx.storage.setAlarm(Math.min(...times));
   }
+}
+
+/** Whether a facade request writes (so the early access check needs write access). */
+function isWriteRequest(method: string, target: ItemFetchTarget): boolean {
+  const m = method.toUpperCase();
+  if (m === "GET" || m === "HEAD") return false;
+  return target.kind === "text" || target.kind === "text_patch" || target.kind === "data";
+}
+
+/**
+ * The expiry (ms) of the owner capability in the request's `/c/<cap>/…` path.
+ * The Worker verified its signature and expiry and passes only role and
+ * accessVersion in the Grant, so a socket reads the expiry from the path it
+ * was opened on. null when the path holds no capability for this item.
+ */
+function capExpiry(request: Request, id: string): number | null {
+  const m = /^\/c\/([^/]+)\//.exec(new URL(request.url).pathname);
+  const cap = m?.[1] ? parseCapability(m[1]) : null;
+  return cap && cap.payload.i === id ? cap.payload.e * 1000 : null;
 }

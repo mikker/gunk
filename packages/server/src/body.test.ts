@@ -4,6 +4,7 @@ import type { TextDelta } from "@toilet/shared";
 import {
   applyDelta,
   bodyText,
+  checkBodyUpdate,
   composeDelta,
   decodeAwareness,
   decodeYMessage,
@@ -169,5 +170,35 @@ describe("deltas", () => {
     text.insert(text.length, "!");
     expect(applyDelta(before, acc)).toBe(text.toString());
     expect(JSON.stringify(acc)).not.toContain("ello"); // never the full body
+  });
+});
+
+describe("checkBodyUpdate", () => {
+  const updateOf = (fn: (doc: Y.Doc) => void, base?: Y.Doc): Uint8Array => {
+    const doc = new Y.Doc();
+    if (base) Y.applyUpdate(doc, Y.encodeStateAsUpdate(base));
+    const sv = Y.encodeStateVector(doc);
+    fn(doc);
+    return Y.encodeStateAsUpdate(doc, sv);
+  };
+
+  test("accepts plain text inserts and deletions in the body", () => {
+    const base = new Y.Doc();
+    bodyText(base).insert(0, "hello world");
+    expect(checkBodyUpdate(Y.encodeStateAsUpdate(base))).toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).insert(5, ","), base))).toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).delete(0, 6), base))).toBeNull();
+  });
+
+  test("rejects embeds, formatting, nested types, other roots and garbage", () => {
+    const base = new Y.Doc();
+    bodyText(base).insert(0, "hello world");
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).insertEmbed(0, { img: 1 }), base))).not.toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).format(0, 5, { bold: true }), base))).not.toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).insert(0, "x", { bold: true }), base))).not.toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => d.getText("other").insert(0, "x")))).not.toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => d.getMap("body2").set("k", "v")))).not.toBeNull();
+    expect(checkBodyUpdate(updateOf((d) => bodyText(d).applyDelta([{ insert: new Y.Map() }]), base))).not.toBeNull();
+    expect(checkBodyUpdate(new Uint8Array([1, 2, 3, 250, 250]))).not.toBeNull();
   });
 });

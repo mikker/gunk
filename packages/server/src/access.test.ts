@@ -50,9 +50,11 @@ test("the rpc.ts table", () => {
   expect(role(meta({ editTokenGen: 1 }), { kind: "link", secret: secrets.edit })).toBe("forbidden");
 });
 
-test("sockets: link bases lose access on rotation or access change; owner caps keep it", () => {
+test("sockets: link bases lose access on rotation or access change; owner caps on any access change", () => {
   expect(accessForBasis(meta({ editTokenGen: 1 }), { kind: "link", link: "edit", gen: 0 })).toBeNull();
   expect(accessForBasis(meta({ linkAccess: "read" }), { kind: "link", link: "edit", gen: 0 })).toBeNull();
   expect(accessForBasis(meta({ linkAccess: "read" }), { kind: "link", link: "view", gen: 0 })?.role).toBe("view");
-  expect(accessForBasis(meta({ accessVersion: 9 }), { kind: "cap", role: "write" })).toEqual({ role: "owner", write: true, accessVersion: 9 });
+  expect(accessForBasis(meta({ accessVersion: 9 }), { kind: "cap", role: "write", accessVersion: 9 })).toEqual({ role: "owner", write: true, accessVersion: 9 });
+  expect(accessForBasis(meta({ accessVersion: 9 }), { kind: "cap", role: "write", accessVersion: 8 })).toBeNull();
+  expect(accessForBasis(meta({ accessVersion: 9 }), { kind: "owner", scope: "rw" })?.write).toBe(true);
 });
