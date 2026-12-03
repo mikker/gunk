@@ -1,4 +1,4 @@
-# Toilet Store — Architecture & Implementation Plan (v2)
+# Gunk — Architecture & Implementation Plan (v2)
 
 > Sovereign, self-hosted, agent-first artifact & collaborative document store.
 > Runs on `celld` (single binary + any S3-compatible bucket) and deploys unchanged to Cloudflare Workers + Durable Objects + R2.
@@ -31,7 +31,7 @@ v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed
   - a collaborative Markdown body (`Y.Text`);
   - free-form JSON `data`, so a dropped `index.html` todo app, poll or dashboard gets a multiplayer database with zero setup;
   - a folder of files on R2 (HTML apps, images, assets).
-- **Agent-first.** A CLI (`toilet`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
+- **Agent-first.** A CLI (`gunk`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
 - **Sovereign.** One `wrangler.jsonc` Workers project that runs on `celld` (one binary plus a bucket) or on Cloudflare.
 - **Private by default.** Sharing is a link with read or write access. Revoking it fences live sockets and HTTP immediately.
 - **Ephemeral or pinned.** Items can have a TTL, enforced by Durable Object alarms.
@@ -388,23 +388,23 @@ Style: minimal and fast. Vite + TypeScript (Preact is fine), with no heavy frame
 
 ---
 
-## 7. CLI (`toilet`, Bun/TS)
+## 7. CLI (`gunk`, Bun/TS)
 ```bash
-toilet login <url> [--token <tok>]
-toilet new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 30d|--pin]
-toilet push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
-toilet ls [--q ..] [--tag t] [--pinned]
-toilet get <item> [/json/pointer] [--body]
-toilet set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
-toilet del <item> </pointer>
-toilet text <item> [--set <file|-> | --replace <old> --with <new>]
-toilet watch <item>
-toilet share <item> [--none|--read|--write] [--rotate view|edit|both]
-toilet open <item>
-toilet pin <item> [--unpin --ttl 30d]
-toilet history <item> | toilet restore <item> <historyId>
-toilet export <item> <out.tar> | toilet import <in.tar>
-toilet rm <item>
+gunk login <url> [--token <tok>]
+gunk new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 30d|--pin]
+gunk push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
+gunk ls [--q ..] [--tag t] [--pinned]
+gunk get <item> [/json/pointer] [--body]
+gunk set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
+gunk del <item> </pointer>
+gunk text <item> [--set <file|-> | --replace <old> --with <new>]
+gunk watch <item>
+gunk share <item> [--none|--read|--write] [--rotate view|edit|both]
+gunk open <item>
+gunk pin <item> [--unpin --ttl 30d]
+gunk history <item> | gunk restore <item> <historyId>
+gunk export <item> <out.tar> | gunk import <in.tar>
+gunk rm <item>
 ```
 
 **Every command:** supports `--json`.
@@ -428,14 +428,14 @@ Ships with `SKILL.md`.
 
 ## 8. Repository Layout
 ```
-toilet-store/
+gunk/
 ├── package.json / tsconfig.json / AGENTS.md / PLAN.md
 ├── packages/
 │   ├── shared/   types, route table, capability + ID formats, path & pointer utils, TTL parser, protocol schemas, limits
 │   ├── server/   wrangler.jsonc; src/{index.ts (router), item-do.ts, index-do.ts, body.ts (Yjs + y-ws framing),
 │   │             data.ts (JSON ops), files.ts, auth.ts (cookies, bearer, caps, IDs), headers.ts, mcp.ts, sdk.ts}
 │   ├── web/      Vite UI for /_/
-│   └── cli/      toilet + SKILL.md
+│   └── cli/      gunk + SKILL.md
 └── tests/        e2e against a running server (wrangler dev / celld), plus Playwright (Chromium) sandbox tests
 ```
 

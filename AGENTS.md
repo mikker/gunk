@@ -1,4 +1,4 @@
-# Toilet Store: agent guide
+# Gunk: agent guide
 
 Self-hosted, agent-first artifact and collaborative-document store. **Read
 [PLAN.md](PLAN.md) first.** Its §0 decisions (D1–D9) are settled; don't
@@ -8,14 +8,14 @@ relitigate them in code or review.
 
 ```
 packages/
-  shared/   @toilet/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
-  server/   @toilet/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
-  web/      @toilet/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
-  cli/      @toilet/cli: the `toilet` CLI + SKILL.md
-tests/      @toilet/tests: end-to-end tests against a real server (bun test + Playwright)
+  shared/   @gunk/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
+  server/   @gunk/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
+  web/      @gunk/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
+  cli/      @gunk/cli: the `gunk` CLI + SKILL.md
+tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
 ```
 
-Packages import shared as `@toilet/shared` (TypeScript source, no build step).
+Packages import shared as `@gunk/shared` (TypeScript source, no build step).
 
 ## Check commands
 
@@ -52,11 +52,11 @@ The first run downloads Chromium (`playwright install chromium`, into
 ```bash
 bun run e2e -- --protocol     # or --browser: one suite only
 bun run e2e:celld             # the same against `celld dev`
-TOILET_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
+GUNK_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
 ```
 
 A run fails rather than hangs: the whole run stops after 300 s
-(`TOILET_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
+(`GUNK_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
 own timeout. Keep it that way in new tests, and give every `node:child_process`
 spawn an `error` listener: under Bun an unhandled spawn failure leaves the
 process spinning at 100% CPU.
@@ -84,19 +84,19 @@ beside it and deploy that.
 
 ```bash
 bun run deploy:cloudflare                      # gunk.work
-bun run deploy:cloudflare --domain example.com # or TOILET_DOMAIN; --origin / TOILET_PUBLIC_ORIGIN
+bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
 bun run deploy:cloudflare --dry-run            # build and package only
 bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
 ```
 
-- **Secrets** live in `~/.config/toilet-store/<domain>.secrets` (mode 0600,
-  `KEY=value`; `--secrets-file` or `TOILET_SECRETS_FILE` to change it). A
+- **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
+  `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
   missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
   once; existing values are never changed, so redeploys are safe. Never commit
   or print them.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
-  `~/.config/toilet-store/cloudflare.env`. It builds the web UI, adds
+  `~/.config/gunk/cloudflare.env`. It builds the web UI, adds
   `account_id`, a custom-domain route, `PUBLIC_ORIGIN` and `observability`
   to the copy, creates the R2 bucket if missing, and runs `wrangler deploy
   --secrets-file`, so the secrets ship with the version as Worker secrets.
@@ -140,7 +140,7 @@ curl -fsSL https://celld.dev/install.sh | sh
 ```
 
 `celld deploy` and `celld dev` bundle Worker code with `esbuild` from PATH.
-It's a devDependency of `@toilet/server`, and `bun run …` puts it on PATH.
+It's a devDependency of `@gunk/server`, and `bun run …` puts it on PATH.
 
 **Local dev** needs no bucket or Docker: `bun run dev:celld` runs
 `celld dev .` in `packages/server`. State persists in
@@ -182,7 +182,7 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   `PUBLIC_ORIGIN` isn't secret and goes in the same `vars`.
 - **`BOOTSTRAP_TOKEN` never expires.** It stays a valid admin token for as
   long as it is set; rotate it by changing its line in the secrets file
-  (`~/.config/toilet-store/<domain>.secrets`, or delete the line to have a new
+  (`~/.config/gunk/<domain>.secrets`, or delete the line to have a new
   one generated) and redeploying.
 
 **Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):
@@ -269,7 +269,7 @@ a contract change; mention it when you report.
    contract change.
 3. Before landing: `git rebase main` (or merge `main` in), then
    `bun install && bun run typecheck && bun run test && bun run smoke`, all green.
-4. Merge into local `main` in `/home/mikker/dev/toilet-store`
-   (fast-forward, or a merge commit). **Never push** anywhere.
+4. Merge into local `main` in the main checkout (the first entry of
+   `git worktree list`), fast-forward or with a merge commit. **Never push** anywhere.
 5. Report to the Lead: what landed, the check results, and any decisions or
    open questions.

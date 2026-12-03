@@ -1,42 +1,42 @@
-# @toilet/cli
+# @gunk/cli
 
-`toilet`, the command line for Toilet Store (PLAN §7), and [SKILL.md](SKILL.md), the agent skill that teaches it.
+`gunk`, the command line for Gunk (PLAN §7), and [SKILL.md](SKILL.md), the agent skill that teaches it.
 
 ## Install
 
 ```bash
 cd packages/cli
-bun link                 # puts `toilet` in ~/.bun/bin (add it to PATH)
-bun run build            # or: a single binary at dist/toilet (bun build --compile)
+bun link                 # puts `gunk` in ~/.bun/bin (add it to PATH)
+bun run build            # or: a single binary at dist/gunk (bun build --compile)
 ```
 
 To give agents the skill, link or copy `SKILL.md` into a skills folder, e.g.
-`mkdir -p ~/.agents/skills/toilet && ln -s "$PWD/SKILL.md" ~/.agents/skills/toilet/SKILL.md`.
+`mkdir -p ~/.agents/skills/gunk && ln -s "$PWD/SKILL.md" ~/.agents/skills/gunk/SKILL.md`.
 
 ## Use
 
 ```bash
-toilet login https://gunk.work            # asks for the owner password, mints an API token
-toilet login https://gunk.work --token-stdin < token.txt   # or use an existing token
-toilet push ./my-app --read               # creates an item, uploads, prints links
-toilet help                               # every command; `toilet <cmd> --help` for one
+gunk login https://gunk.work            # asks for the owner password, mints an API token
+gunk login https://gunk.work --token-stdin < token.txt   # or use an existing token
+gunk push ./my-app --read               # creates an item, uploads, prints links
+gunk help                               # every command; `gunk <cmd> --help` for one
 ```
 
-- Config: `~/.config/toilet/config.json` (mode 0600; `XDG_CONFIG_HOME` and `TOILET_CONFIG` move it). It holds named
+- Config: `~/.config/gunk/config.json` (mode 0600; `XDG_CONFIG_HOME` and `GUNK_CONFIG` move it). It holds named
   servers and a default; `--server <name>` picks another, with its own URL and token (the env vars are then ignored).
-  Otherwise `TOILET_URL` / `TOILET_TOKEN` override it; `TOILET_URL` alone needs a configured server at that URL.
+  Otherwise `GUNK_URL` / `GUNK_TOKEN` override it; `GUNK_URL` alone needs a configured server at that URL.
 - Prefer `--token-stdin` over `--token`: a token on the command line ends up in shell history and `ps`.
-- `login` without `--token` reads the password from a prompt, `--password-stdin`, or `TOILET_PASSWORD`, then creates
+- `login` without `--token` reads the password from a prompt, `--password-stdin`, or `GUNK_PASSWORD`, then creates
   an `admin` API token (`--scope rw|ro` for less) named `cli-<host>-<random>`.
-- Attribution: every request sends `Gunk-Harness: cli` (`TOILET_HARNESS` overrides), and `Gunk-Thread` from
-  `TOILET_THREAD` or `SUPEREGO_THREAD` when set.
+- Attribution: every request sends `Gunk-Harness: cli` (`GUNK_HARNESS` overrides), and `Gunk-Thread` from
+  `GUNK_THREAD` or `SUPEREGO_THREAD` when set.
 - `append` is PLAN §7's `push` for JSON arrays, renamed so it doesn't clash with `push` for files (`push-data` is an
   alias).
 - `push` skips symlinks that lead outside the pushed folder (with a warning) and symlink loops. `--sync` is for folders
   only; `--dry-run` lists uploads and deletes without doing them.
 - `import` makes a private item unless `--read`/`--write`, or `--keep-sharing` for the export's link access. With
   `--id` it overlays files; `--sync` deletes the ones the archive lacks.
-- `open` only opens an http(s) link on the configured server. `TOILET_BROWSER` picks the browser command; it may carry
+- `open` only opens an http(s) link on the configured server. `GUNK_BROWSER` picks the browser command; it may carry
   arguments, split like shell words (no shell runs).
 - `--json` on every command prints JSON to stdout; errors go to stderr as `{"error":{code,message,status?,details?,hint?}}`.
   Exit codes: 0 ok, 1 error, 2 usage.

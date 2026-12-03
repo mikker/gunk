@@ -1,4 +1,4 @@
-# @toilet/web
+# @gunk/web
 
 The trusted dashboard at `/_/` (PLAN §6): login, the item list, and the item
 page (CodeMirror + Yjs editor, live preview, data tree, files, sharing,

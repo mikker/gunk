@@ -1,4 +1,4 @@
-# Toilet Store
+# Gunk
 
 A self-hosted, agent-first store for artifacts and collaborative documents:
 notes, JSON docs and small HTML apps, shared by link and synced live. It runs
@@ -16,14 +16,25 @@ bun run deploy:cloudflare             # --domain / --origin for another host
 bun run deploy:celld --bucket s3://BUCKET
 ```
 
-Secrets are generated once into `~/.config/toilet-store/<domain>.secrets` and
+Secrets are generated once into `~/.config/gunk/<domain>.secrets` and
 reused on every deploy. Details: AGENTS.md, "Deploying".
 
 ## Connect
 
 ```bash
-toilet login https://gunk.work        # owner password; mints an API token
+gunk login https://gunk.work        # owner password; mints an API token
 ```
 
 MCP: `POST https://gunk.work/mcp` with `Authorization: Bearer gk_…` (an API
-token from `toilet login`, the dashboard or `POST /api/tokens`).
+token from `gunk login`, the dashboard or `POST /api/tokens`).
+
+For example, in Claude Code or a JSON MCP config:
+
+```bash
+claude mcp add --transport http gunk https://gunk.work/mcp --header "Authorization: Bearer gk_…"
+```
+
+```json
+{ "mcpServers": { "gunk": { "type": "http", "url": "https://gunk.work/mcp",
+  "headers": { "Authorization": "Bearer gk_…" } } } }
+```
