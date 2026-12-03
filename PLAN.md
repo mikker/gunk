@@ -232,7 +232,7 @@ tokens(id PK, name, token_hash UNIQUE, actor, scope /* admin|rw|ro */, created_a
 ### 4.2 Principals & how they arrive
 | Who | Where | Credential |
 |---|---|---|
-| Owner (browser) | `/_/*`, `/api/*` | `HttpOnly; SameSite=Lax; Path=/` session cookie. `Secure` is set when the request is https. Cookie-authenticated `/api/*` also requires `Sec-Fetch-Site: same-origin` and an exact `Origin` match; `Origin: null` is rejected. |
+| Owner (browser) | `/_/*`, `/api/*` | `HttpOnly; SameSite=Lax; Path=/` session cookie. `Secure` is set when the public origin (`PUBLIC_ORIGIN`, else the request URL) is https. Cookie-authenticated `/api/*`: `Sec-Fetch-Site`, when present, must be `same-origin`. Unsafe methods need an exact `Origin` match with the public origin. `Origin: null` is always rejected. Plain HTTP works because browsers omit `Sec-Fetch-Site` there. |
 | Agents, CLI, MCP | `/api/*`, `/mcp` | `Authorization: Bearer ts_…` (scope `admin`, `rw` or `ro`) |
 | Owner viewing an artifact | `/c/<cap>/…` | **Owner capability** `b64url({i:id, r:"write"\|"read", v:accessVersion, e:exp}).sig`, minted by `POST /api/items/:id/open` (default lifetime 1 h). The dashboard links through it. |
 | Link guest | `/s/<id>.<secret>/…` | View or edit token. The role comes from which token matches. |

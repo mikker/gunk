@@ -11,7 +11,10 @@
     },
     "packages/cli": {
       "name": "@toilet/cli",
-      "version": "0.0.0",
+      "version": "0.1.0",
+      "bin": {
+        "toilet": "./src/main.ts",
+      },
       "dependencies": {
         "@toilet/shared": "workspace:*",
       },
