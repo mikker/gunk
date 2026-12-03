@@ -395,7 +395,7 @@ toilet new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 3
 toilet push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
 toilet ls [--q ..] [--tag t] [--pinned]
 toilet get <item> [/json/pointer] [--body]
-toilet set|merge|push <item> </pointer> <json>
+toilet set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
 toilet del <item> </pointer>
 toilet text <item> [--set <file|-> | --replace <old> --with <new>]
 toilet watch <item>
