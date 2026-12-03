@@ -52,7 +52,7 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   return { parent, root };
 }
 
-export function Editor({ session, readOnly = false }: { session: ItemSession; readOnly?: boolean }) {
+export function Editor({ session }: { session: ItemSession }) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -75,7 +75,6 @@ export function Editor({ session, readOnly = false }: { session: ItemSession; re
           theme,
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),
-          EditorState.readOnly.of(readOnly),
           EditorView.contentAttributes.of({ "aria-label": "Body", spellcheck: "true" }),
         ],
       }),
@@ -84,7 +83,7 @@ export function Editor({ session, readOnly = false }: { session: ItemSession; re
       view.destroy();
       undo.destroy();
     };
-  }, [session, readOnly]);
+  }, [session]);
 
   return <div class="editor" ref={host} />;
 }

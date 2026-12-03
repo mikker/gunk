@@ -1,6 +1,6 @@
 // Live Markdown preview of the Yjs body, sanitized (PLAN §4.5).
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { renderMarkdown } from "../lib/markdown";
 import type { ItemSession } from "./session";
 
@@ -24,7 +24,8 @@ export function Preview({ session, root }: { session: ItemSession; root: string 
     };
   }, [session]);
 
-  const html = renderMarkdown(text, root);
+  // Parsing and sanitizing is the costly part: only redo it when the text or root changes.
+  const html = useMemo(() => renderMarkdown(text, root), [text, root]);
   return text.trim() ? (
     <article class="prose" dangerouslySetInnerHTML={{ __html: html }} />
   ) : (
