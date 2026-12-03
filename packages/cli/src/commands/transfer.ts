@@ -2,14 +2,14 @@
 // done entirely on the client over the public API.
 
 import { type FileEntry, isJson, type Json, normalizeFilePath, type OwnerItemMeta } from "@toilet/shared";
-import { oneOf, str, strs, UsageError } from "../args";
+import { bool, oneOf, str, strs, UsageError } from "../args";
 import { ApiError, type Client, filePath, itemPath } from "../client";
 import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
 import { bytes } from "../format";
 import { readTar, TarWriter } from "../tar";
 import { currentDataRev } from "./data";
 import { lifecycleInput, urlLines } from "./items";
-import { uploadFile } from "./push";
+import { remoteOnly, uploadFile } from "./push";
 
 export const EXPORT_FORMAT = "toilet-export";
 export const EXPORT_VERSION = 1;
@@ -57,7 +57,7 @@ export const exportCmd: Command = {
     try {
       await tar.addFile("meta.json", JSON.stringify(exportMeta, null, 2) + "\n");
       await tar.addFile("body.md", snap.body ?? "");
-      await tar.addFile("data.json", JSON.stringify(snap.data ?? {}, null, 2) + "\n");
+      await tar.addFile("data.json", dataJson(snap.data));
       if (snap.files.length) {
         const cap = await openCapability(client, item, { role: "read" });
         let i = 0;
@@ -76,6 +76,11 @@ export const exportCmd: Command = {
     ctx.result({ id: item, out, files: snap.files.length, bytes: tar.size }, () => `Exported ${item} to ${out} (${snap.files.length} files, ${bytes(tar.size)}).`);
   },
 };
+
+/** data.json: the data as it is (a null root stays null); {} only if the server sent none. */
+export function dataJson(data: Json | undefined): string {
+  return JSON.stringify(data === undefined ? {} : data, null, 2) + "\n";
+}
 
 export type Archive = { meta: ExportMeta | null; body: string | null; data: Json | undefined; files: { path: string; data: Blob }[] };
 
@@ -104,9 +109,13 @@ export async function readArchive(blob: Blob): Promise<Archive> {
 
 export const importCmd: Command = {
   name: "import",
-  usage: "<in.tar>|- [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--none|--read|--write]",
-  summary: "Create an item from an export tar, or with --id overwrite an existing item's body, data and files",
-  help: "A new item keeps the export's title, tags, slug (if free), link access and lifetime unless flags say otherwise. Links are new.",
+  usage: "<in.tar>|- [--id <item> [--sync]] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--none|--read|--write|--keep-sharing]",
+  summary: "Create an item from an export tar, or with --id overwrite an existing item's body and data and add its files",
+  help:
+    "A new item keeps the export's title, tags, slug (if free) and lifetime unless flags say otherwise. It is private (link access\n" +
+    "none) unless --read/--write, or --keep-sharing restores the export's link access, with new links.\n" +
+    "With --id, files are overlaid: the archive's are uploaded, others stay; --sync also deletes files the archive doesn't have.\n" +
+    "Its link access only changes with --none/--read/--write or --keep-sharing.",
   flags: {
     id: { type: "string" },
     title: { type: "string" },
@@ -117,6 +126,8 @@ export const importCmd: Command = {
     none: { type: "boolean" },
     read: { type: "boolean" },
     write: { type: "boolean" },
+    "keep-sharing": { type: "boolean" },
+    sync: { type: "boolean" },
   },
   args: [1, 1],
   async run(ctx) {
@@ -128,10 +139,15 @@ export const importCmd: Command = {
       if (!(await f.exists())) throw new UsageError(`no such file: ${src}`);
       blob = f;
     }
+    const keepSharing = bool(ctx.args, "keep-sharing");
+    const access0 = oneOf(ctx.args, ["none", "read", "write"] as const);
+    if (keepSharing && access0) throw new UsageError("use --keep-sharing or --none/--read/--write, not both");
+    const sync = bool(ctx.args, "sync");
+    if (sync && !str(ctx.args, "id")) throw new UsageError("--sync needs --id (a new item has no files to delete)");
     const a = await readArchive(blob);
     if (!a.meta && a.body === null && a.data === undefined && a.files.length === 0) throw new Error(`${src} has nothing to import`);
     const client = await ctx.client();
-    const access = oneOf(ctx.args, ["none", "read", "write"] as const);
+    const access = access0 ?? (keepSharing ? (a.meta?.item.linkAccess ?? "none") : undefined);
     const idArg = str(ctx.args, "id");
     const tags = strs(ctx.args, "tag");
 
@@ -157,7 +173,7 @@ export const importCmd: Command = {
       const input: Record<string, unknown> = {
         title: str(ctx.args, "title") ?? m?.title ?? "Imported",
         tags: tags.length ? tags : (m?.tags ?? []),
-        linkAccess: access ?? m?.linkAccess ?? "none",
+        linkAccess: access ?? "none",
         ...(a.body !== null ? { body: a.body } : {}),
         ...(a.data !== undefined ? { data: a.data } : {}),
       };
@@ -188,10 +204,18 @@ export const importCmd: Command = {
       await uploadFile(client, id, f.path, f.data);
       ctx.progress(`[${++i}/${a.files.length}] ${f.path}`);
     }
+    const deleted: string[] = [];
+    if (sync) {
+      for (const path of remoteOnly((await getItem(client, id)).files, a.files)) {
+        await client.request("DELETE", itemPath(id, `/files/${filePath(path)}`));
+        deleted.push(path);
+      }
+    }
     const item = (await getItem(client, id)).item;
     const urls = shareUrls(client.baseUrl, item);
-    ctx.result({ id, created, item, files: a.files.length, ...urls }, () => [
-      `${created ? "Imported as" : "Imported into"} ${id}  ${item.title} (${a.files.length} files).`,
+    ctx.result({ id, created, item, files: a.files.length, deleted, ...urls }, () => [
+      `${created ? "Imported as" : "Imported into"} ${id}  ${item.title} (${a.files.length} files${deleted.length ? `, ${deleted.length} deleted` : ""}).`,
+      ...deleted.map((p) => `deleted ${p}`),
       ...urlLines(urls),
     ]);
   },

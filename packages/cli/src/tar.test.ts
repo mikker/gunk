@@ -92,3 +92,16 @@ test("pax records count their own length", () => {
     expect(parsePax(rec).path).toBe(v);
   }
 });
+
+test("export writes a null data root as null, and import reads it back", async () => {
+  const { dataJson, readArchive } = await import("./commands/transfer");
+  const { TarWriter } = await import("./tar");
+  expect(dataJson(null)).toBe("null\n");
+  expect(dataJson(undefined)).toBe("{}\n");
+  expect(dataJson({ a: 1 })).toBe('{\n  "a": 1\n}\n');
+  const chunks: Uint8Array[] = [];
+  const w = new TarWriter(async (c) => void chunks.push(c.slice()));
+  await w.addFile("data.json", dataJson(null));
+  await w.finish();
+  expect((await readArchive(new Blob(chunks))).data).toBeNull();
+});
