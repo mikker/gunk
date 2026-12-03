@@ -1,0 +1,50 @@
+// The preview harness: the real pages from packages/web over a mocked API and
+// item session, for design reviews. Never talks to a server.
+//
+//   packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts
+//
+// No `import "vite"` here: design/ui has no node_modules, so the config stays a
+// plain object and bare imports resolve as if from packages/web.
+
+import { resolve } from "node:path";
+
+const here = import.meta.dirname;
+const web = resolve(here, "../../packages/web/src");
+const webEntry = resolve(web, "main.tsx");
+
+/** Real module -> stand-in. */
+const mocks: Record<string, string> = {
+  [resolve(web, "lib/api.ts")]: resolve(here, "harness/mock-api.ts"),
+  [resolve(web, "item/session.ts")]: resolve(here, "harness/mock-session.ts"),
+};
+
+type Resolved = { id: string } | null;
+type Ctx = { resolve(source: string, importer?: string, opts?: { skipSelf?: boolean }): Promise<Resolved> };
+
+const harness = {
+  name: "gunk-harness",
+  enforce: "pre" as const,
+  async resolveId(this: Ctx, source: string, importer: string | undefined) {
+    if (!importer || source.startsWith("\0")) return null;
+    const bare = !source.startsWith(".") && !source.startsWith("/");
+    // Bare imports from the harness resolve from packages/web's dependencies.
+    const from = bare && importer.startsWith(here) ? webEntry : importer;
+    const r = await this.resolve(source, from, { skipSelf: true });
+    if (!r) return null;
+    const path = r.id.split("?")[0]!;
+    return mocks[path] ?? (from === importer ? null : r);
+  },
+};
+
+export default {
+  root: here,
+  plugins: [harness],
+  oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+  server: {
+    host: "0.0.0.0",
+    port: Number(process.env.PORT ?? 5190),
+    strictPort: true,
+    allowedHosts: ["workbox", ".ts.net"],
+    fs: { allow: [resolve(here, "../..")] },
+  },
+};

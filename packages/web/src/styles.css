@@ -210,7 +210,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 16px; }
 .search {
-  flex: 1 1 220px;
+  flex: 1 1 160px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -222,31 +222,44 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   color: var(--muted);
 }
 .search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
-.search input { border: 0; padding: 0; height: calc(var(--control) - 2px); flex: 1; background: transparent; color: var(--text); outline: none; }
+.search input { border: 0; padding: 0; height: calc(var(--control) - 2px); flex: 1; width: 0; background: transparent; color: var(--text); outline: none; }
 
 .items { list-style: none; margin: 0; padding: 0; }
 .item-row {
+  --row: var(--bg);
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
   padding: 2px 4px 2px 12px;
   border-radius: var(--radius);
+  background: var(--row);
 }
-.item-row:hover, .item-row:focus-within { background: var(--hover); }
+.item-row:hover, .item-row:focus-within { --row: color-mix(in srgb, var(--text) 5%, var(--bg)); }
 .item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 9px 0; color: var(--text); }
 .item-main:hover { text-decoration: none; }
 .item-title { font-weight: var(--heading-weight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-sub { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: var(--text-sm); }
+.item-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: var(--text-sm); }
+.item-sub .badge { height: 20px; padding: 0 7px; margin: -1px 0; }
 .tag { border: 0; padding: 0; background: none; color: inherit; cursor: pointer; font-size: inherit; }
 .tag:hover { color: var(--accent); }
-.expiry { display: inline-flex; align-items: center; gap: 3px; color: var(--warn); }
-.item-actions { display: flex; align-items: center; gap: 2px; }
-.item-actions .badge { margin-right: 6px; }
-/* Row actions show on hover and focus; a pin that is on always shows. */
-.item-actions .btn-ghost { opacity: 0; }
-.item-row:hover .item-actions .btn-ghost, .item-row:focus-within .item-actions .btn-ghost, .item-actions .btn-ghost.is-on { opacity: 1; }
-.item-row:hover .item-actions .btn-ghost:disabled { opacity: 0.25; }
-@media (hover: none) { .item-actions .btn-ghost { opacity: 1; } }
+.pinned, .expiry { display: inline-flex; align-items: center; gap: 3px; }
+.expiry { color: var(--warn); }
+/* Row actions float over the row's end on hover and focus. */
+.item-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding-left: 12px;
+  background: var(--row);
+  border-radius: var(--radius);
+}
+.item-row:hover .item-actions, .item-row:focus-within .item-actions { display: flex; }
+.item-actions .btn-ghost:disabled { opacity: 0.25; }
+@media (hover: none) { .item-actions { position: static; display: flex; transform: none; } }
 .empty, .empty-page { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 20px; color: var(--muted); text-align: center; }
 .empty p, .empty-page p { margin: 0; }
 .empty-page h1 { color: var(--text); }

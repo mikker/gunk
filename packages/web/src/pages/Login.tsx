@@ -10,7 +10,7 @@ export function nextPath(): string {
   return next.startsWith("/_/") && !next.startsWith("/_/login") ? next : "/_/";
 }
 
-export function Login({ onLogin }: { onLogin: () => void }) {
+export function Login({ onLogin, host = location.host }: { onLogin: () => void; host?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
         <Logo size={44} />
         <h1>Gunk</h1>
         {/* The domain is shown prominently: a shared artifact could mimic this page (PLAN §4.3). */}
-        <p class="login-host">{location.host}</p>
+        <p class="login-host">{host}</p>
         <input
           type="password"
           name="password"

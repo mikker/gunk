@@ -1,0 +1,74 @@
+/* paper: editorial and document-first. The note is the page: a serif body set
+   for reading, warm paper, ink, hairline-free. The UI around it is small sans and
+   steps back. Green is for links and the live dot; primary actions are ink. */
+
+:root[data-look="paper"] {
+  --font: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --doc-font: "Source Serif 4", "Iowan Old Style", Charter, Georgia, serif;
+  --heading-font: var(--doc-font);
+  --text-sm: 12.5px;
+  --text-md: 14px;
+  --text-lg: 30px;
+  --doc-size: 18px;
+  --doc-leading: 1.6;
+  --measure: 64ch;
+  --h1-size: 1.75em;
+  --h2-size: 1.3em;
+  --heading-weight: 600;
+  --radius: 5px;
+  --radius-lg: 8px;
+
+  --bg: light-dark(#f5f0e6, #1a1814);
+  --surface: light-dark(#fbf8f1, #211e19);
+  --sunk: light-dark(#ece5d6, #14120f);
+  --text: light-dark(#26221b, #ece5d6);
+  --muted: light-dark(#857b6a, #9a8f7c);
+  --border: light-dark(#ddd3c0, #36312a);
+  --hover: light-dark(rgba(80, 60, 20, 0.06), rgba(255, 240, 210, 0.05));
+  --accent: light-dark(#13804c, #5fd39a);
+  --accent-text: light-dark(#fbf8f1, #10241a);
+  --accent-soft: light-dark(rgba(19, 128, 76, 0.1), rgba(95, 211, 154, 0.12));
+  --code: light-dark(#8a4a24, #e3a37c);
+  --selection: light-dark(rgba(19, 128, 76, 0.16), rgba(95, 211, 154, 0.2));
+  --shadow: light-dark(0 10px 40px rgba(60, 40, 10, 0.14), 0 10px 40px rgba(0, 0, 0, 0.55));
+}
+
+/* Ink buttons: the green is reserved for links and life. */
+:root[data-look="paper"] .btn-primary { background: var(--text); color: var(--bg); }
+:root[data-look="paper"] .btn-primary:hover { background: var(--text); filter: none; opacity: 0.88; }
+:root[data-look="paper"] .btn-ghost.is-on { color: var(--text); background: var(--sunk); }
+
+/* Dashboard: an index of documents. */
+:root[data-look="paper"] .page { max-width: 800px; padding-top: 12px; }
+:root[data-look="paper"] .topbar { height: 72px; }
+:root[data-look="paper"] .brand { font-family: var(--doc-font); font-size: 22px; gap: 12px; }
+:root[data-look="paper"] .filters { padding: 4px 0 28px; }
+:root[data-look="paper"] .search,
+:root[data-look="paper"] .filters select { background: transparent; }
+:root[data-look="paper"] .segmented { background: transparent; padding: 0; }
+:root[data-look="paper"] .segmented button.on { background: var(--sunk); box-shadow: none; }
+:root[data-look="paper"] .item-row { padding: 4px 4px 4px 14px; border-radius: var(--radius-lg); }
+:root[data-look="paper"] .item-main { padding: 12px 0; gap: 4px; }
+:root[data-look="paper"] .item-title { font-family: var(--doc-font); font-size: 19px; font-weight: 500; }
+:root[data-look="paper"] .item-sub { gap: 14px; }
+:root[data-look="paper"] .badge { background: transparent; padding: 0 4px; }
+:root[data-look="paper"] .badge-read { color: var(--accent); }
+:root[data-look="paper"] .empty p { font-family: var(--doc-font); font-style: italic; font-size: 17px; }
+
+/* Login */
+:root[data-look="paper"] .login-card h1 { font-size: 34px; }
+
+/* Item page: one sheet of paper; the preview is a facing page. */
+:root[data-look="paper"] .pane-editor { background: var(--surface); margin: 0 0 0 12px; box-shadow: var(--shadow-sm); }
+:root[data-look="paper"] .title-input { font-size: 18px; }
+:root[data-look="paper"] .tabs button[aria-selected="true"] { background: transparent; color: var(--text); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1.5px; }
+:root[data-look="paper"] .prose { padding: 16px 40px 80px; }
+:root[data-look="paper"] .prose ul li::marker { color: var(--gunk); }
+:root[data-look="paper"] .prose ol li::marker { color: var(--muted); font-family: var(--font); font-size: 0.8em; }
+:root[data-look="paper"] .prose blockquote { background: transparent; padding: 0 1.4em; font-style: italic; font-size: 1.1em; color: var(--text); }
+:root[data-look="paper"] .prose pre { background: var(--sunk); font-size: 14px; }
+:root[data-look="paper"] .prose img { border-radius: 2px; }
+:root[data-look="paper"] .drawer { background: var(--surface); }
+:root[data-look="paper"] .popover { padding: 16px; }
+:root[data-look="paper"] .dialog h2 { font-size: 20px; }
+:root[data-look="paper"] .toast { border-radius: var(--radius); }

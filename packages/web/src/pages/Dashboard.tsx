@@ -254,6 +254,13 @@ function Row({ item, onChange, onDeleted, onTag }: {
               #{t}
             </button>
           ))}
+          <AccessBadge access={item.linkAccess} />
+          {item.pinned && (
+            <span class="pinned">
+              <Icon name="pin" size={12} />
+              Pinned
+            </span>
+          )}
           <span>{relativeTime(item.updatedAt)}</span>
           {item.fileCount > 0 && <span>{item.fileCount === 1 ? "1 file" : `${item.fileCount} files`}</span>}
           {item.expiresAt && (
@@ -265,11 +272,9 @@ function Row({ item, onChange, onDeleted, onTag }: {
         </span>
       </a>
       <div class="item-actions">
-        <AccessBadge access={item.linkAccess} />
         <Button
           variant="ghost"
           icon="pin"
-          class={item.pinned ? "is-on" : ""}
           title={item.pinned ? "Unpin" : "Pin"}
           aria-label={item.pinned ? "Unpin" : "Pin"}
           aria-pressed={item.pinned}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" width="640" height="280" font-family="'Comic Sans MS','Chalkboard SE','Segoe Print',cursive" font-size="17">
+  <g fill="none" stroke="#8c8678" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 82c20-34 92-38 118-6 24 30-2 74-46 78-48 4-90-34-72-72z"/>
+    <path d="M262 74c34-30 104-20 116 18 12 40-26 70-70 66-46-4-78-52-46-84z"/>
+    <path d="M462 76c30-36 110-26 118 16 8 44-40 66-80 62-42-4-68-44-38-78z"/>
+    <path d="M190 114c22-4 40-4 62 0M244 106l10 8-10 8"/>
+    <path d="M388 114c22-4 44-4 66 0M446 106l10 8-10 8"/>
+    <path d="M118 186c90 52 320 58 410-2M520 176l10 8-12 6"/>
+  </g>
+  <path d="M500 94c8-12 30-14 40-2 10 12 2 28-16 30-18 2-32-14-24-28z" fill="#1ab069"/>
+  <circle cx="512" cy="98" r="3.4" fill="#fff"/>
+  <g fill="#8c8678">
+    <text x="88" y="112">release</text>
+    <text x="290" y="112">worker</text>
+    <text x="250" y="252">then: stop, breathe</text>
+  </g>
+</svg>

@@ -23,7 +23,7 @@ Rule ids:
    everywhere, matching the links.
 2. **Every row shouts its access badge.** "Private" is the default, yet every
    private row carries a grey pill. Show a badge only for shared items ("View
-   link", "Edit link"); no badge means private.
+   link", "Edit link"), in the row's meta line; no badge means private.
 3. **Five always-visible icon buttons per row** (pin, copy view link, copy
    edit link, open, delete), at 55% opacity, plus the badge. Show them on
    hover and focus only, except a pin that is on. The pencil icon means both
@@ -119,7 +119,7 @@ Proposed text is what the harness shows in every direction.
 | :156 | History | keep | keep |
 | :164 | Open app | keep | keep |
 | :174, :177 tabs | Preview / Data | keep | keep |
-| :187 drawer heading | Files / History | keep as the drawer's accessible name only; drop the visible `h2` | C2: the pressed toolbar button already says which drawer is open |
+| :187 drawer heading | Files / History | keep | keep (a drawer with no heading lost its bearings in the mocks; the pressed toolbar button is too far away) |
 | :188 | Close | keep | keep |
 | :206 upload status | Uploading 3 files… 40% | keep | keep |
 | :90 document title | {title} · Gunk | keep | keep |
@@ -271,7 +271,8 @@ radius, `--warn-soft`, `--on-accent` for white-on-colour, the logo greens.
   forced or previewed. Use `light-dark()` in one token block and set
   `color-scheme` on `:root` (the harness forces it with `data-scheme`).
 - **Accent:** blue, with a green logo. The brand mark and the accent
-  disagree. Every direction below moves the accent to gunk green or a neutral.
+  disagree. `current-clean` keeps the blue as the baseline; the other
+  directions move the accent to gunk green or to ink.
 
 ### Login
 
@@ -327,8 +328,7 @@ radius, `--warn-soft`, `--on-accent` for white-on-colour, the logo greens.
 ### Files drawer
 
 - Boxes in boxes (top finding 10).
-- Drawer has a visible `h2` and a close button; the toolbar button is
-  already pressed (C2). One-sided `border-left`.
+- One-sided `border-left`. The visible `h2` stays (see Copy).
 - The iframe preview has `border` and a hard-coded `#fff` background.
 
 ### History drawer
