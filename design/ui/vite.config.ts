@@ -21,9 +21,19 @@ const mocks: Record<string, string> = {
 type Resolved = { id: string } | null;
 type Ctx = { resolve(source: string, importer?: string, opts?: { skipSelf?: boolean }): Promise<Resolved> };
 
+type Next = () => void;
+type Server = { middlewares: { use(f: (req: { url?: string }, res: unknown, next: Next) => void): void } };
+
 const harness = {
   name: "gunk-harness",
   enforce: "pre" as const,
+  // A fixture item's root (`/fixture/site/`) serves its index.html, as an artifact root does.
+  configureServer(server: Server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url && /^\/fixture\/[^?]*\/(\?|$)/.test(req.url)) req.url = req.url.replace(/\/(\?|$)/, "/index.html$1");
+      next();
+    });
+  },
   async resolveId(this: Ctx, source: string, importer: string | undefined) {
     if (!importer || source.startsWith("\0")) return null;
     const bare = !source.startsWith(".") && !source.startsWith("/");

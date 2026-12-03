@@ -5,7 +5,7 @@
    and the logo; nothing else is coloured.
 
    The variants differ in font, density and accent:
-     ink-system   system-ui,         14 / 16px, Paramount's greys, ink-plex's purple
+     ink-system   system-ui,         14 / 16px, zinc greys (as Flux UI), ink-plex's purple
      ink-paramount IBM Plex Mono,    14 / 16px, the colours of the vim theme Paramount
      ink-plex     IBM Plex Mono,     14 / 16px, purple
      ink-mono     iA Writer Mono,    14 / 16px, the blob's green
@@ -314,10 +314,22 @@
 :root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose h2::before,
 :root:is([data-look="ink-paramount"], [data-look="ink-system"]) .prose h3::before { color: var(--faint); }
 
-/* --- ink-system: Paramount's greys, the system UI font, ink-plex's purple --- */
+/* --- ink-system: the system UI font, zinc greys, ink-plex's purple ---------- */
 
 :root[data-look="ink-system"] {
   --ink-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Greys: Tailwind's zinc, as Flux UI uses it by default. Light pages are white
+     with zinc-50 panes; dark pages zinc-800 (as Flux's content) with zinc-900 panes. */
+  --bg: light-dark(#ffffff, #27272a);
+  --text: light-dark(#27272a, #ffffff);
+  --muted: light-dark(#71717a, #a1a1aa);
+  --sunk: light-dark(#fafafa, #18181b);
+  --hover: light-dark(#f4f4f5, rgba(255, 255, 255, 0.07));
+  --border: light-dark(#e4e4e7, rgba(255, 255, 255, 0.1));
+  --faint: light-dark(#a1a1aa, #52525b);
+  --field: light-dark(#ffffff, rgba(255, 255, 255, 0.1));
+  --danger: light-dark(#dc2626, #f87171);
+  --danger-text: light-dark(#ffffff, #18181b);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --accent: light-dark(#7446d6, #b496f7);
   --accent-fill: light-dark(#8f62e0, #a986f2);
@@ -329,3 +341,16 @@
 :root[data-look="ink-system"] .data,
 :root[data-look="ink-system"] .link-field input { font-family: var(--mono); }
 :root[data-look="ink-system"] .item-title { font-weight: 600; }
+
+/* Flux-style fields: white with a hairline in light, a translucent fill in dark. */
+:root[data-look="ink-system"] input,
+:root[data-look="ink-system"] select,
+:root[data-look="ink-system"] .search { background: var(--field); border: 1px solid var(--border); }
+:root[data-look="ink-system"] .search input { border: 0; background: transparent; }
+:root[data-look="ink-system"] .title-input { border-color: transparent; }
+:root[data-look="ink-system"] .link-field input { background: var(--sunk); }
+:root[data-look="ink-system"] .pane-side .prose code,
+:root[data-look="ink-system"] .pane-side .prose pre { background: var(--hover); }
+:root[data-look="ink-system"] .prose code,
+:root[data-look="ink-system"] .prose pre { background: var(--hover); }
+

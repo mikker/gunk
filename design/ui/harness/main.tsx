@@ -3,7 +3,7 @@
 //   /?look=<id>&page=<page>&scheme=<light|dark>
 //
 // page: login, dashboard, item, item-share, item-files, item-history,
-// item-data, item-details, dialog, missing. Each renders fully on load; when it
+// item-data, item-details, site, site-files, dialog, missing. Each renders fully on load; when it
 // has, <html data-ready> is set. Clicking around works too (links route in-app).
 
 import { render } from "preact";
@@ -18,7 +18,7 @@ import { ConfirmHost, confirmDialog, ToastHost } from "../../../packages/web/src
 import "./harness.css";
 import "../looks/fonts.css";
 import "../looks/ink.css";
-import { NOTE_ID } from "./fixtures";
+import { NOTE_ID, SITE_ID } from "./fixtures";
 
 export const LOOKS = ["ink-system", "ink-paramount", "ink-plex", "ink-mono", "ink-duo", "ink-quattro", "ink-geist"] as const;
 
@@ -51,6 +51,8 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 /** What each page does after mounting, before it's ready to capture. */
 const SETUP: Record<string, () => Promise<unknown>> = {
   item: () => when(".cm-content", () => {}),
+  site: () => when(".cm-content", () => {}),
+  "site-files": () => when('.bar-actions button[aria-label^="Files"]', (b) => b.click()),
   "item-share": () => when(".bar-actions button[aria-expanded]", (b) => b.click()),
   "item-files": async () => {
     await when('.bar-actions button[aria-label^="Files"]', (b) => b.click());
@@ -90,6 +92,7 @@ function Harness() {
   if (route.name !== "dashboard") return <Missing />;
   if (page === "login") return <Login onLogin={() => {}} host="gunk.work" />;
   if (page === "missing") return <Missing what="item" />;
+  if (page.startsWith("site")) return <ItemPage id={SITE_ID} />;
   if (page.startsWith("item")) return <ItemPage id={NOTE_ID} />;
   return <Dashboard onLogout={() => {}} />;
 }

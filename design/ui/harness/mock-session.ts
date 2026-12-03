@@ -7,13 +7,16 @@ import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { CapState } from "../../../packages/web/src/lib/cap";
 import type { OpInput } from "../../../packages/web/src/lib/jsonws";
-import { NOTE_BODY, NOTE_DATA, NOTE_ID, OTHER_BODY } from "./fixtures";
-import { FIXTURE_ROOT } from "./mock-api";
+import { NOTE_BODY, NOTE_DATA, NOTE_ID, OTHER_BODY, SITE_BODY, SITE_DATA, SITE_ID } from "./fixtures";
+import { rootFor } from "./mock-api";
 
 export type BodyStatus = "connecting" | "connected" | "disconnected";
 
 class FakeCap {
-  state: CapState = { root: FIXTURE_ROOT, expiresAt: Date.now() + 3_600_000, role: "write" };
+  state: CapState;
+  constructor(id: string) {
+    this.state = { root: rootFor(id), expiresAt: Date.now() + 3_600_000, role: "write" };
+  }
   private listeners = new Set<(s: CapState) => void>();
   get root(): string {
     return this.state.root;
@@ -71,7 +74,7 @@ export class FakeSocket {
 const FOREVER = Number.MAX_SAFE_INTEGER;
 
 export class ItemSession {
-  readonly cap = new FakeCap();
+  readonly cap: FakeCap;
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText("body");
   provider: { awareness: Awareness; on: (e: string, f: (a: never) => void) => void; off: () => void; destroy: () => void } | null = null;
@@ -79,7 +82,8 @@ export class ItemSession {
   gone = false;
 
   constructor(readonly id: string) {
-    this.text.insert(0, id === NOTE_ID ? NOTE_BODY : OTHER_BODY);
+    this.cap = new FakeCap(id);
+    this.text.insert(0, id === NOTE_ID ? NOTE_BODY : id === SITE_ID ? SITE_BODY : OTHER_BODY);
   }
 
   onGone(_f: () => void): () => void {
@@ -90,7 +94,8 @@ export class ItemSession {
     const awareness = new Awareness(this.doc);
     awareness.setLocalStateField("user", { name: "Otter", color: 2 });
     // A remote editor, mid-sentence in "This week".
-    const at = this.text.toString().indexOf("the smoke test");
+    const body = this.text.toString();
+    const at = Math.max(0, body.indexOf(this.id === SITE_ID ? "Real visitor" : "the smoke test"));
     const pos = (i: number) => Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(this.text, i));
     const remote = 424242;
     awareness.states.set(remote, { user: { name: "Heron", color: 1 }, cursor: { anchor: pos(at), head: pos(at + 9) } });
@@ -107,7 +112,7 @@ export class ItemSession {
       off: () => {},
       destroy: () => awareness.destroy(),
     };
-    this.json = new FakeSocket(NOTE_DATA);
+    this.json = new FakeSocket(this.id === SITE_ID ? SITE_DATA : NOTE_DATA);
     this.cap.emit();
   }
 

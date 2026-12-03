@@ -11,6 +11,13 @@ const ahead = (ms: number) => new Date(now + ms).toISOString();
 
 /** The item the item pages show. */
 export const NOTE_ID = "01JDX4Q8M7ZK2V9R3T6W1YB5C8launch";
+/** A bundled website: index.html and its assets (page=site). */
+export const SITE_ID = "01JDX4Q8M7ZK2V9R3T6W1YB5C8site00";
+
+/** Where an item's files are served from, under public/fixture/. */
+export function fixtureDir(id: string): string {
+  return id === SITE_ID ? "site" : "note";
+}
 
 type Row = Partial<IndexRow> & Pick<IndexRow, "id" | "title">;
 
@@ -32,6 +39,7 @@ const row = (r: Row): IndexRow => ({
 
 export const ROWS: IndexRow[] = [
   row({ id: NOTE_ID, title: "Launch plan for 0.2", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
+  row({ id: SITE_ID, title: "Gunk landing page", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8standup", title: "Standup poll", tags: ["team"], linkAccess: "read", pinned: true, hasIndexHtml: true, fileCount: 3, updatedAt: ago(40 * MIN) }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
@@ -109,6 +117,26 @@ bun run deploy:cloudflare --dry-run
 2. Who owns the status page?
 `;
 
+export const SITE_BODY = `# Gunk landing page
+
+A one-page site for the launch, pushed with \`gunk push ./site\`. **Open app** shows it.
+
+## Files
+
+- \`index.html\`: the page
+- \`style.css\`: warm paper, one orange
+- \`app.js\`: copies the install line and draws the visitor chart
+- \`assets/blob.svg\`: the logo
+
+## To do
+
+- [x] Hero and the three points
+- [ ] Real visitor numbers from \`data.visits\`
+- [ ] Ask for a review before sharing the edit link
+`;
+
+export const SITE_DATA: Json = { visits: [12, 19, 15, 31, 44, 38, 52], published: false };
+
 export const OTHER_BODY = `# Notes
 
 A short note, with a [link](https://gunk.work) and a list:
@@ -138,6 +166,13 @@ export const NOTE_FILES: FileEntry[] = [
   file("notes/changelog.md", "text/markdown", 1_204, 30 * MIN),
   file("data/signups.csv", "text/csv", 18_402, 1 * DAY),
   file("media/demo.mp4", "video/mp4", 8_391_220, 2 * DAY),
+];
+
+export const SITE_FILES: FileEntry[] = [
+  file("index.html", "text/html", 1_473, 55 * MIN),
+  file("style.css", "text/css", 1_836, 55 * MIN),
+  file("app.js", "text/javascript", 569, 55 * MIN),
+  file("assets/blob.svg", "image/svg+xml", 542, 2 * HOUR),
 ];
 
 export const HISTORY: HistoryEntry[] = [

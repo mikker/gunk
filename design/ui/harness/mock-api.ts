@@ -2,7 +2,7 @@
 
 import type { FileEntry, HistoryEntry, IndexRow, LinkAccess, OwnerItemMeta } from "@gunk/shared";
 import type { ItemSnapshot, ListParams, MetaPatch, Opened, Session, ShareResult } from "../../../packages/web/src/lib/api";
-import { HISTORY, metaFor, NOTE_FILES, NOTE_ID, ROWS, withAccess } from "./fixtures";
+import { fixtureDir, HISTORY, metaFor, NOTE_FILES, NOTE_ID, ROWS, SITE_FILES, SITE_ID, withAccess } from "./fixtures";
 
 export type { ItemSnapshot, ListParams, MetaPatch, Opened, Session, ShareResult };
 
@@ -22,12 +22,17 @@ export async function api<T>(_path: string): Promise<T> {
   throw new ApiError(501, "not_implemented", "The harness has no server.");
 }
 
-/** Where the capability root points: fixture files served by Vite. */
-export const FIXTURE_ROOT = `${location.origin}/fixture/`;
+/** Where an item's capability root points: its fixture files, served by Vite. */
+export function rootFor(id: string): string {
+  return `${location.origin}/fixture/${fixtureDir(id)}/`;
+}
 
 const rows = ROWS.map((r) => ({ ...r }));
 const metas = new Map<string, OwnerItemMeta>(rows.map((r) => [r.id, metaFor(r)]));
-const files = new Map<string, FileEntry[]>([[NOTE_ID, [...NOTE_FILES]]]);
+const files = new Map<string, FileEntry[]>([
+  [NOTE_ID, [...NOTE_FILES]],
+  [SITE_ID, [...SITE_FILES]],
+]);
 
 const tick = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), 0));
 
@@ -94,8 +99,8 @@ export const Api = {
     if (rotate) m.accessVersion++;
     return tick({ item: m, viewUrl: linkUrl(m.viewToken), editUrl: linkUrl(m.editToken) });
   },
-  open: (_id: string, role: "read" | "write" = "write"): Promise<Opened> =>
-    tick({ url: FIXTURE_ROOT, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), role }),
+  open: (id: string, role: "read" | "write" = "write"): Promise<Opened> =>
+    tick({ url: rootFor(id), expiresAt: new Date(Date.now() + 3_600_000).toISOString(), role }),
   history: (_id: string): Promise<HistoryEntry[]> => tick(HISTORY),
   restore: (_id: string, _historyId: string) => tick({ textRev: 43, dataRev: 12 }),
   async putFile(id: string, path: string, file: Blob) {

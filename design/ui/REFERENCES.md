@@ -102,3 +102,13 @@ The user asked for the colours of the vim theme Paramount
 Like Paramount's Visual, the selection is the purple itself with the text
 kept in the normal colour. Filled purple (New note, the cursor) carries
 Normal's text colour, as Paramount's Cursor and PmenuSel do.
+
+## Flux UI's greys (round 5)
+
+`ink-system` now uses Tailwind's zinc, Flux UI's default grey: white pages
+with `zinc-50` panes, text `zinc-800`, muted `zinc-500`, hairlines `zinc-200`
+in light; `zinc-800` pages with `zinc-900` panes, white text, `zinc-400`
+muted and white at 10% for hairlines and fields in dark (as Flux's content
+area and sidebar). Fields are Flux's: white with a hairline in light, a
+translucent fill in dark. The accent stays ink-plex's purple; destructive
+is Tailwind's red-600 / red-400.
