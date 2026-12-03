@@ -57,6 +57,7 @@ try {
     failed ||= !ok;
     console.log(`${ok ? "ok  " : "FAIL"} GET ${path} -> ${res.status} (want ${want})`);
   }
+  await ui();
   await flow();
 } catch (e) {
   failed = true;
@@ -68,6 +69,24 @@ try {
   if (!celld) await Bun.$`rm -rf ${import.meta.dir}/../.wrangler/smoke-${port}`.quiet();
   if (tempVars) await Bun.$`rm -f ${devVars}`.quiet();
 }
+/** /_/ serves the built web UI (packages/web) under the trusted CSP, with its assets, and app routes fall back to it. */
+async function ui(): Promise<void> {
+  const step = (label: string, ok: boolean, detail = "") => {
+    failed ||= !ok;
+    console.log(`${ok ? "ok  " : "FAIL"} ${label}${detail ? ` ${detail}` : ""}`);
+    if (!ok) throw new Error(`smoke step failed: ${label}`);
+  };
+  const res = await fetch(`${base}/_/`);
+  const html = await res.text();
+  const csp = res.headers.get("content-security-policy") ?? "";
+  const script = /<script type="module"[^>]*src="(\/_\/assets\/[^"]+\.js)"/.exec(html)?.[1];
+  step("GET /_/ serves the built app", res.status === 200 && csp.includes("script-src 'self'") && !!script, `-> ${res.status}`);
+  const js = await fetch(base + script);
+  step(`GET ${script}`, js.status === 200 && (js.headers.get("content-type") ?? "").includes("javascript"), `-> ${js.status}`);
+  const route = await fetch(`${base}/_/items/whatever`);
+  step("GET /_/items/… falls back to the app", route.status === 200 && (await route.text()).includes(script!), `-> ${route.status}`);
+}
+
 /** Log in as the owner, create an item, read it back over the API and through an owner capability. */
 async function flow(): Promise<void> {
   const vars = await Bun.file(devVars).text();

@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "dev:celld": "celld dev .",
-    "deploy": "wrangler deploy",
+    "dev": "bun run build:web && wrangler dev",
+    "dev:celld": "bun run build:web && celld dev .",
+    "deploy": "bun run build:web && wrangler deploy",
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts' && bun run test:workers",
-    "smoke": "bun scripts/smoke.ts",
-    "smoke:celld": "bun scripts/smoke.ts --celld",
-    "test:workers": "vitest run"
+    "smoke": "bun run build:web && bun scripts/smoke.ts",
+    "smoke:celld": "bun run build:web && bun scripts/smoke.ts --celld",
+    "test:workers": "vitest run",
+    "build:web": "bun run --cwd ../web build"
   },
   "dependencies": {
     "@toilet/shared": "workspace:*",
