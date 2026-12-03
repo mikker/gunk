@@ -7,12 +7,16 @@
 //   /mcp                      MCP (bearer)                   kind "mcp"
 //   /c/<cap>/…                owner capability artifact      kind "artifact"
 //   /s/<id>.<secret>/…        link-token artifact            kind "artifact"
+//   /install.sh               CLI installer (public)         kind "install"
+//   /cli/latest.json          CLI release manifest (public)  kind "cli"
+//   /cli/<version>/<file>     CLI release file (public)      kind "cli"
 //
 // matchRoute() takes the raw (still percent-encoded) URL pathname and does all
 // decoding itself. It checks shapes only: signatures, ID tags and access are the
 // handlers' job.
 
 import { parseCapability, parseLinkToken } from "./capability";
+import { CLI_FILE_RE, CLI_LATEST_KEY, CLI_VERSION_RE, cliKey } from "./cli";
 import { normalizeFilePath, RESERVED_ROOT_NAMES } from "./paths";
 
 export { RESERVED_ROOT_NAMES };
@@ -25,6 +29,8 @@ export const TOP_LEVEL = {
   mcp: "mcp",
   cap: "c",
   link: "s",
+  install: "install.sh",
+  cli: "cli",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -118,6 +124,9 @@ export type Route =
   | { kind: "ui"; path: string } //                 /_/<path> (path has no leading "/")
   | { kind: "sdk" }
   | { kind: "mcp" }
+  | { kind: "install" }
+  /** A CLI release file. `key` is its R2 key, under `cli/` (see cli.ts); the names in it are already validated. */
+  | { kind: "cli"; key: string }
   | { kind: "api"; route: ApiRoute }
   | {
       kind: "artifact";
@@ -154,6 +163,10 @@ export function matchRoute(method: string, pathname: string): Route {
       return raw.length === 1 ? { kind: "sdk" } : { kind: "not_found" };
     case TOP_LEVEL.mcp:
       return raw.length === 1 ? { kind: "mcp" } : { kind: "not_found" };
+    case TOP_LEVEL.install:
+      return raw.length === 1 ? getOnly(m, { kind: "install" }) : { kind: "not_found" };
+    case TOP_LEVEL.cli:
+      return matchCli(m, raw.slice(1));
     case TOP_LEVEL.api:
       return matchApi(m, raw.slice(1));
     case TOP_LEVEL.cap:
@@ -162,6 +175,25 @@ export function matchRoute(method: string, pathname: string): Route {
     default:
       return { kind: "not_found" };
   }
+}
+
+/** GET and HEAD only. */
+function getOnly(m: string, route: Route): Route {
+  return m === "GET" || m === "HEAD" ? route : { kind: "method_not_allowed", allow: ["GET", "HEAD"] };
+}
+
+/**
+ * /cli/latest.json and /cli/<version>/<file>. Segments are matched raw, never
+ * decoded: a version is semver and a file is `manifest.json` or
+ * `gunk-<os>-<arch>`, so "%2F", "..", "." and empty segments are all 404.
+ */
+function matchCli(m: string, seg: string[]): Route {
+  if (seg.length === 1 && seg[0] === "latest.json") return getOnly(m, { kind: "cli", key: CLI_LATEST_KEY });
+  const [version, file] = seg;
+  if (seg.length === 2 && version && file && CLI_VERSION_RE.test(version) && CLI_FILE_RE.test(file)) {
+    return getOnly(m, { kind: "cli", key: cliKey(version, file) });
+  }
+  return { kind: "not_found" };
 }
 
 function decode(segment: string): string | null {

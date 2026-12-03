@@ -9,6 +9,7 @@ export * from "./id";
 export * from "./capability";
 export * from "./session";
 export * from "./routes";
+export * from "./cli";
 export * from "./paths";
 export * from "./json";
 export * from "./ttl";
