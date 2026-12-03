@@ -75,7 +75,7 @@ test("unmounting before start() finishes opens no sockets", async () => {
   expect(FakeWS.all).toHaveLength(0);
 });
 
-for (const code of [1001, 4004]) {
+for (const code of [4004]) {
   test(`a ${code} close on _yjs stops the session as gone`, async () => {
     const s = new ItemSession("item1");
     let gone = 0;

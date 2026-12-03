@@ -53,7 +53,7 @@ import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
-import { closeSocket, guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
+import { guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
 import * as store from "./store";
 
 type Need = { owner?: boolean; write?: boolean };
@@ -238,10 +238,10 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return ok({ deletingAt: meta.deletingAt! });
   }
 
-  /** Tombstone, close every socket (1001), and let the alarm finish (PLAN §3.1). */
+  /** Tombstone, close every socket (4004), and let the alarm finish (PLAN §3.1). */
   private startDeletion(): ItemMeta {
     const meta = this.item.startDeletion(Date.now());
-    this.hub.closeAll(CLOSE.goingAway, "item deleted");
+    this.hub.closeAll(CLOSE.notFound, "item deleted");
     this.scheduleAlarm();
     return meta;
   }
@@ -427,8 +427,13 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
     this.hub.closed(ws);
-    // Echo the client's close; 1000 where the runtime refuses its code.
-    closeSocket(ws, code === 1005 || code === 1006 ? 1000 : code, reason, 1000);
+    // Complete the close handshake. 1000 unless the client sent an app code:
+    // celld refuses to send the other protocol codes (1001, ...) from a server socket.
+    try {
+      ws.close(code >= 3000 && code <= 4999 ? code : 1000, reason);
+    } catch {
+      // already closed
+    }
   }
 
   override webSocketError(ws: WebSocket): void {

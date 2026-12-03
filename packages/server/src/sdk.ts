@@ -20,7 +20,7 @@
 //                                  "connected"     hello received; writes flow
 //                                  "reconnecting"  the socket dropped; retrying with backoff
 //                                  "revoked"       final (4003): access was revoked
-//                                  "gone"          final (4004, 1001): the item was deleted
+//                                  "gone"          final (4004): the item was deleted
 //
 // A write settles exactly once. It resolves with the server's ack once
 // committed, or rejects with an Error whose `code` is the server's error code,
@@ -29,7 +29,7 @@
 // connection is final (then every later write rejects at once).
 //
 // One `_ws` socket is opened lazily on first use and reconnects with backoff
-// (not after 4003 revoked, 4004 gone, or 1001 deleted). When hello says data or
+// (not after 4003 revoked or 4004 gone). When hello says data or
 // text is too large to inline, the SDK fetches it over HTTP and holds incoming
 // changes until it arrives, then applies those newer than the fetched revision.
 // It also installs an in-memory localStorage/sessionStorage when touching the
@@ -181,7 +181,7 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
     s.onclose = function (ev) {
       var c = ev.code;
       ws = null;
-      stopped = c === 4003 ? "revoked" : c === 4004 || c === 1001 ? "gone" : null;
+      stopped = c === 4003 ? "revoked" : c === 4004 ? "gone" : null;
       pending.forEach(function (p) { p.reject(err(stopped || "disconnected")); });
       pending.clear();
       status(stopped || "reconnecting");

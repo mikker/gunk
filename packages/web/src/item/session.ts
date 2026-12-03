@@ -3,7 +3,7 @@
 // presence. Created when the item page mounts, destroyed when it unmounts.
 //
 // It stops for good when the item is gone: `/open` answers 404 or 410, or a
-// socket closes with 1001 (being deleted) or 4004 (not found). Then `onGone`
+// socket closes with 4004 (deleted, expired or not found). Then `onGone`
 // listeners fire and the page shows the Missing view.
 
 import { CLOSE } from "@toilet/shared";

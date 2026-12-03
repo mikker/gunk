@@ -69,7 +69,7 @@ test("watch: which failures reconnect and which end it", async () => {
   expect(afterClose(1006)).toBe("reconnect");
   expect(afterClose(1012)).toBe("reconnect");
   expect(afterClose(4004)).toBe("exit");
-  expect(afterClose(1001)).toBe("exit");
+  expect(afterClose(1001)).toBe("reconnect"); // a proxy or runtime going away, not the item
   expect(mintFailure(new ApiError(0, "network", "ECONNREFUSED"))).toBe("retry");
   expect(mintFailure(new ApiError(503, "unavailable", "x"))).toBe("retry");
   expect(mintFailure(new ApiError(429, "rate_limited", "x"))).toBe("retry");

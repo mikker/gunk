@@ -178,7 +178,7 @@ export interface ItemDORpc {
   authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>>;
   /** Any grant. The `<root>/_meta` body. */
   getPublicMeta(caller: Caller): Promise<RpcResult<PublicItemMeta>>;
-  /** owner, write. Tombstones (deletingAt, accessVersion++), closes sockets 1001; the alarm finishes. */
+  /** owner, write. Tombstones (deletingAt, accessVersion++), closes sockets 4004; the alarm finishes. */
   delete(caller: Caller): Promise<RpcResult<{ deletingAt: string }>>;
 
   /** owner. */

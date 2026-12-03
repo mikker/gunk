@@ -67,13 +67,12 @@ export function mintFailure(e: ApiError): "retry" | "fatal" {
 
 /** A socket closed: only "item gone" ends a watch. 4003 (share change, expired link) re-mints. */
 export function afterClose(code: number): "reconnect" | "exit" {
-  return code === CLOSE.notFound || code === CLOSE.goingAway ? "exit" : "reconnect";
+  return code === CLOSE.notFound ? "exit" : "reconnect";
 }
 
 function closeReason(code: number): string {
   if (code === CLOSE.forbidden) return "access changed";
-  if (code === CLOSE.notFound) return "item not found";
-  if (code === CLOSE.goingAway) return "item deleted or expired";
+  if (code === CLOSE.notFound) return "item deleted, expired or not found";
   return `code ${code}`;
 }
 

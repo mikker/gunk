@@ -49,7 +49,7 @@ const off = toilet.on("status", (s) => …)  // on each change; off() unsubscrib
 ```
 
 `status` is `"connecting"` (first connect), `"connected"` (writes flow), `"reconnecting"` (socket dropped, retrying),
-`"revoked"` (final: access revoked, close 4003) or `"gone"` (final: item deleted, 4004/1001). Show the final two to the
+`"revoked"` (final: access revoked, close 4003) or `"gone"` (final: item deleted or expired, close 4004). Show the final two to the
 user; nothing reconnects after them.
 
 Writes go over one WebSocket and settle exactly once: they resolve with an ack once saved, or reject with `e.code`: the

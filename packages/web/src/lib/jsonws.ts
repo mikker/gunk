@@ -30,7 +30,7 @@ export class JsonSocket {
     private readonly url: () => Promise<string>,
     /**
      * Called after a failed (re)connect, so the owner can mint a fresh capability;
-     * with code 1001 or 4004 the item is gone, and the socket has stopped.
+     * with code 4004 the item is gone, and the socket has stopped.
      */
     private readonly onFailure: (attempts: number, code: number | null) => void = () => {},
   ) {
@@ -118,7 +118,7 @@ export class JsonSocket {
       this.pending.clear();
       this.emit();
       if (this.closed) return;
-      if (e.code === CLOSE.goingAway || e.code === CLOSE.notFound) {
+      if (e.code === CLOSE.notFound) {
         // The item is gone: stop, and tell the owner.
         this.closed = true;
         this.onFailure(this.attempts + 1, e.code);

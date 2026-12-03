@@ -185,7 +185,7 @@ outbox(kind PK, payload, attempts, next_at)          -- index sync and delete st
 
 **Guest writes**
 - Enforce the update and message size caps and the per-socket rate limit.
-- Close a socket that goes over with code `1009` or `4029`.
+- Close a socket that goes over with code `4009` (too large) or `4029` (rate).
 
 **One `alarm()` for everything**
 - On each run, handle whatever is due:
@@ -196,7 +196,7 @@ outbox(kind PK, payload, attempts, next_at)          -- index sync and delete st
 
 **Deletion and expiry: one path**
 1. Set `deletingAt` and bump `accessVersion`.
-2. Close all sockets with `1001`. From now on every request gets 410, and every timer or late write is refused because of `deletingAt`.
+2. Close all sockets with `4004`. From now on every request gets 410, and every timer or late write is refused because of `deletingAt`.
 3. Return `202`.
 4. The alarm then, idempotently and with retries:
    - deletes R2 objects page by page;

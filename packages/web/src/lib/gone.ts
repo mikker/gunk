@@ -9,7 +9,7 @@ export function isGoneError(e: unknown): boolean {
   return e instanceof ApiError && (e.status === 404 || e.status === 410);
 }
 
-/** A socket close that means the item is gone: 1001 (being deleted) or 4004 (not found). */
+/** A socket close that means the item is gone: 4004 (deleted, expired or not found). */
 export function isGoneClose(code: number | null | undefined): boolean {
-  return code === CLOSE.goingAway || code === CLOSE.notFound;
+  return code === CLOSE.notFound;
 }

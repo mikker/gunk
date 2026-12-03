@@ -77,20 +77,24 @@ export type ServerMessage = HelloMessage | AckMessage | OpBroadcast | TextDeltaM
 
 // ---------------------------------------------------------------------------
 // Close codes
+//
+// The server closes sockets only with 1000 or an app code (3000-4999): celld
+// refuses the other protocol codes on server sockets, so every code we send
+// is one that works on Cloudflare and celld alike.
 
 export const CLOSE = {
-  /** Item is being deleted or expired. */
-  goingAway: 1001,
-  /** Message or update over its size cap. */
-  tooLarge: 1009,
-  /** Server restart / owner moved (celld); clients reconnect. */
-  restart: 1012,
+  /** Unsupported frame: a Yjs update that isn't plain text in the body (an embed). */
+  unsupported: 4000,
   /** Access revoked (fencing: linkAccess or token change). Do not reconnect with the same credential. */
   forbidden: 4003,
-  /** Item not found or deleted. */
+  /** Item not found, deleted or expired: deletion and TTL expiry close every socket with it. Final. */
   notFound: 4004,
+  /** Message or update over its size cap. */
+  tooLarge: 4009,
   /** Guest exceeded LIMITS.guestWritesPerSecond. */
   rateLimited: 4029,
+  /** Sent by the runtime, never by us: server restart or the cell moved (celld). Clients reconnect. */
+  restart: 1012,
 } as const;
 
 // ---------------------------------------------------------------------------

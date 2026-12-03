@@ -66,35 +66,12 @@ const MAX_AWARENESS_IDS = 16;
 export const PRESENCE_STATE_BYTES = 4 * 1024;
 /** Presence and awareness frames per socket per second; more are dropped. Cursors move per keystroke. */
 export const PRESENCE_PER_SECOND = 20;
-/** Unsupported data (RFC 6455): an update that isn't plain text in the body. */
-export const CLOSE_UNSUPPORTED = 1003;
 const OPEN = 1;
 
-/**
- * App-range stand-ins for the protocol close codes we send, for a runtime that
- * refuses those. celld (0.6.3) applies the browser rule to server sockets
- * (only 1000 or 3000-4999) and throws for 1001, 1003 and 1009, where workerd
- * takes them. 4004 means "gone" to every client, as 1001 does.
- */
-const APP_CLOSE_CODE: Record<number, number> = {
-  [CLOSE.goingAway]: CLOSE.notFound,
-  [CLOSE_UNSUPPORTED]: 4000,
-  [CLOSE.tooLarge]: 4009,
-};
-
-/**
- * ws.close(code, reason). If the runtime refuses a protocol code (1000-2999),
- * closes with `fallback` instead (default: the code's app-range stand-in, or 1000).
- */
-export function closeSocket(ws: WebSocket, code: number, reason: string, fallback?: number): void {
+/** ws.close() that ignores a socket already closing. `code` is a CLOSE code (3000-4999). */
+function close(ws: WebSocket, code: number, reason: string): void {
   try {
     ws.close(code, reason);
-    return;
-  } catch {
-    if (code === 1000 || code >= 3000) return; // already closing
-  }
-  try {
-    ws.close(fallback ?? APP_CLOSE_CODE[code] ?? 1000, reason);
   } catch {
     // already closing
   }
@@ -169,8 +146,8 @@ export class SocketHub implements Broadcaster {
     const att = ws.deserializeAttachment() as SocketAttachment | null;
     if (!att) return;
     const meta = this.item.meta();
-    if (!meta) return closeSocket(ws, CLOSE.notFound, "not found");
-    if (meta.deletingAt) return closeSocket(ws, CLOSE.goingAway, "deleted");
+    if (!meta) return close(ws, CLOSE.notFound, "not found");
+    if (meta.deletingAt) return close(ws, CLOSE.notFound, "deleted");
     if (att.capExpiresAt !== undefined && Date.now() >= att.capExpiresAt) return this.drop(ws, att, CLOSE.forbidden, "capability expired");
     // An owner's paste can be one big Yjs update: it is bounded by the body cap instead.
     const max = att.protocol === "yjs" && att.write && !isGuest(att.basis) ? Math.max(this.limits.wsMessageBytes, this.limits.bodyBytes) : this.limits.wsMessageBytes;
@@ -196,7 +173,7 @@ export class SocketHub implements Broadcaster {
         if (!this.allowWrite(ws, att)) return;
         if (isGuest(att.basis) && msg.update.byteLength > this.limits.yjsUpdateBytes) return this.drop(ws, att, CLOSE.tooLarge, "update too large");
         const r = this.item.applyYUpdate(att.by, msg.update, ws);
-        if (!r.ok) return this.drop(ws, att, r.error.code === "bad_request" ? CLOSE_UNSUPPORTED : CLOSE.tooLarge, r.error.message);
+        if (!r.ok) return this.drop(ws, att, r.error.code === "bad_request" ? CLOSE.unsupported : CLOSE.tooLarge, r.error.message);
         return;
       }
       case "awareness": {
@@ -333,7 +310,7 @@ export class SocketHub implements Broadcaster {
 
   /** Server-side close, with the cleanup peers need now (not when the close handshake ends). */
   private drop(ws: WebSocket, att: SocketAttachment, code: number, reason: string): void {
-    closeSocket(ws, code, reason);
+    close(ws, code, reason);
     this.rate.delete(ws);
     this.cleanup(ws, att);
   }
@@ -356,10 +333,10 @@ export class SocketHub implements Broadcaster {
     }
   }
 
-  /** Closes every socket (deletion: 1001). */
+  /** Closes every socket (deletion: 4004). */
   closeAll(code: number, reason: string): void {
     this.cancelText();
-    for (const ws of this.ctx.getWebSockets()) closeSocket(ws, code, reason);
+    for (const ws of this.ctx.getWebSockets()) close(ws, code, reason);
     this.presence.clear();
     this.awareness.clear();
     this.rate.clear();

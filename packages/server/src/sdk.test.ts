@@ -193,7 +193,7 @@ test("a write rejected by a close is dropped, never sent on the next socket", as
 });
 
 test("reports status, and rejects writes at once after a final close", async () => {
-  for (const [code, final] of [[4003, "revoked"], [4004, "gone"], [1001, "gone"]] as const) {
+  for (const [code, final] of [[4003, "revoked"], [4004, "gone"]] as const) {
     const { toilet, timers } = load("/s/tok/");
     const seen: string[] = [];
     toilet.on("status", (s: string) => seen.push(s));

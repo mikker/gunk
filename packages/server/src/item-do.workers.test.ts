@@ -396,7 +396,7 @@ describe("data", () => {
     expect(json(s)[0]).toMatchObject({ type: "hello", data: null, tooLarge: { data: true }, text: "" });
   });
 
-  test("guests over the write rate are closed with 4029; oversized frames with 1009", async () => {
+  test("guests over the write rate are closed with 4029; oversized frames with 4009", async () => {
     const { id, stub } = await newItem({ linkAccess: "write" });
     const meta = value(await stub.getMeta(owner));
     const edit = linkCaller(meta.editToken!.split(".")[1]!);
@@ -435,7 +435,7 @@ describe("socket limits and hibernation", () => {
     expect(res.status).toBe(429);
   });
 
-  test("a guest's Yjs update over the cap closes the socket with 1009 and isn't applied", async () => {
+  test("a guest's Yjs update over the cap closes the socket with 4009 and isn't applied", async () => {
     const { id, stub } = await newItem({ body: "small", linkAccess: "write" });
     const m = value(await stub.getMeta(owner));
     const sock = await connect(stub, id, linkCaller(m.editToken!.split(".")[1]!), "yjs");
@@ -546,7 +546,7 @@ describe("index outbox", () => {
 });
 
 describe("deletion and expiry", () => {
-  test("delete: 410 everywhere, sockets 1001, then the alarm clears R2, tombstones, deleteAll; no revival", async () => {
+  test("delete: 410 everywhere, sockets 4004, then the alarm clears R2, tombstones, deleteAll; no revival", async () => {
     const { id, stub } = await newItem({ body: "bye" });
     await env.FILES.put(`items/${id}/files/a.txt`, "a");
     await env.FILES.put(`items/${id}/files/b/c.txt`, "c");
@@ -557,7 +557,7 @@ describe("deletion and expiry", () => {
     await index().setFailing(true);
     const d = value(await stub.delete(owner));
     expect(d.deletingAt).toBeTruthy();
-    expect((await sock.closed).code).toBe(CLOSE.goingAway);
+    expect((await sock.closed).code).toBe(CLOSE.notFound);
     expect(code(await stub.getText(owner))).toBe("gone");
     expect(code(await stub.writeData(owner, { op: { op: "set", path: "/x", value: 1 } }))).toBe("gone");
     expect(code(await stub.patchMeta(owner, { pinned: true }))).toBe("gone");
@@ -657,13 +657,13 @@ describe("review: body storage and validation", () => {
     expect(value(await stub.getText(owner)).text).toBe(big + "!");
   });
 
-  test("R3: an embed is refused (1003) and REST indices stay right", async () => {
+  test("R3: an embed is refused (4000) and REST indices stay right", async () => {
     const { id, stub } = await newItem({ body: "hello world" });
     const sock = await connect(stub, id, owner, "yjs");
     const doc = yClient(sock);
     await until(() => bodyText(doc).toString() === "hello world");
     bodyText(doc).insertEmbed(0, { img: 1 });
-    expect((await sock.closed).code).toBe(1003);
+    expect((await sock.closed).code).toBe(CLOSE.unsupported);
     expect(value(await stub.getText(owner)).text).toBe("hello world");
     value(await stub.patchText(owner, { oldText: "world", newText: "there" }));
     expect(value(await stub.getText(owner)).text).toBe("hello there");
@@ -676,7 +676,7 @@ describe("review: body storage and validation", () => {
       const doc = yClient(sock);
       await until(() => bodyText(doc).toString() === "hello");
       edit(doc);
-      expect((await sock.closed).code).toBe(1003);
+      expect((await sock.closed).code).toBe(CLOSE.unsupported);
     }
     await evictDurableObject(stub);
     const sock = await connect(stub, id, owner, "yjs");
@@ -686,7 +686,7 @@ describe("review: body storage and validation", () => {
     expect(doc.getMap("m").size).toBe(0);
   });
 
-  test("R5: an update with missing dependencies closes the socket (1009) and leaves nothing pending", async () => {
+  test("R5: an update with missing dependencies closes the socket (4009) and leaves nothing pending", async () => {
     const { id, stub } = await newItem({ body: "" });
     const sock = await connect(stub, id, owner, "yjs");
     const d = new Y.Doc();
