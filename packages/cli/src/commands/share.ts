@@ -1,4 +1,5 @@
 import { bool, oneOf, str, UsageError } from "../args";
+import { checkOpenUrl, launchBrowser } from "../browser";
 import { itemPath } from "../client";
 import { type Command, getItem, itemRef, openCapability, type ShareResult } from "../context";
 import { urlLines } from "./items";
@@ -33,6 +34,7 @@ export const open: Command = {
   name: "open",
   usage: "<item> [--print] [--read] [--ttl 1h]",
   summary: "Open an item in the browser through a short-lived owner link (--print only prints it)",
+  help: "TOILET_BROWSER picks the browser command (arguments allowed, split like a shell's words; the URL goes last).",
   flags: { print: { type: "boolean" }, read: { type: "boolean" }, ttl: { type: "string" } },
   args: [1, 1],
   async run(ctx) {
@@ -43,20 +45,9 @@ export const open: Command = {
     const print = bool(ctx.args, "print");
     let opened = false;
     if (!print) {
-      opened = await launchBrowser(r.url, ctx.env.TOILET_BROWSER);
+      opened = await launchBrowser(checkOpenUrl(r.url, client.baseUrl), ctx.env.TOILET_BROWSER);
       if (!opened) ctx.warn("couldn't start a browser; here is the link");
     }
     ctx.result({ ...r, opened }, () => (opened ? `Opened ${r.url}` : r.url));
   },
 };
-
-/** `open` on macOS, `xdg-open` elsewhere ($TOILET_BROWSER wins). False if it couldn't. */
-async function launchBrowser(url: string, override?: string): Promise<boolean> {
-  const cmd = override ? [override] : process.platform === "darwin" ? ["open"] : process.platform === "win32" ? ["cmd", "/c", "start", ""] : ["xdg-open"];
-  try {
-    const p = Bun.spawn([...cmd, url], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
-    return (await p.exited) === 0;
-  } catch {
-    return false;
-  }
-}
