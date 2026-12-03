@@ -12,6 +12,7 @@ packages/
   server/   @toilet/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
   web/      @toilet/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
   cli/      @toilet/cli: the `toilet` CLI + SKILL.md
+tests/      @toilet/tests: end-to-end tests against a real server (bun test + Playwright)
 ```
 
 Packages import shared as `@toilet/shared` (TypeScript source, no build step).
@@ -23,7 +24,7 @@ Run from the repo root. All three must pass before you land.
 ```bash
 bun install
 bun run typecheck   # tsc --noEmit in every package (strict)
-bun run test        # bun test in every package
+bun run test        # bun test in every package, plus the e2e suite (tests/)
 bun run smoke       # boots `wrangler dev`, checks it routes, stops it
 ```
 
@@ -31,6 +32,31 @@ bun run smoke       # boots `wrangler dev`, checks it routes, stops it
 
 Optional: `bun run smoke:celld` does the same smoke test on celld (needs
 `celld` on PATH; see below).
+
+### End-to-end tests (`tests/`)
+
+`bun run e2e` (about 10 s; also part of `bun run test`) boots one
+`wrangler dev` with its own secrets, state and build of the web UI, then runs:
+
+- `tests/protocol/`: bun tests over HTTP, `_ws`, `_yjs` (y-websocket), MCP
+  and the CLI: multiplayer, convergence, 409s, fencing (4003 and dead HTTP
+  links), read-only sockets, TTL expiry, restore, export/import.
+- `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
+  the SDK, the storage shim, dialogs, popups, and what an artifact must not
+  reach: the owner's API and UI, other items, cookies, the Referer) and a
+  web UI smoke test.
+
+The first run downloads Chromium (`playwright install chromium`, into
+`~/.cache/ms-playwright`). Variants:
+
+```bash
+bun run e2e -- --protocol     # or --browser: one suite only
+bun run e2e:celld             # the same against `celld dev`
+TOILET_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
+```
+
+A test that finds a product bug is marked `test.failing` (or `test.fail`)
+with a `BUG:` comment naming the owning file; remove the mark with the fix.
 
 ## Running locally
 
