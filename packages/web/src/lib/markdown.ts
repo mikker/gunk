@@ -32,6 +32,8 @@ function hook(): void {
     if (node.tagName === "IMG") {
       const src = node.getAttribute("src");
       if (src) node.setAttribute("src", resolveAgainst(src, currentRoot));
+      // `![Uploading x…]()` while a file uploads: just the alt text, no broken-image icon.
+      else node.removeAttribute("src");
       node.setAttribute("loading", "lazy");
     } else if (node.tagName === "A") {
       const href = node.getAttribute("href");

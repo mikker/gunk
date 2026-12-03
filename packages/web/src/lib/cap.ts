@@ -10,7 +10,7 @@ import { isGoneError } from "./gone";
 export const REFRESH_AHEAD_MS = 5 * 60_000;
 const MIN_DELAY_MS = 5_000;
 
-export type CapState = { root: string; expiresAt: number };
+export type CapState = { root: string; expiresAt: number; role: "read" | "write" };
 
 export function refreshDelay(expiresAt: number, now: number = Date.now()): number {
   const left = expiresAt - now;
@@ -59,7 +59,7 @@ export class Capability {
     if (this.inflight) return this.inflight;
     this.inflight = Api.open(this.itemId, "write")
       .then((r) => {
-        const s = { root: r.url, expiresAt: Date.parse(r.expiresAt) };
+        const s: CapState = { root: r.url, expiresAt: Date.parse(r.expiresAt), role: r.role };
         this.state = s;
         this.schedule();
         for (const l of this.listeners) l(s);

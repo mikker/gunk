@@ -10,8 +10,10 @@ import { GFM, parser } from "@lezer/markdown";
 import { useEffect, useRef } from "preact/hooks";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
+import type { FileEntry } from "@gunk/shared";
 import { remoteCursors } from "./cursors";
 import type { ItemSession } from "./session";
+import { mediaUploads, type UploadProgress } from "./uploads";
 
 // Markdown straight from @lezer/markdown: @codemirror/lang-markdown would pull in
 // the HTML, CSS and JavaScript modes for embedded code, tripling the bundle.
@@ -52,14 +54,29 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   return { parent, root };
 }
 
-export function Editor({ session }: { session: ItemSession }) {
+export function Editor({ session, files, onUploaded, onProgress }: {
+  session: ItemSession;
+  files: readonly FileEntry[];
+  onUploaded: () => void;
+  onProgress: (p: UploadProgress | null) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
+  // The view lives as long as the session; these change under it.
+  const latest = useRef({ files, onUploaded, onProgress });
+  latest.current = { files, onUploaded, onProgress };
 
   useEffect(() => {
     const provider = session.provider;
     if (!host.current || !provider) return;
     const undo = new Y.UndoManager(session.text);
     const { parent, root } = shadowHost(host.current);
+    const uploads = mediaUploads({
+      itemId: session.id,
+      canWrite: () => session.cap.state?.role !== "read",
+      files: () => latest.current.files,
+      onUploaded: () => latest.current.onUploaded(),
+      onProgress: (p) => latest.current.onProgress(p),
+    });
     const view = new EditorView({
       parent,
       root,
@@ -75,11 +92,14 @@ export function Editor({ session }: { session: ItemSession }) {
           theme,
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),
+          uploads.extension,
           EditorView.contentAttributes.of({ "aria-label": "Body", spellcheck: "true" }),
         ],
       }),
     });
+    const detach = uploads.attach(view, host.current);
     return () => {
+      detach();
       view.destroy();
       undo.destroy();
     };

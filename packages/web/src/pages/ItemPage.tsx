@@ -14,6 +14,7 @@ import { HistoryDrawer } from "../item/HistoryDrawer";
 import { Peers } from "../item/Peers";
 import { Preview } from "../item/Preview";
 import { type BodyStatus, ItemSession } from "../item/session";
+import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
 import { Icon } from "../ui/icons";
 import { Button, Popover, toastError } from "../ui/kit";
@@ -40,6 +41,7 @@ export function ItemPage({ id }: { id: string }) {
   const [pane, setPane] = useState<Pane>("preview");
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [pop, setPop] = useState<Pop>(null);
+  const [uploading, setUploading] = useState<UploadProgress | null>(null);
 
   const reload = () =>
     Api.get(id)
@@ -108,6 +110,7 @@ export function ItemPage({ id }: { id: string }) {
         </a>
         {meta ? <TitleInput meta={meta} onChange={setMeta} fresh={fresh} /> : <span class="title-input muted">…</span>}
         <span class={`dot ${status}`} title={status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline; retrying"} />
+        {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
         {session && <Peers session={session} sock={session.json} />}
         {meta && (
@@ -164,7 +167,7 @@ export function ItemPage({ id }: { id: string }) {
       </header>
 
       <div class={`item-body${drawer ? " with-drawer" : ""}`}>
-        <section class="pane-editor">{session ? <Editor session={session} /> : <p class="loading">Loading…</p>}</section>
+        <section class="pane-editor">{session ? <Editor session={session} files={files} onUploaded={reload} onProgress={setUploading} /> : <p class="loading">Loading…</p>}</section>
         <section class="pane-side">
           <div class="tabs" role="tablist">
             <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>
@@ -189,6 +192,19 @@ export function ItemPage({ id }: { id: string }) {
         )}
       </div>
     </div>
+  );
+}
+
+function UploadStatus({ p }: { p: UploadProgress }) {
+  const pct = p.total ? Math.min(100, Math.round((p.loaded / p.total) * 100)) : 0;
+  const bar = useRef<HTMLSpanElement>(null);
+  // CSSOM, not a style attribute: the trusted CSP forbids inline styles.
+  useEffect(() => bar.current?.style.setProperty("--pct", `${pct}%`), [pct]);
+  return (
+    <span class="upload-status" role="status">
+      <span class="upload-bar" ref={bar} />
+      {p.count > 1 ? `Uploading ${p.count} files` : "Uploading"}… {pct}%
+    </span>
   );
 }
 

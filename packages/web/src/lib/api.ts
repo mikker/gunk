@@ -96,6 +96,29 @@ export const Api = {
     api<{ textRev: number }>(`${item(id)}/text/patch`, { method: "POST", json: { oldText, newText } }),
 };
 
+/**
+ * `PUT /api/items/:id/files/<path>` through XMLHttpRequest, which (unlike fetch)
+ * reports upload progress. It sets Content-Length from the Blob, as the server requires.
+ */
+export function uploadFile(id: string, path: string, file: Blob, onProgress?: (loaded: number, total: number) => void): Promise<FileEntry> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", `${item(id)}/files/${encodePath(path)}`);
+    xhr.setRequestHeader("Gunk-Harness", "web");
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
+    xhr.onerror = () => reject(new ApiError(0, "network", "The upload failed: network error"));
+    xhr.onload = () => {
+      const parsed = xhr.responseText ? safeJson(xhr.responseText) : null;
+      if (xhr.status >= 200 && xhr.status < 300) return resolve((parsed as { file: FileEntry }).file);
+      const e = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
+      if (xhr.status === 401) onUnauthorized();
+      reject(new ApiError(xhr.status, e?.code ?? "http_" + xhr.status, e?.message ?? xhr.statusText));
+    };
+    xhr.send(file);
+  });
+}
+
 export function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
 }
