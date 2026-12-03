@@ -83,3 +83,22 @@ the app as the site shows it.
   files from iA's repository. The license reserves the name "iA Writer", so
   they are not subset or renamed (`iA-Fonts-LICENSE.md`).
 - Geist Mono: the Latin subset of the variable font (400 to 700), OFL.
+
+## Paramount (round 4)
+
+The user asked for the colours of the vim theme Paramount
+(github.com/owickstrom/vim-colors-paramount, MIT, after pencil and off).
+`ink-paramount` uses its palette as the theme maps it, in IBM Plex Mono:
+
+| role | light | dark | Paramount group |
+|---|---|---|---|
+| page, text | `#FFFFFF`, `#262626` | `#000000`, `#C6C6C6` | Normal |
+| muted text | `#767676` | `#767676` | Statement, PreProc |
+| tinted areas, hover | `#EEEEEE` | `#303030` | StatusLine, CursorLine |
+| faint marks (`#`, list dashes) | `#A8A8A8` | `#4E4E4E` | Comment, LineNr |
+| accent | `#AF5FD7` | `#A790D5` | Constant, Cursor, Visual |
+| destructive | `#C30771` | `#E32791` | Error |
+
+Like Paramount's Visual, the selection is the purple itself with the text
+kept in the normal colour. Filled purple (New note, the cursor) carries
+Normal's text colour, as Paramount's Cursor and PmenuSel do.

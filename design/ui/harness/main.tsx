@@ -20,11 +20,11 @@ import "../looks/fonts.css";
 import "../looks/ink.css";
 import { NOTE_ID } from "./fixtures";
 
-export const LOOKS = ["ink-plex", "ink-mono", "ink-duo", "ink-quattro", "ink-geist"] as const;
+export const LOOKS = ["ink-paramount", "ink-plex", "ink-mono", "ink-duo", "ink-quattro", "ink-geist"] as const;
 
 const root = document.documentElement;
 const first = new URLSearchParams(location.search);
-root.dataset.look = first.get("look") ?? "ink-plex";
+root.dataset.look = first.get("look") ?? "ink-paramount";
 const scheme = first.get("scheme");
 if (scheme === "light" || scheme === "dark") root.dataset.scheme = scheme;
 // The plain-HTTP notice is real on this dev server but not in production: hidden unless ?http.

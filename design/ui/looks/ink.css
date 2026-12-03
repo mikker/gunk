@@ -5,7 +5,8 @@
    and the logo; nothing else is coloured.
 
    The variants differ in font, density and accent:
-     ink-plex     IBM Plex Mono,     14 / 16px, purple (the user's pick)
+     ink-paramount IBM Plex Mono,    14 / 16px, the colours of the vim theme Paramount
+     ink-plex     IBM Plex Mono,     14 / 16px, purple
      ink-mono     iA Writer Mono,    14 / 16px, the blob's green
      ink-duo      iA Writer Duo,     15 / 18px, iA's cyan, roomy
      ink-quattro  iA Writer Quattro, 13 / 15px, the blob's green, dense
@@ -261,3 +262,53 @@
 :root[data-look^="ink-"] .prose pre code { background: none; padding: 0; }
 :root[data-look="ink-geist"] .btn-primary, :root[data-look="ink-geist"] .btn-danger { gap: 0; }
 :root[data-look^="ink-"] .link-label { width: 5ch; flex: none; }
+
+/* --- ink-paramount: IBM Plex Mono in the colours of Paramount -----------
+   github.com/owickstrom/vim-colors-paramount (MIT): "a minimal colorscheme
+   that only puts emphasis on the paramount". Its palette, as the theme maps
+   it for light and dark:
+     Normal          #262626 on #FFFFFF    #C6C6C6 on #000000
+     norm_subtle     #767676               #767676   (Statement, PreProc)
+     bg_very_subtle  #EEEEEE               #303030   (StatusLine, CursorLine)
+     bg_subtle       #A8A8A8               #4E4E4E   (Comment, LineNr)
+     purple          #AF5FD7               #A790D5   (Constant, Cursor, Visual)
+     red             #C30771               #E32791   (Error)
+   Comes after the family block so its colours win. */
+
+:root[data-look="ink-paramount"] {
+  --ink-font: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --ink-size: 14px;
+  --ink-leading: 1.6;
+  --ink-doc-size: 16px;
+  --ink-doc-leading: 1.7;
+  --control: 30px;
+  --row-pad: 9px;
+
+  --bg: light-dark(#ffffff, #000000);
+  --text: light-dark(#262626, #c6c6c6);
+  --muted: #767676;
+  --sunk: light-dark(#eeeeee, #303030);
+  --hover: light-dark(#eeeeee, #303030);
+  --border: light-dark(#c6c6c6, #4e4e4e);
+  --faint: light-dark(#a8a8a8, #4e4e4e);
+  --accent: light-dark(#af5fd7, #a790d5);
+  --accent-fill: light-dark(#af5fd7, #a790d5);
+  /* Paramount draws the cursor and the popup selection with Normal's text on purple. */
+  --accent-text: light-dark(#262626, #000000);
+  --selection: light-dark(#af5fd7, #a790d5);
+  --danger: light-dark(#c30771, #e32791);
+  --danger-text: light-dark(#ffffff, #000000);
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+/* Paramount's Visual: the purple itself, with the text kept in Normal. */
+:root[data-look="ink-paramount"] ::selection { background: var(--selection); color: var(--text); }
+:root[data-look="ink-paramount"] .btn-danger { background: var(--danger); color: var(--danger-text); }
+:root[data-look="ink-paramount"] .btn-danger:hover { background: var(--danger); opacity: 1; filter: brightness(1.08); }
+:root[data-look="ink-paramount"] .toast-error { background: var(--danger); color: var(--danger-text); }
+/* The preview pane is StatusLine grey; code there sits on the page white. */
+:root[data-look="ink-paramount"] .pane-side .prose code,
+:root[data-look="ink-paramount"] .pane-side .prose pre { background: var(--bg); }
+:root[data-look="ink-paramount"] .prose li::marker,
+:root[data-look="ink-paramount"] .prose h1::before,
+:root[data-look="ink-paramount"] .prose h2::before,
+:root[data-look="ink-paramount"] .prose h3::before { color: var(--faint); }
