@@ -10,7 +10,7 @@ relitigate them in code or review.
 packages/
   shared/   @toilet/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
   server/   @toilet/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
-  web/      @toilet/web: dashboard UI at /_/ (stub; builds into server/public/_/)
+  web/      @toilet/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
   cli/      @toilet/cli: the `toilet` CLI + SKILL.md (stub)
 ```
 
@@ -42,6 +42,26 @@ bun run dev:celld      # celld dev,    http://127.0.0.1:9876 (add -- --port N)
 
 Both read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
 `BOOTSTRAP_TOKEN` and `SIGNING_KEY`.
+
+## Web UI (`packages/web`)
+
+- **Build output is not committed.** `packages/server/public/_/` is
+  git-ignored. `dev`, `dev:celld`, `deploy`, `smoke` and `smoke:celld` in
+  `packages/server` run `build:web` first (`vite build`, about a second).
+  `bun run build` at the root builds it alone; `bun run dev:web` rebuilds on
+  change while `bun run dev` runs (wrangler picks up the new assets).
+- **The trusted CSP** (`server/src/headers.ts`) allows no inline scripts *or
+  styles*. So: no `<style>` elements or `style="…"` attributes (setting
+  `el.style.x` from script is fine); CodeMirror is mounted in a shadow root,
+  where it injects its styles through `adoptedStyleSheets`; and remote cursors
+  use our own plugin with colour classes, not y-codemirror.next's
+  inline-styled one. `connect-src 'self'` covers same-origin `ws:`/`wss:`.
+- **Bundle:** the item page (CodeMirror, Yjs) is a lazy chunk; login and the
+  dashboard load about 15 KB gzipped. Don't add `@codemirror/lang-markdown`:
+  it pulls in the HTML, CSS and JS modes; we build the language from
+  `@lezer/markdown`.
+- Tests are pure-module `bun test`s (`src/**/*.test.ts`); exercise the UI
+  itself against `bun run dev`.
 
 ## celld
 
