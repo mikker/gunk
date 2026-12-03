@@ -34,18 +34,28 @@ are served under the item's root (`/s/<token>/…`), so **use relative paths** (
 
 ```js
 toilet.data.get("/todos")                  // Promise<value> (HTTP)
-toilet.data.set("/todos/t1", {title: "x"}) // replace; optional 3rd arg ifRev fails it on a stale revision
+toilet.data.set("/todos/t1", {title: "x"}) // replace
 toilet.data.merge("/todos/t1", {done: true}) // RFC 7396 merge; null deletes a key
 toilet.data.del("/todos/t1")
 toilet.data.push("/log", entry)            // append to an array -> ack.index
+// every write takes an optional last arg ifRev: set(p, v, ifRev), merge(p, v, ifRev), push(p, v, ifRev), del(p, ifRev)
+// fails with code "conflict" if dataRev has moved on
 toilet.data.subscribe((data, {dataRev, op}) => render(data)) // now and on every change; returns unsubscribe
 toilet.text.get(); toilet.text.patch(oldText, newText); toilet.text.subscribe((text, {textRev}) => …)
 toilet.presence.set({name: "Ada"}); toilet.presence.subscribe((peers) => …)  // peers: {id, actor, role, state}
-toilet.role                                // "owner" | "edit" | "view" once connected
-toilet.on("status", (s) => …)              // "connecting" | "open" | "closed"
+toilet.role                                // "owner" | "edit" | "view" once connected, else null
+toilet.status                              // null before first use, then see below
+const off = toilet.on("status", (s) => …)  // on each change; off() unsubscribes
 ```
 
-Writes go over one WebSocket and resolve with an ack once saved; they reject with `e.code` (`read_only`, `conflict`, …).
+`status` is `"connecting"` (first connect), `"connected"` (writes flow), `"reconnecting"` (socket dropped, retrying),
+`"revoked"` (final: access revoked, close 4003) or `"gone"` (final: item deleted, 4004/1001). Show the final two to the
+user; nothing reconnects after them.
+
+Writes go over one WebSocket and settle exactly once: they resolve with an ack once saved, or reject with `e.code`: the
+server's code (`read_only`, `conflict`, …), `"disconnected"` (the socket closed before the ack; the write may or may not
+have been saved and is **never re-sent**, so re-read before retrying), or `"revoked"`/`"gone"` (every later write
+rejects at once).
 Viewers (read link) can read and subscribe but not write. Keep collections as **keyed maps** (`/todos/<id>`), not arrays:
 indices shift under concurrent edits. Seed initial data with `toilet new --data` or `toilet merge`.
 
