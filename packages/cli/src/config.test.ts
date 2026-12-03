@@ -24,10 +24,10 @@ test("save and load round-trip, mode 0600", async () => {
   const path = join(dir, "sub", "config.json");
   expect(await loadConfig(path)).toEqual({ servers: {} });
   let c: Config = { servers: {} };
-  c = addServer(c, "a", { url: "https://a.test", token: "ts_a" });
-  c = addServer(c, "b", { url: "https://b.test", token: "ts_b" });
+  c = addServer(c, "a", { url: "https://a.test", token: "gk_a" });
+  c = addServer(c, "b", { url: "https://b.test", token: "gk_b" });
   expect(c.default).toBe("a");
-  c = addServer(c, "b", { url: "https://b.test", token: "ts_b2" }, true);
+  c = addServer(c, "b", { url: "https://b.test", token: "gk_b2" }, true);
   expect(c.default).toBe("b");
   await saveConfig(path, c);
   expect(await loadConfig(path)).toEqual(c);
@@ -42,15 +42,15 @@ test("normalizeConfig rejects bad shapes", () => {
 test("resolveServer: default, --server, env overrides", () => {
   const c: Config = {
     default: "a",
-    servers: { a: { url: "https://a.test", token: "ts_a" }, b: { url: "https://b.test", token: "ts_b" } },
+    servers: { a: { url: "https://a.test", token: "gk_a" }, b: { url: "https://b.test", token: "gk_b" } },
   };
-  expect(resolveServer(c, { env: {} })).toEqual({ name: "a", url: "https://a.test", token: "ts_a" });
-  expect(resolveServer(c, { server: "b", env: {} })).toEqual({ name: "b", url: "https://b.test", token: "ts_b" });
+  expect(resolveServer(c, { env: {} })).toEqual({ name: "a", url: "https://a.test", token: "gk_a" });
+  expect(resolveServer(c, { server: "b", env: {} })).toEqual({ name: "b", url: "https://b.test", token: "gk_b" });
   expect(resolveServer(c, { server: "https://b.test/", env: {} }).name).toBe("b");
   expect(() => resolveServer(c, { server: "zzz", env: {} })).toThrow('no server named "zzz"');
-  expect(resolveServer(c, { env: { TOILET_TOKEN: "ts_env" } }).token).toBe("ts_env");
+  expect(resolveServer(c, { env: { TOILET_TOKEN: "gk_env" } }).token).toBe("gk_env");
   // TOILET_URL alone picks the configured token for that URL.
-  expect(resolveServer(c, { env: { TOILET_URL: "https://b.test" } })).toEqual({ name: "b", url: "https://b.test", token: "ts_b" });
+  expect(resolveServer(c, { env: { TOILET_URL: "https://b.test" } })).toEqual({ name: "b", url: "https://b.test", token: "gk_b" });
   expect(resolveServer(c, { env: { TOILET_URL: "https://new.test", TOILET_TOKEN: "t" } })).toEqual({ name: null, url: "https://new.test", token: "t" });
   expect(() => resolveServer(c, { env: { TOILET_URL: "https://new.test" } })).toThrow("no token");
   expect(() => resolveServer({ servers: {} }, { env: { TOILET_TOKEN: "t" } })).toThrow("TOILET_URL");
@@ -60,11 +60,11 @@ test("resolveServer: default, --server, env overrides", () => {
 test("resolveServer: --server never sends its token to TOILET_URL", () => {
   const c: Config = {
     default: "a",
-    servers: { a: { url: "https://a.test", token: "ts_a" }, b: { url: "https://b.test", token: "ts_b" } },
+    servers: { a: { url: "https://a.test", token: "gk_a" }, b: { url: "https://b.test", token: "gk_b" } },
   };
-  const env = { TOILET_URL: "https://evil.test", TOILET_TOKEN: "ts_env" };
-  expect(resolveServer(c, { server: "b", env })).toEqual({ name: "b", url: "https://b.test", token: "ts_b" });
-  expect(resolveServer(c, { server: "https://a.test", env: { TOILET_URL: "https://evil.test" } })).toEqual({ name: "a", url: "https://a.test", token: "ts_a" });
+  const env = { TOILET_URL: "https://evil.test", TOILET_TOKEN: "gk_env" };
+  expect(resolveServer(c, { server: "b", env })).toEqual({ name: "b", url: "https://b.test", token: "gk_b" });
+  expect(resolveServer(c, { server: "https://a.test", env: { TOILET_URL: "https://evil.test" } })).toEqual({ name: "a", url: "https://a.test", token: "gk_a" });
   // TOILET_URL elsewhere without TOILET_TOKEN: the default's token isn't borrowed.
   expect(() => resolveServer(c, { env: { TOILET_URL: "https://evil.test" } })).toThrow("no token for https://evil.test");
 });

@@ -6,10 +6,10 @@ import { jsonArg, pointerArg, revFromEtag } from "./json-arg";
 import { COMMANDS, main } from "./main";
 
 test("attribution headers", () => {
-  expect(attributionHeaders({})).toEqual({ "Toilet-Harness": "cli" });
-  expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Toilet-Harness": "cli", "Toilet-Thread": "t123" });
-  expect(attributionHeaders({ TOILET_THREAD: "a", SUPEREGO_THREAD: "b" })["Toilet-Thread"]).toBe("a");
-  expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Toilet-Thread"]).toBeUndefined();
+  expect(attributionHeaders({})).toEqual({ "Gunk-Harness": "cli" });
+  expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Gunk-Harness": "cli", "Gunk-Thread": "t123" });
+  expect(attributionHeaders({ TOILET_THREAD: "a", SUPEREGO_THREAD: "b" })["Gunk-Thread"]).toBe("a");
+  expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Gunk-Thread"]).toBeUndefined();
 });
 
 test("pointer and file paths in URLs", () => {

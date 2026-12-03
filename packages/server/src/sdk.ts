@@ -1,21 +1,21 @@
 // /_sdk.js (PLAN §4.4): plain JS that artifact pages load with
-// <script src="/_sdk.js"></script> (or as a module). It exposes `window.toilet`:
+// <script src="/_sdk.js"></script> (or as a module). It exposes `window.gunk`:
 //
-//   toilet.root                  "/c/<cap>" or "/s/<token>" (first two path segments)
-//   toilet.url(name)             absolute http(s) URL under the root, e.g. toilet.url("_data")
-//   toilet.wsUrl(name)           absolute ws(s) URL, e.g. toilet.wsUrl("_yjs")
-//   toilet.role                  "owner" | "edit" | "view" once connected, else null
-//   toilet.data.get(ptr?)        -> Promise<value> (HTTP)
-//   toilet.data.set(ptr, v, ifRev?) / merge(ptr, v, ifRev?) / del(ptr, ifRev?) / push(ptr, v, ifRev?)
+//   gunk.root                  "/c/<cap>" or "/s/<token>" (first two path segments)
+//   gunk.url(name)             absolute http(s) URL under the root, e.g. gunk.url("_data")
+//   gunk.wsUrl(name)           absolute ws(s) URL, e.g. gunk.wsUrl("_yjs")
+//   gunk.role                  "owner" | "edit" | "view" once connected, else null
+//   gunk.data.get(ptr?)        -> Promise<value> (HTTP)
+//   gunk.data.set(ptr, v, ifRev?) / merge(ptr, v, ifRev?) / del(ptr, ifRev?) / push(ptr, v, ifRev?)
 //                                -> Promise<ack> over _ws; ifRev makes the write conditional on dataRev
-//   toilet.data.subscribe(fn)    fn(data, { dataRev, op? }) now and on every change; returns unsubscribe
-//   toilet.text.get()            -> Promise<string> (HTTP)
-//   toilet.text.patch(old, new)  -> Promise<ack> over _ws
-//   toilet.text.subscribe(fn)    fn(text, { textRev }) ; returns unsubscribe
-//   toilet.presence.set(state)   shared with peers, re-sent after reconnects
-//   toilet.presence.subscribe(fn) fn(peers) ; returns unsubscribe
-//   toilet.status                the connection's status (below), null before first use
-//   toilet.on("status", fn)      fn(status) on each change; returns unsubscribe. Statuses:
+//   gunk.data.subscribe(fn)    fn(data, { dataRev, op? }) now and on every change; returns unsubscribe
+//   gunk.text.get()            -> Promise<string> (HTTP)
+//   gunk.text.patch(old, new)  -> Promise<ack> over _ws
+//   gunk.text.subscribe(fn)    fn(text, { textRev }) ; returns unsubscribe
+//   gunk.presence.set(state)   shared with peers, re-sent after reconnects
+//   gunk.presence.subscribe(fn) fn(peers) ; returns unsubscribe
+//   gunk.status                the connection's status (below), null before first use
+//   gunk.on("status", fn)      fn(status) on each change; returns unsubscribe. Statuses:
 //                                  "connecting"    first connect
 //                                  "connected"     hello received; writes flow
 //                                  "reconnecting"  the socket dropped; retrying with backoff
@@ -35,7 +35,7 @@
 // It also installs an in-memory localStorage/sessionStorage when touching the
 // real ones throws, as it does in the opaque origin of the artifact sandbox.
 
-export const SDK_SOURCE = `/* Toilet Store SDK */
+export const SDK_SOURCE = `/* Gunk SDK */
 (function () {
   "use strict";
   var w = window;
@@ -53,7 +53,7 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
       try { Object.defineProperty(w, name, { value: s, configurable: true }); } catch (e2) {}
     }
   });
-  if (w.toilet) return;
+  if (w.gunk) return;
 
   var match = /^\\/([cs])\\/([^/]+)/.exec(location.pathname);
   var root = match ? "/" + match[1] + "/" + match[2] : null;
@@ -126,7 +126,7 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
   // wait: while a tooLarge hello's HTTP fetch runs, the ops/deltas that arrive.
   var ws = null, seq = 0, pending = new Map(), wait = {}, backoff = 500, stopped = root ? null : "gone", presence = null;
   function status(s) { if (api.status !== s) onStatus.emit(api.status = s); }
-  function err(code) { var e = new Error("toilet: " + code); e.code = code; return e; }
+  function err(code) { var e = new Error("gunk: " + code); e.code = code; return e; }
   function got(k, v, rev) {
     state[k] = v; state[k + "Rev"] = rev;
     (k === "data" ? onData : onText).emit(v, k === "data" ? { dataRev: rev } : { textRev: rev });
@@ -234,7 +234,7 @@ export const SDK_SOURCE = `/* Toilet Store SDK */
     },
     on: function (ev, fn) { return ev === "status" ? onStatus.add(fn) : function () {}; }
   };
-  w.toilet = api;
+  w.gunk = api;
 })();
 `;
 

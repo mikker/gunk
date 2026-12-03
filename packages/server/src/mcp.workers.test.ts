@@ -112,7 +112,7 @@ describe("transport", () => {
 
   it("needs a valid bearer token", async () => {
     const init = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-    for (const token of [null, "ts_nope", "tk_bogus"]) {
+    for (const token of [null, "gk_nope", "tk_bogus"]) {
       const r = await post(init, {}, token);
       expect(r.status).toBe(401);
       expect(r.headers.get("www-authenticate")).toContain("Bearer");

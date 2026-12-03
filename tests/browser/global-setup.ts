@@ -12,7 +12,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     body: JSON.stringify({ password: SECRETS.OWNER_PASSWORD }),
     signal: AbortSignal.timeout(15_000),
   });
-  const cookie = /^ts_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
+  const cookie = /^gunk_session=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
   if (res.status !== 200 || !cookie) throw new Error(`owner login failed: ${res.status} ${await res.text()}`);
   process.env.TOILET_E2E_COOKIE = cookie;
   return server.stop;

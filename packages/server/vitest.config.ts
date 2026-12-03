@@ -12,7 +12,7 @@ import { defineConfig } from "vitest/config";
 
 export const TEST_SECRETS = {
   OWNER_PASSWORD: "test-password",
-  BOOTSTRAP_TOKEN: "ts_test_bootstrap",
+  BOOTSTRAP_TOKEN: "gk_test_bootstrap",
   SIGNING_KEY: "test-signing-key-0123456789abcdef",
 };
 

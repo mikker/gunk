@@ -1,11 +1,11 @@
-// Owner session cookie (PLAN §4.2): `ts_session=<b64url(JSON {e, n})>.<sig>`,
+// Owner session cookie (PLAN §4.2): `gunk_session=<b64url(JSON {e, n})>.<sig>`,
 // HttpOnly; SameSite=Lax; Path=/; Secure when the request is https.
 // Rotating SIGNING_KEY logs every session out.
 
 import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, timingSafeEqual, utf8 } from "./encoding";
 import { hmacB64url, type SigningKey } from "./signing";
 
-export const SESSION_COOKIE = "ts_session";
+export const SESSION_COOKIE = "gunk_session";
 export const SESSION_SIG_LENGTH = 43;
 
 export type SessionPayload = {

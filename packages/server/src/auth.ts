@@ -57,11 +57,11 @@ export type Principal = {
 export const BOOTSTRAP_ACTOR = "token:bootstrap";
 
 /**
- * Optional attribution headers a client may send. Not `x-toilet-*`: that prefix
+ * Optional attribution headers a client may send. Not `x-gunk-*`: that prefix
  * is internal and stripped (http.ts).
  */
-export const HARNESS_HEADER = "Toilet-Harness";
-export const THREAD_HEADER = "Toilet-Thread";
+export const HARNESS_HEADER = "Gunk-Harness";
+export const THREAD_HEADER = "Gunk-Thread";
 
 /** Builds an Attribution, taking `harness`/`thread` from the request when well-formed. */
 export function attribution(actor: string, request: Request, defaultHarness?: string): Attribution {

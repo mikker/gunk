@@ -166,12 +166,12 @@ test("guest actors are keyed, per item and per client", async () => {
 
 test("attribution takes well-formed harness and thread headers", () => {
   expect(attribution("owner", req("GET", {}), "web")).toEqual({ actor: "owner", harness: "web" });
-  expect(attribution("token:x", req("GET", { "Toilet-Harness": "cli", "Toilet-Thread": "t-1" }))).toEqual({
+  expect(attribution("token:x", req("GET", { "Gunk-Harness": "cli", "Gunk-Thread": "t-1" }))).toEqual({
     actor: "token:x",
     harness: "cli",
     thread: "t-1",
   });
-  expect(attribution("token:x", req("GET", { "Toilet-Harness": "has space" }))).toEqual({ actor: "token:x" });
+  expect(attribution("token:x", req("GET", { "Gunk-Harness": "has space" }))).toEqual({ actor: "token:x" });
 });
 
 function fakeIndex(records: Map<string, ApiTokenRecord>) {
@@ -195,9 +195,9 @@ test("bearer: bootstrap is admin, unknown is null, known tokens are cached for 6
   const rec: ApiTokenRecord = { id: "tok_1", name: "ci", scope: "ro", actor: "token:ci", createdAt: "", lastUsedAt: null };
   const { index, calls } = fakeIndex(new Map([[await hashApiToken(token), rec]]));
   const waits: Promise<unknown>[] = [];
-  const deps = { bootstrapToken: "ts_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };
+  const deps = { bootstrapToken: "gk_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };
 
-  expect(await v.verify("ts_dev_boot", deps)).toEqual({ scope: "admin", actor: BOOTSTRAP_ACTOR, via: "bootstrap" });
+  expect(await v.verify("gk_dev_boot", deps)).toEqual({ scope: "admin", actor: BOOTSTRAP_ACTOR, via: "bootstrap" });
   expect(await v.verify("nope", deps)).toBeNull();
   expect(calls.verify).toBe(0);
 

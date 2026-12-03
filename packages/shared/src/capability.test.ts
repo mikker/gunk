@@ -101,14 +101,14 @@ describe("link tokens", () => {
 describe("API tokens", () => {
   test("mint, shape, hash", async () => {
     const t = mintApiToken();
-    expect(t.startsWith("ts_")).toBe(true);
+    expect(t.startsWith("gk_")).toBe(true);
     expect(isApiTokenShape(t)).toBe(true);
-    expect(isApiTokenShape("ts_short")).toBe(false);
+    expect(isApiTokenShape("gk_short")).toBe(false);
     expect(await hashApiToken(t)).toHaveLength(43);
   });
   test("parseBearer", () => {
-    expect(parseBearer("Bearer ts_abc")).toBe("ts_abc");
-    expect(parseBearer("bearer  ts_abc ")).toBe("ts_abc");
+    expect(parseBearer("Bearer gk_abc")).toBe("gk_abc");
+    expect(parseBearer("bearer  gk_abc ")).toBe("gk_abc");
     expect(parseBearer("Basic abc")).toBeNull();
     expect(parseBearer(null)).toBeNull();
   });

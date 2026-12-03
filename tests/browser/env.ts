@@ -17,5 +17,5 @@ export function api(): Api {
 export async function logIn(context: BrowserContext): Promise<void> {
   const value = process.env.TOILET_E2E_COOKIE;
   if (!value) throw new Error("TOILET_E2E_COOKIE is not set (global-setup.ts sets it)");
-  await context.addCookies([{ name: "ts_session", value, url: base(), httpOnly: true, sameSite: "Lax" }]);
+  await context.addCookies([{ name: "gunk_session", value, url: base(), httpOnly: true, sameSite: "Lax" }]);
 }

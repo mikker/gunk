@@ -35,7 +35,7 @@ function makeEnv() {
   };
   const env = {
     SIGNING_KEY,
-    BOOTSTRAP_TOKEN: "ts_bootstrap_test",
+    BOOTSTRAP_TOKEN: "gk_bootstrap_test",
     OWNER_PASSWORD: "pw",
     ITEMS: {
       idFromName(name: string) {
@@ -62,7 +62,7 @@ function call(env: Env, path: string, init?: RequestInit) {
   return handle(new Request(ORIGIN + path, init), env, exec);
 }
 
-const bootstrap = { Authorization: "Bearer ts_bootstrap_test" };
+const bootstrap = { Authorization: "Bearer gk_bootstrap_test" };
 
 async function createItem(env: Env, body: Record<string, unknown> = {}) {
   const r = await call(env, "/api/items", { method: "POST", headers: bootstrap, body: JSON.stringify({ title: "T", ...body }) });
@@ -104,7 +104,7 @@ test("/_sdk.js is public JS with a long cache", async () => {
   expect(r.status).toBe(200);
   expect(r.headers.get("content-type")).toContain("javascript");
   expect(r.headers.get("cache-control")).toContain("max-age=86400");
-  expect(await r.text()).toContain("toilet");
+  expect(await r.text()).toContain("w.gunk = api");
 });
 
 test("/_/ serves ASSETS with the trusted CSP", async () => {
@@ -150,12 +150,12 @@ test("/_/ asks ASSETS for index.html by name; extensionless misses fall back to 
 test("API needs credentials", async () => {
   const { env } = makeEnv();
   expect((await call(env, "/api/items")).status).toBe(401);
-  expect((await call(env, "/api/items", { headers: { Authorization: "Bearer ts_wrong" } })).status).toBe(401);
+  expect((await call(env, "/api/items", { headers: { Authorization: "Bearer gk_wrong" } })).status).toBe(401);
 });
 
 test("cookie-authenticated API: same-origin headers required, Origin: null rejected", async () => {
   const { env } = makeEnv();
-  const Cookie = `ts_session=${await signSession(key, Date.now() + 60_000)}`;
+  const Cookie = `gunk_session=${await signSession(key, Date.now() + 60_000)}`;
   const so = { Cookie, "Sec-Fetch-Site": "same-origin" };
   expect((await call(env, "/api/items", { method: "POST", headers: { Cookie }, body: "{}" })).status).toBe(403);
   expect((await call(env, "/api/items", { headers: { Cookie, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
@@ -371,7 +371,7 @@ test("data and text proxy to ItemDO.fetch with an owner context; a client contex
   const forged: ItemFetchContext = { id: item.id, caller: { grant: { kind: "owner", scope: "admin" }, by: { actor: "evil" } }, target: { kind: "meta" } };
   const r = await call(env, `/api/items/${item.id}/data/a`, {
     method: "PUT",
-    headers: { ...bootstrap, [ITEM_FETCH_CONTEXT_HEADER]: btoa(JSON.stringify(forged)), "X-Toilet-Other": "1" },
+    headers: { ...bootstrap, [ITEM_FETCH_CONTEXT_HEADER]: btoa(JSON.stringify(forged)), "X-Gunk-Other": "1" },
     body: "1",
   });
   expect(r.status).toBe(200);

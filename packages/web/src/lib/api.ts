@@ -23,7 +23,7 @@ export function setUnauthorizedHandler(f: () => void): void {
 type Init = { method?: string; json?: unknown; body?: BodyInit; headers?: Record<string, string> };
 
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
-  const headers: Record<string, string> = { "Toilet-Harness": "web", ...init.headers };
+  const headers: Record<string, string> = { "Gunk-Harness": "web", ...init.headers };
   let body = init.body;
   if (init.json !== undefined) {
     headers["Content-Type"] = "application/json";

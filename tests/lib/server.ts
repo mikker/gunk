@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 export const SECRETS = {
   OWNER_PASSWORD: "e2e-owner-password",
-  BOOTSTRAP_TOKEN: "ts_e2e_bootstrap_token",
+  BOOTSTRAP_TOKEN: "gk_e2e_bootstrap_token",
   SIGNING_KEY: "e2e-signing-key-0123456789abcdef0123456789abcdef",
 } as const;
 

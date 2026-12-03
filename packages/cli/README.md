@@ -28,7 +28,7 @@ toilet help                               # every command; `toilet <cmd> --help`
 - Prefer `--token-stdin` over `--token`: a token on the command line ends up in shell history and `ps`.
 - `login` without `--token` reads the password from a prompt, `--password-stdin`, or `TOILET_PASSWORD`, then creates
   an `admin` API token (`--scope rw|ro` for less) named `cli-<host>-<random>`.
-- Attribution: every request sends `Toilet-Harness: cli` (`TOILET_HARNESS` overrides), and `Toilet-Thread` from
+- Attribution: every request sends `Gunk-Harness: cli` (`TOILET_HARNESS` overrides), and `Gunk-Thread` from
   `TOILET_THREAD` or `SUPEREGO_THREAD` when set.
 - `append` is PLAN §7's `push` for JSON arrays, renamed so it doesn't clash with `push` for files (`push-data` is an
   alias).

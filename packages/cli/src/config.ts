@@ -1,7 +1,7 @@
 // ~/.config/toilet/config.json: named servers and a default.
 //
 //   { "default": "gunk.work",
-//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "ts_…" } } }
+//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "gk_…" } } }
 //
 // TOILET_CONFIG overrides the path (tests use it); XDG_CONFIG_HOME is honoured.
 // TOILET_URL and TOILET_TOKEN override the resolved server.

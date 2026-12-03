@@ -31,7 +31,7 @@ export async function handle(request: Request, env: Env, exec: ExecutionContext)
   return res;
 }
 
-/** Removes every `x-toilet-*` header a client sent: the ItemDO context header is internal (rpc.ts). */
+/** Removes every `x-gunk-*` header a client sent: the ItemDO context header is internal (rpc.ts). */
 export function stripInternalHeaders(request: Request): Request {
   const internal = [...request.headers.keys()].filter((k) => k.toLowerCase().startsWith(INTERNAL_HEADER_PREFIX));
   if (internal.length === 0) return request;

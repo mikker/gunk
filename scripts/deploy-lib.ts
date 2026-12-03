@@ -41,7 +41,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
   const existing = (await file.exists()) ? parseEnv(await file.text()) : {};
   const generators: Record<(typeof SECRET_KEYS)[number], () => string> = {
     OWNER_PASSWORD: passphrase,
-    BOOTSTRAP_TOKEN: () => `ts_${b64url(32)}`, // the API token shape: ts_ + 43 base64url chars
+    BOOTSTRAP_TOKEN: () => `gk_${b64url(32)}`, // the API token shape: gk_ + 43 base64url chars
     SIGNING_KEY: () => b64url(32),
   };
   const missing = SECRET_KEYS.filter((k) => !existing[k]);

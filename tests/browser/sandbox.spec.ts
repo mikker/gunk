@@ -125,27 +125,27 @@ test.describe("assets load under a capability", () => {
 });
 
 test.describe("the SDK from the opaque origin", () => {
-  test("toilet.data set/subscribe round-trips between two pages", async ({ browser }) => {
+  test("gunk.data set/subscribe round-trips between two pages", async ({ browser }) => {
     const ctx = await browser.newContext();
     const [a, b] = [await ctx.newPage(), await ctx.newPage()];
     await a.goto(app.edit);
     await b.goto(app.edit);
     await b.evaluate(() => {
       (window as any).seen = [];
-      (window as any).toilet.data.subscribe((d: any) => (window as any).seen.push(JSON.parse(JSON.stringify(d))));
+      (window as any).gunk.data.subscribe((d: any) => (window as any).seen.push(JSON.parse(JSON.stringify(d))));
     });
     await expect.poll(() => b.evaluate(() => (window as any).seen.length)).toBeGreaterThan(0);
-    const ack = await a.evaluate(() => (window as any).toilet.data.set("/fromA", { hello: "B" }));
+    const ack = await a.evaluate(() => (window as any).gunk.data.set("/fromA", { hello: "B" }));
     expect(ack.dataRev).toBeGreaterThan(0);
     await expect.poll(() => b.evaluate(() => (window as any).seen.at(-1)?.fromA)).toEqual({ hello: "B" });
     // and back, with merge
-    await b.evaluate(() => (window as any).toilet.data.merge("", { fromB: 1 }));
-    await expect.poll(() => a.evaluate(() => (window as any).toilet.data.get("/fromB"))).toBe(1);
+    await b.evaluate(() => (window as any).gunk.data.merge("", { fromB: 1 }));
+    await expect.poll(() => a.evaluate(() => (window as any).gunk.data.get("/fromB"))).toBe(1);
     expect(await api().data(app.id)).toMatchObject({ fromA: { hello: "B" }, fromB: 1 });
     await ctx.close();
   });
 
-  test("toilet.text and presence work between two pages", async ({ browser }) => {
+  test("gunk.text and presence work between two pages", async ({ browser }) => {
     const ctx = await browser.newContext();
     const [a, b] = [await ctx.newPage(), await ctx.newPage()];
     await a.goto(app.edit);
@@ -154,25 +154,25 @@ test.describe("the SDK from the opaque origin", () => {
       const w = window as any;
       w.texts = [];
       w.peers = [];
-      w.toilet.text.subscribe((t: string) => w.texts.push(t));
-      w.toilet.presence.subscribe((p: any[]) => (w.peers = p));
+      w.gunk.text.subscribe((t: string) => w.texts.push(t));
+      w.gunk.presence.subscribe((p: any[]) => (w.peers = p));
     });
-    await expect.poll(() => b.evaluate(() => (window as any).toilet.role)).toBe("owner");
-    await a.evaluate(() => (window as any).toilet.presence.set({ name: "Page A" }));
+    await expect.poll(() => b.evaluate(() => (window as any).gunk.role)).toBe("owner");
+    await a.evaluate(() => (window as any).gunk.presence.set({ name: "Page A" }));
     await expect.poll(() => b.evaluate(() => (window as any).peers.map((p: any) => p.state?.name))).toContain("Page A");
-    const ack = await a.evaluate(() => (window as any).toilet.text.patch("hello", "hello from A"));
+    const ack = await a.evaluate(() => (window as any).gunk.text.patch("hello", "hello from A"));
     expect(ack.textRev).toBeGreaterThan(0);
     await expect.poll(() => b.evaluate(() => (window as any).texts.at(-1)), { timeout: 5000 }).toContain("hello from A");
-    expect(await b.evaluate(() => (window as any).toilet.text.get())).toContain("hello from A");
-    await a.evaluate(() => (window as any).toilet.text.patch("hello from A", "hello"));
+    expect(await b.evaluate(() => (window as any).gunk.text.get())).toContain("hello from A");
+    await a.evaluate(() => (window as any).gunk.text.patch("hello from A", "hello"));
     await ctx.close();
   });
 
   test("the SDK finds the item root from a page in a subfolder", async ({ page }) => {
     await page.goto(app.view + "deep/er/page.html");
-    expect(await page.evaluate(() => (window as any).toilet.root)).toBe(new URL(app.view).pathname.replace(/\/$/, ""));
-    expect(await page.evaluate(() => (window as any).toilet.text.get())).toContain("hello");
-    await expect.poll(() => page.evaluate(() => (window as any).toilet.data.get("/n"))).toBe(0);
+    expect(await page.evaluate(() => (window as any).gunk.root)).toBe(new URL(app.view).pathname.replace(/\/$/, ""));
+    expect(await page.evaluate(() => (window as any).gunk.text.get())).toContain("hello");
+    await expect.poll(() => page.evaluate(() => (window as any).gunk.data.get("/n"))).toBe(0);
   });
 
   test("the localStorage shim works where the real one throws", async ({ page }) => {
@@ -319,7 +319,7 @@ test.describe("what an artifact can't do", () => {
 
   test("can't read document.cookie", async ({ page }) => {
     await asLoggedInOwner(page);
-    expect((await page.context().cookies()).some((c) => c.name === "ts_session")).toBe(true);
+    expect((await page.context().cookies()).some((c) => c.name === "gunk_session")).toBe(true);
     for (const root of [app.cap, app.view]) {
       await page.goto(root);
       const r = await page.evaluate(() => {

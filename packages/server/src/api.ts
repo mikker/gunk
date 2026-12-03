@@ -22,7 +22,7 @@
 //   DELETE /api/tokens/:id           { deleted: true }       (admin)
 //
 // Attribution: actor "owner" (cookie, harness "web"), "token:<name>", or
-// "token:bootstrap". Clients may add `Toilet-Harness` and `Toilet-Thread` headers.
+// "token:bootstrap". Clients may add `Gunk-Harness` and `Gunk-Thread` headers.
 
 import {
   type ApiRoute,

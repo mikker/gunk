@@ -28,24 +28,24 @@ it deleted (`deleted` in `--json`). Symlinks that lead outside the folder are sk
 `push` prints an `open:` owner link (expires in 1 h) and, when shared, `view:`/`edit:` links: give the user those. Files
 are served under the item's root (`/s/<token>/…`), so **use relative paths** (`./app.js`, Vite `base: './'`); only
 `/_sdk.js` is root-relative. Every artifact runs in a CSP sandbox with an opaque origin: no cookies, and
-`localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `toilet.data`.**
+`localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `gunk.data`.**
 
 ## The SDK for apps: `<script src="/_sdk.js"></script>`
 
 ```js
-toilet.data.get("/todos")                  // Promise<value> (HTTP)
-toilet.data.set("/todos/t1", {title: "x"}) // replace
-toilet.data.merge("/todos/t1", {done: true}) // RFC 7396 merge; null deletes a key
-toilet.data.del("/todos/t1")
-toilet.data.push("/log", entry)            // append to an array -> ack.index
+gunk.data.get("/todos")                  // Promise<value> (HTTP)
+gunk.data.set("/todos/t1", {title: "x"}) // replace
+gunk.data.merge("/todos/t1", {done: true}) // RFC 7396 merge; null deletes a key
+gunk.data.del("/todos/t1")
+gunk.data.push("/log", entry)            // append to an array -> ack.index
 // every write takes an optional last arg ifRev: set(p, v, ifRev), merge(p, v, ifRev), push(p, v, ifRev), del(p, ifRev)
 // fails with code "conflict" if dataRev has moved on
-toilet.data.subscribe((data, {dataRev, op}) => render(data)) // now and on every change; returns unsubscribe
-toilet.text.get(); toilet.text.patch(oldText, newText); toilet.text.subscribe((text, {textRev}) => …)
-toilet.presence.set({name: "Ada"}); toilet.presence.subscribe((peers) => …)  // peers: {id, actor, role, state}
-toilet.role                                // "owner" | "edit" | "view" once connected, else null
-toilet.status                              // null before first use, then see below
-const off = toilet.on("status", (s) => …)  // on each change; off() unsubscribes
+gunk.data.subscribe((data, {dataRev, op}) => render(data)) // now and on every change; returns unsubscribe
+gunk.text.get(); gunk.text.patch(oldText, newText); gunk.text.subscribe((text, {textRev}) => …)
+gunk.presence.set({name: "Ada"}); gunk.presence.subscribe((peers) => …)  // peers: {id, actor, role, state}
+gunk.role                                // "owner" | "edit" | "view" once connected, else null
+gunk.status                              // null before first use, then see below
+const off = gunk.on("status", (s) => …)  // on each change; off() unsubscribes
 ```
 
 `status` is `"connecting"` (first connect), `"connected"` (writes flow), `"reconnecting"` (socket dropped, retrying),

@@ -233,7 +233,7 @@ tokens(id PK, name, token_hash UNIQUE, actor, scope /* admin|rw|ro */, created_a
 | Who | Where | Credential |
 |---|---|---|
 | Owner (browser) | `/_/*`, `/api/*` | `HttpOnly; SameSite=Lax; Path=/` session cookie. `Secure` is set when the public origin (`PUBLIC_ORIGIN`, else the request URL) is https. Cookie-authenticated `/api/*`: `Sec-Fetch-Site`, when present, must be `same-origin`. Unsafe methods need an exact `Origin` match with the public origin. `Origin: null` is always rejected. Plain HTTP works because browsers omit `Sec-Fetch-Site` there. |
-| Agents, CLI, MCP | `/api/*`, `/mcp` | `Authorization: Bearer ts_…` (scope `admin`, `rw` or `ro`) |
+| Agents, CLI, MCP | `/api/*`, `/mcp` | `Authorization: Bearer gk_…` (scope `admin`, `rw` or `ro`) |
 | Owner viewing an artifact | `/c/<cap>/…` | **Owner capability** `b64url({i:id, r:"write"\|"read", v:accessVersion, e:exp}).sig`, minted by `POST /api/items/:id/open` (default lifetime 1 h). The dashboard links through it. |
 | Link guest | `/s/<id>.<secret>/…` | View or edit token. The role comes from which token matches. |
 
@@ -264,8 +264,8 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 
 ### 4.4 `/_sdk.js` (served from `/_sdk.js`, about 3 KB)
 - Finds the item root and builds absolute `wss://` URLs for `_ws` and `_yjs`.
-- Provides `toilet.data` (get, set, merge, del, push, subscribe), `toilet.text`, and `toilet.presence`.
-- Installs an **in-memory `localStorage`/`sessionStorage` shim**, because both throw in opaque origins. SKILL.md tells agents to persist through `toilet.data` instead.
+- Provides `gunk.data` (get, set, merge, del, push, subscribe), `gunk.text`, and `gunk.presence`.
+- Installs an **in-memory `localStorage`/`sessionStorage` shim**, because both throw in opaque origins. SKILL.md tells agents to persist through `gunk.data` instead.
 
 ### 4.5 Trusted UI (`/_/`)
 - Authenticated by cookie.

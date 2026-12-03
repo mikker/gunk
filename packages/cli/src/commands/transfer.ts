@@ -11,7 +11,7 @@ import { currentDataRev } from "./data";
 import { lifecycleInput, urlLines } from "./items";
 import { remoteOnly, uploadFile } from "./push";
 
-export const EXPORT_FORMAT = "toilet-export";
+export const EXPORT_FORMAT = "gunk-export";
 export const EXPORT_VERSION = 1;
 
 /** meta.json. The item's link tokens are left out: they are secrets, and not portable. */

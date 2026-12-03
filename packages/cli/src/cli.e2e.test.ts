@@ -56,7 +56,7 @@ async function stopServer(): Promise<void> {
 beforeAll(async () => {
   work = await mkdtemp(join(tmpdir(), "toilet-e2e-"));
   envFile = join(work, "dev.vars");
-  await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=ts_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
+  await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=gk_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
   await startServer();
 }, 120_000);
 
@@ -106,7 +106,7 @@ test(
     expect(login.json.actor).toStartWith("token:cli-");
     const config = await Bun.file(join(work, "config.json")).json();
     expect(config.default).toBe("local");
-    expect(config.servers.local.token).toStartWith("ts_");
+    expect(config.servers.local.token).toStartWith("gk_");
     // an existing token, from stdin
     const viaStdin = await ok(["login", base, "--token-stdin", "--name", "stdin", "--json"], { stdin: config.servers.local.token + "\n" });
     expect(viaStdin.json).toMatchObject({ name: "stdin", url: base, default: false });

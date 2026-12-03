@@ -25,5 +25,5 @@ reused on every deploy. Details: AGENTS.md, "Deploying".
 toilet login https://gunk.work        # owner password; mints an API token
 ```
 
-MCP: `POST https://gunk.work/mcp` with `Authorization: Bearer ts_…` (an API
+MCP: `POST https://gunk.work/mcp` with `Authorization: Bearer gk_…` (an API
 token from `toilet login`, the dashboard or `POST /api/tokens`).

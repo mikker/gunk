@@ -100,7 +100,7 @@ async function flow(): Promise<void> {
 
   const login = await fetch(`${base}/api/session`, { method: "POST", headers: browser, body: JSON.stringify({ password }) });
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0]!;
-  step("log in", login.status === 200 && cookie.startsWith("ts_session="), `-> ${login.status}`);
+  step("log in", login.status === 200 && cookie.startsWith("gunk_session="), `-> ${login.status}`);
   const auth = { ...browser, Cookie: cookie };
 
   const body = `# Smoke ${port}\n\nhello`;
