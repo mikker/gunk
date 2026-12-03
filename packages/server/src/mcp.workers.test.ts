@@ -2,7 +2,8 @@
 
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { LEGACY_VERSIONS, MODERN_VERSION } from "./mcp";
+import { LEGACY_VERSIONS, MODERN_VERSION, readCapped } from "./mcp";
+import { INSTRUCTIONS, TOOLS } from "./mcp-tools";
 
 const ORIGIN = "https://gunk.test";
 const ADMIN = env.BOOTSTRAP_TOKEN;
@@ -135,6 +136,41 @@ describe("transport", () => {
     expect(((await noVersion.json()) as RpcResponse).error!.code).toBe(-32600);
     expect((await rpc("nope/nope")).error!.code).toBe(-32601);
     expect((await rpc("tools/call", { name: "item_delete", arguments: {} })).error!.code).toBe(-32602);
+  });
+
+  it("caps the body in bytes, even when streamed without Content-Length", async () => {
+    const stream = (parts: string[]) =>
+      new ReadableStream<Uint8Array>({
+        start(ctl) {
+          for (const p of parts) ctl.enqueue(new TextEncoder().encode(p));
+          ctl.close();
+        },
+      });
+    // "€" is one UTF-16 unit but three bytes: 6M of them is 18 MB, over the 16 MB cap.
+    const big = '{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"' + "€".repeat(6 * 1024 * 1024) + '"}}';
+    const r = await SELF.fetch(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ADMIN}` },
+      body: stream([big.slice(0, 1000), big.slice(1000)]),
+    });
+    expect(r.headers.get("content-length")).toBeNull();
+    expect(r.status).toBe(413);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("too_large");
+
+    // A small streamed body still works.
+    const ok = await SELF.fetch(`${ORIGIN}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ADMIN}` },
+      body: stream(['{"jsonrpc":"2.0",', '"id":1,"method":"ping"}']),
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it("readCapped counts bytes and stops at the cap", async () => {
+    const req = (body: string) => new Request(ORIGIN, { method: "POST", body });
+    expect(new TextDecoder().decode((await readCapped(req("€€"), 6))!)).toBe("€€");
+    expect(await readCapped(req("€€"), 5)).toBeNull();
+    expect(await readCapped(new Request(ORIGIN), 5)).toEqual(new Uint8Array());
   });
 
   it("accepts notifications and responses with 202", async () => {
@@ -324,6 +360,10 @@ describe("tools", () => {
 
     await fails("item_update_data", { item: id, op: "merge", path: "/x" }, "bad_request");
     await fails("item_update_data", { item: id, op: "nope", path: "/x", value: 1 }, "bad_request");
+    for (const op of ["bogus", "constructor"]) {
+      const unknown = await fails("item_update_data", { item: id, op, path: "/x" }, "bad_request");
+      expect(unknown.error.message).toContain("unknown op");
+    }
   });
 
   it("item_update_text: patch, full body with ifRev, and conflicts", async () => {
@@ -348,6 +388,13 @@ describe("tools", () => {
 
     await fails("item_update_text", { item: id, oldText: "a" }, "bad_request");
     await fails("item_update_text", { item: id, oldText: "a", newText: "b", body: "c", ifRev: 1 }, "bad_request");
+
+    // A patch takes no ifRev: refused rather than silently ignored, and nothing is written.
+    const now = (await ok("item_get", { item: id })).textRev;
+    const withRev = await fails("item_update_text", { item: id, oldText: "all", newText: "ALL", ifRev: now }, "bad_request");
+    expect(withRev.error.message).toContain("ifRev applies only to a whole-body");
+    expect(await ok("item_get", { item: id })).toMatchObject({ body: "all new", textRev: now });
+    expect(INSTRUCTIONS).toContain("A { oldText, newText } patch takes no ifRev");
   });
 
   it("item_put_file: text and base64", async () => {
@@ -372,6 +419,14 @@ describe("tools", () => {
     const r = await SELF.fetch(new URL("blob.weird", shared.viewUrl));
     expect(r.status).toBe(200);
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
+
+    // Only the five reserved names at the root are refused; other "_" paths are fine.
+    const desc = TOOLS.find((t) => t.name === "item_put_file")!.description;
+    expect(desc).not.toContain('not starting with "_"');
+    expect(desc).toContain("_data, _text, _ws, _yjs and _meta");
+    await ok("item_put_file", { item: id, path: "_app/x.js", text: "1" });
+    await ok("item_put_file", { item: id, path: "img/_data", text: "1" });
+    for (const path of ["_data", "_text/x", "_ws", "_yjs", "_meta"]) await fails("item_put_file", { item: id, path, text: "x" }, "bad_request");
 
     await fails("item_put_file", { item: id, path: "../x", text: "x" }, "bad_request");
     await fails("item_put_file", { item: id, path: "x.txt" }, "bad_request");

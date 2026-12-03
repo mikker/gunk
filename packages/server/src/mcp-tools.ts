@@ -45,7 +45,7 @@ export type ToolDef = {
 export const INSTRUCTIONS = `Toilet Store keeps items. An item has a title, a Markdown body, a JSON "data" document, and optional files (an index.html makes it a small web app). Humans may be editing an item's body live while you work on it.
 
 - Address an item by its ID (32 characters, returned by item_create and item_list; stable) or by its slug (an optional short name such as "weekly-notes" that the owner may rename). Once you have an ID, prefer it.
-- Every write bumps a revision: textRev for the body, dataRev for data. Pass ifRev to make a write conditional. A conflict error means the item changed since you read it: re-read it with item_get and retry.
+- Every write bumps a revision: textRev for the body, dataRev for data. ifRev makes a write conditional on the revision you read, in exactly two places: item_update_data (any op; it's the dataRev) and a whole-body replacement { body, ifRev } in item_update_text (the textRev, required there). A { oldText, newText } patch takes no ifRev: it already fails unless oldText occurs exactly once. A conflict error means the item changed since you read it: re-read it with item_get and retry.
 - Edit a body with targeted { oldText, newText } patches (item_update_text). Don't replace the whole body unless you must: it can erase a human's concurrent edits.
 - In data, address values with RFC 6901 JSON pointers ("/todos/t1/done"; "" is the whole document). Keep collections as objects keyed by your own IDs, not arrays: array indices shift.
 - Results carry URLs (url, viewUrl, editUrl). They are for the human: show them in your reply. Don't fetch them yourself.`;
@@ -166,7 +166,7 @@ ifRev makes the write conditional on the dataRev you last read; on a conflict, r
     name: "item_update_text",
     title: "Edit an item's body",
     description: `Edit an item's Markdown body. Humans may be editing it at the same time, so prefer a targeted patch:
-- { oldText, newText } (preferred): replaces oldText with newText. oldText must occur exactly once in the current body; include enough surrounding text to make it unique. To append, use the last line as oldText and repeat it at the start of newText.
+- { oldText, newText } (preferred): replaces oldText with newText. oldText must occur exactly once in the current body; include enough surrounding text to make it unique. To append, use the last line as oldText and repeat it at the start of newText. Takes no ifRev.
 - { body, ifRev }: replaces the whole body. Only when you must rewrite everything; ifRev (the textRev you read) is required, and the write fails if anyone changed the body since.
 
 On a conflict, re-read the body with item_get and retry with a patch. Returns the new textRev.`,
@@ -177,7 +177,7 @@ On a conflict, re-read the body with item_get and retry with a patch. Returns th
         oldText: { type: "string", description: "Exact text to replace; must occur exactly once." },
         newText: { type: "string", description: "Replacement text (empty string deletes oldText)." },
         body: { type: "string", description: "A whole new body. Needs ifRev." },
-        ifRev: { type: "integer", minimum: 0, description: "The textRev you read. Required with body." },
+        ifRev: { type: "integer", minimum: 0, description: "The textRev you read. Required with body; not allowed with a patch." },
       },
       required: ["item"],
       additionalProperties: false,
@@ -188,7 +188,7 @@ On a conflict, re-read the body with item_get and retry with a patch. Returns th
   {
     name: "item_put_file",
     title: "Upload a file to an item",
-    description: `Write a file into an item, creating or overwriting it. Give the content as UTF-8 text, or as base64 for binary files. Paths are relative, like "index.html" or "img/logo.png" (no leading "/", no "..", and not starting with "_").
+    description: `Write a file into an item, creating or overwriting it. Give the content as UTF-8 text, or as base64 for binary files. Paths are relative, like "index.html" or "img/logo.png" (no leading "/" and no ".."). The top-level names _data, _text, _ws, _yjs and _meta are reserved.
 
 An item with an index.html is a small web app. Its page can read and write the item's data and body with relative URLs ("./_data", "./_text") or the SDK at /_sdk.js. The human opens it from the item's dashboard page (url), or through viewUrl once it's shared with item_share.
 
@@ -257,6 +257,13 @@ export async function callTool(c: Ctx, name: string, args: Record<string, unknow
 export function isTool(name: string): boolean {
   return TOOLS.some((t) => t.name === name);
 }
+
+const DATA_METHODS = new Map<string, HttpMethod>([
+  ["set", "PUT"],
+  ["merge", "PATCH"],
+  ["push", "POST"],
+  ["del", "DELETE"],
+]);
 
 async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promise<unknown> {
   switch (name) {
@@ -332,17 +339,11 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       const ifRev = int(a, "ifRev");
       const headers: Record<string, string> = ifRev === undefined ? {} : { "If-Match": `"d${ifRev}"` };
       const route: ApiRoute = { name: "item.data", item, pointer };
-      if (op === "del") return api(c, route, "DELETE", { headers });
+      const method = DATA_METHODS.get(op);
+      if (!method) throw new ToiletError("bad_request", `unknown op ${JSON.stringify(op)}: use "set", "merge", "del" or "push"`);
+      if (op === "del") return api(c, route, method, { headers });
       if (!("value" in a) || a.value === undefined) throw new ToiletError("bad_request", `op "${op}" needs a value`);
-      switch (op) {
-        case "set":
-          return api(c, route, "PUT", { headers, json: a.value });
-        case "merge":
-          return api(c, route, "PATCH", { headers, json: a.value });
-        case "push":
-          return api(c, route, "POST", { headers, json: { value: a.value } });
-      }
-      throw new ToiletError("bad_request", 'op must be "set", "merge", "del" or "push"');
+      return api(c, route, method, { headers, json: op === "push" ? { value: a.value } : a.value });
     }
 
     case "item_update_text": {
@@ -369,6 +370,12 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       }
       if (oldText === undefined || newText === undefined) {
         throw new ToiletError("bad_request", "give { oldText, newText } (preferred) or { body, ifRev }");
+      }
+      if (ifRev !== undefined) {
+        throw new ToiletError(
+          "bad_request",
+          "ifRev applies only to a whole-body { body, ifRev } replacement. Drop it: an { oldText, newText } patch already fails unless oldText occurs exactly once",
+        );
       }
       return api(c, { name: "item.text_patch", item }, "POST", { json: { oldText, newText } });
     }
