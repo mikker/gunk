@@ -11,9 +11,11 @@ import { push } from "./commands/push";
 import { open, share } from "./commands/share";
 import { text } from "./commands/text";
 import { exportCmd, importCmd } from "./commands/transfer";
+import { update } from "./commands/update";
 import { watch } from "./commands/watch";
+import { VERSION } from "./build-info";
 import { type Command, Ctx, GLOBAL_FLAGS, type Io, processIo } from "./context";
-import pkg from "../package.json" with { type: "json" };
+import { noticeEnabled, startNotice } from "./notice";
 
 export const COMMANDS: Command[] = [
   login,
@@ -35,6 +37,7 @@ export const COMMANDS: Command[] = [
   exportCmd,
   importCmd,
   rm,
+  update,
 ];
 
 export function findCommand(name: string): Command | undefined {
@@ -68,7 +71,7 @@ export async function main(argv: string[], io: Io = processIo, env = process.env
     return 0;
   }
   if (name === "--version" || name === "-v" || name === "version") {
-    io.stdout(`${pkg.version}\n`);
+    io.stdout(`${VERSION}\n`);
     return 0;
   }
   const cmd = findCommand(name === "push-data" ? "append" : name);
@@ -90,8 +93,10 @@ export async function main(argv: string[], io: Io = processIo, env = process.env
   } catch (e) {
     return fail(io, jsonOut, e);
   }
+  const notice = startNotice({ env, enabled: noticeEnabled(io, ctx.json, cmd.name) }, io.stderr);
   try {
     await cmd.run(ctx);
+    await notice();
     return 0;
   } catch (e) {
     return fail(io, ctx.json, e);
