@@ -1,10 +1,12 @@
-// The harness entry: the real pages, a look and a colour scheme from the URL.
+// The harness entry: the real pages and stylesheet, a page and a colour scheme
+// from the URL.
 //
-//   /?look=<id>&page=<page>&scheme=<light|dark>
+//   /?page=<page>&scheme=<light|dark>
 //
 // page: login, dashboard, item, item-share, item-files, item-history,
-// item-data, item-details, site, site-files, dialog, missing. Each renders fully on load; when it
-// has, <html data-ready> is set. Clicking around works too (links route in-app).
+// item-data, item-details, site, site-files, dialog, missing. Each renders
+// fully on load; when it has, <html data-ready> is set. Clicking around works
+// too (links route in-app).
 
 import { render } from "preact";
 import { useEffect } from "preact/hooks";
@@ -16,15 +18,10 @@ import { Login } from "../../../packages/web/src/pages/Login";
 import { Missing } from "../../../packages/web/src/pages/Missing";
 import { ConfirmHost, confirmDialog, ToastHost } from "../../../packages/web/src/ui/kit";
 import "./harness.css";
-import "../looks/fonts.css";
-import "../looks/ink.css";
 import { NOTE_ID, SITE_ID } from "./fixtures";
-
-export const LOOKS = ["ink-system", "ink-paramount", "ink-plex", "ink-mono", "ink-duo", "ink-quattro", "ink-geist"] as const;
 
 const root = document.documentElement;
 const first = new URLSearchParams(location.search);
-root.dataset.look = first.get("look") ?? "ink-system";
 const scheme = first.get("scheme");
 if (scheme === "light" || scheme === "dark") root.dataset.scheme = scheme;
 // The plain-HTTP notice is real on this dev server but not in production: hidden unless ?http.
