@@ -8,7 +8,7 @@ import { COMMANDS, main } from "./main";
 test("attribution headers", () => {
   expect(attributionHeaders({})).toEqual({ "Gunk-Harness": "cli" });
   expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Gunk-Harness": "cli", "Gunk-Thread": "t123" });
-  expect(attributionHeaders({ TOILET_THREAD: "a", SUPEREGO_THREAD: "b" })["Gunk-Thread"]).toBe("a");
+  expect(attributionHeaders({ GUNK_THREAD: "a", SUPEREGO_THREAD: "b" })["Gunk-Thread"]).toBe("a");
   expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Gunk-Thread"]).toBeUndefined();
 });
 
@@ -58,7 +58,7 @@ test("every PLAN §7 command exists, and help works", async () => {
   expect(await main(["get", "--json"], io)).toBe(2);
   expect(JSON.parse(err.trim().split("\n").at(-1)!).error.code).toBe("usage");
   err = "";
-  expect(await main(["ls"], io, { TOILET_CONFIG: "/nonexistent/c.json" })).toBe(1);
+  expect(await main(["ls"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
 });
 
@@ -79,7 +79,7 @@ test("watch: which failures reconnect and which end it", async () => {
 test("login: --token-stdin is exclusive with --token and --password-stdin, and needs a token", async () => {
   let err = "";
   const io = { stdout: () => {}, stderr: (s: string) => void (err += s), stdin: async () => "  \n", isTTY: false };
-  const env = { TOILET_CONFIG: "/nonexistent/c.json" };
+  const env = { GUNK_CONFIG: "/nonexistent/c.json" };
   expect(await main(["login", "http://127.0.0.1:1", "--token-stdin", "--token", "x"], io, env)).toBe(2);
   expect(err).toContain("use only one of --token, --token-stdin");
   err = "";

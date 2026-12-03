@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// The `toilet` CLI (PLAN §7).
+// The `gunk` CLI (PLAN §7).
 
 import { type FlagSpec, parseArgs, UsageError } from "./args";
 import { ApiError } from "./client";
@@ -44,19 +44,19 @@ export function findCommand(name: string): Command | undefined {
 export function usage(): string {
   const width = Math.max(...COMMANDS.map((c) => c.name.length));
   return [
-    "toilet: share notes, JSON docs and HTML apps on your Toilet Store.",
+    "gunk: share notes, JSON docs and HTML apps on your Gunk server.",
     "",
-    "Usage: toilet <command> [args] [--json] [--server <name>]",
+    "Usage: gunk <command> [args] [--json] [--server <name>]",
     "",
     ...COMMANDS.map((c) => `  ${c.name.padEnd(width)}  ${c.summary}`),
     "",
     "<item> is an ID, a slug, or a dashboard URL. Every command takes --json.",
-    "Run `toilet <command> --help` for its options.",
+    "Run `gunk <command> --help` for its options.",
   ].join("\n");
 }
 
 export function commandHelp(c: Command): string {
-  return [`Usage: toilet ${c.name} ${c.usage}`, "", c.summary + ".", ...(c.help ? ["", c.help] : []), "", "Global: --json, --server <name>"].join("\n");
+  return [`Usage: gunk ${c.name} ${c.usage}`, "", c.summary + ".", ...(c.help ? ["", c.help] : []), "", "Global: --json, --server <name>"].join("\n");
 }
 
 /** Runs the CLI; returns the exit code (0 ok, 1 error, 2 usage). */
@@ -73,7 +73,7 @@ export async function main(argv: string[], io: Io = processIo, env = process.env
   }
   const cmd = findCommand(name === "push-data" ? "append" : name);
   const jsonOut = rest.includes("--json");
-  if (!cmd) return fail(io, jsonOut, new UsageError(`unknown command "${name}"`), "run `toilet help` for the list");
+  if (!cmd) return fail(io, jsonOut, new UsageError(`unknown command "${name}"`), "run `gunk help` for the list");
 
   let ctx: Ctx;
   try {
@@ -85,7 +85,7 @@ export async function main(argv: string[], io: Io = processIo, env = process.env
     }
     const [min, max] = cmd.args;
     const n = args.positionals.length;
-    if (n < min || n > max) throw new UsageError(`usage: toilet ${cmd.name} ${cmd.usage}`);
+    if (n < min || n > max) throw new UsageError(`usage: gunk ${cmd.name} ${cmd.usage}`);
     ctx = new Ctx(args, io, env);
   } catch (e) {
     return fail(io, jsonOut, e);
@@ -111,7 +111,7 @@ function fail(io: Io, json: boolean, e: unknown, hint?: string): number {
     if (h) error.hint = h;
     io.stderr(JSON.stringify({ error }) + "\n");
   } else {
-    io.stderr(`toilet: ${message}${api && api.status ? ` (${api.code})` : ""}\n`);
+    io.stderr(`gunk: ${message}${api && api.status ? ` (${api.code})` : ""}\n`);
     if (h) io.stderr(`hint: ${h}\n`);
   }
   return usageErr ? 2 : 1;

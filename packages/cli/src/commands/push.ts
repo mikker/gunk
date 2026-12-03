@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import type { FileEntry, OwnerItemMeta } from "@toilet/shared";
+import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
 import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
@@ -116,7 +116,7 @@ export const push: Command = {
       ...deleted.map((p) => `deleted ${p}`),
       `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
       ...urlLines(urls),
-      ...(urls.viewUrl ? [] : ["(not shared: `toilet share " + id + " --read` for a link)"]),
+      ...(urls.viewUrl ? [] : ["(not shared: `gunk share " + id + " --read` for a link)"]),
     ]);
   },
 };

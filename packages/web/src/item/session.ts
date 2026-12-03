@@ -6,7 +6,7 @@
 // socket closes with 4004 (deleted, expired or not found). Then `onGone`
 // listeners fire and the page shows the Missing view.
 
-import { CLOSE } from "@toilet/shared";
+import { CLOSE } from "@gunk/shared";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { Capability, isStale, wsUrl } from "../lib/cap";

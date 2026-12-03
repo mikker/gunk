@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Grant, ItemMeta } from "@toilet/shared";
+import type { Grant, ItemMeta } from "@gunk/shared";
 import { accessForBasis, resolveGrant, type LinkSecrets } from "./access";
 
 const meta = (over: Partial<ItemMeta> = {}): ItemMeta => ({

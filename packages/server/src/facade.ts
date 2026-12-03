@@ -16,7 +16,7 @@ import {
   type ItemFetchTarget,
   type Json,
   type Subscription,
-} from "@toilet/shared";
+} from "@gunk/shared";
 
 export type FacadeOp =
   | { kind: "meta"; head: boolean }

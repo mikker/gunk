@@ -49,12 +49,12 @@ import {
   type ShareTokens,
   signCapability,
   signSession,
-  ToiletError,
+  GunkError,
   type TokenScope,
   verifyId,
   setItemFetchContext,
   type ItemFetchTarget,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import {
   attribution,
   clientIp,
@@ -82,13 +82,13 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   const p = await authenticate(c);
   // ro tokens may only read; POST …/open is a read when it mints a read capability (openItem checks the role).
   const reads = c.request.method === "GET" || c.request.method === "HEAD" || route.name === "item.open";
-  if (!reads && p.scope === "ro") throw new ToiletError("read_only", "this token is read-only");
+  if (!reads && p.scope === "ro") throw new GunkError("read_only", "this token is read-only");
 
   switch (route.name) {
     case "tokens.create":
     case "tokens.list":
     case "tokens.delete":
-      if (p.scope !== "admin") throw new ToiletError("forbidden", "managing tokens needs an admin token");
+      if (p.scope !== "admin") throw new GunkError("forbidden", "managing tokens needs an admin token");
       return tokens(route, c);
     case "items.create":
       return createItem(c, p);
@@ -114,10 +114,10 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
     case "item.share": {
       const b = await readJsonObject(c.request);
       const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess");
-      if (!linkAccess) throw new ToiletError("bad_request", "linkAccess is required");
+      if (!linkAccess) throw new GunkError("bad_request", "linkAccess is required");
       const rotate = b.rotate;
       if (rotate !== undefined && rotate !== "view" && rotate !== "edit" && rotate !== "both") {
-        throw new ToiletError("bad_request", 'rotate must be "view", "edit" or "both"');
+        throw new GunkError("bad_request", 'rotate must be "view", "edit" or "both"');
       }
       const r = unwrap(await item.share(caller, rotate ? { linkAccess, rotate } : { linkAccess }));
       return json({ item: r.meta, ...shareUrls(c, r.tokens) });
@@ -128,7 +128,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return json(unwrap(await item.listHistory(caller)));
     case "item.restore": {
       const b = await readJsonObject(c.request);
-      if (typeof b.historyId !== "string" || !b.historyId) throw new ToiletError("bad_request", "historyId is required");
+      if (typeof b.historyId !== "string" || !b.historyId) throw new GunkError("bad_request", "historyId is required");
       return json(unwrap(await item.restore(caller, b.historyId)));
     }
     case "item.file":
@@ -158,15 +158,15 @@ export async function authenticate(c: Ctx): Promise<Principal> {
       index: () => indexStub(c.env),
       waitUntil: (pr) => c.exec.waitUntil(pr),
     });
-    if (!v) throw new ToiletError("unauthorized", "invalid token");
+    if (!v) throw new GunkError("unauthorized", "invalid token");
     return { scope: v.scope, by: attribution(v.actor, c.request), via: v.via, ...(v.tokenId ? { tokenId: v.tokenId } : {}) };
   }
   if (await hasSession(c.request, await c.key())) {
     const problem = sameOriginProblem(c.request, c.origin);
-    if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
+    if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
     return { scope: "admin", by: attribution("owner", c.request, "web"), via: "session" };
   }
-  throw new ToiletError("unauthorized", "authentication required");
+  throw new GunkError("unauthorized", "authentication required");
 }
 
 async function sessionGet(c: Ctx): Promise<Response> {
@@ -174,7 +174,7 @@ async function sessionGet(c: Ctx): Promise<Response> {
     const p = await authenticate(c);
     return json({ authenticated: true, actor: p.by.actor, scope: p.scope, via: p.via });
   } catch (e) {
-    if (e instanceof ToiletError && (e.code === "unauthorized" || e.code === "forbidden")) {
+    if (e instanceof GunkError && (e.code === "unauthorized" || e.code === "forbidden")) {
       return json({ authenticated: false });
     }
     throw e;
@@ -183,7 +183,7 @@ async function sessionGet(c: Ctx): Promise<Response> {
 
 async function sessionLogin(c: Ctx): Promise<Response> {
   const problem = loginOriginProblem(c.request, c.origin);
-  if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
+  if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
   const b = await readJsonObject(c.request);
   const password = b.password;
   const right = await c.state.logins.attempt(clientIp(c.request), async () =>
@@ -194,7 +194,7 @@ async function sessionLogin(c: Ctx): Promise<Response> {
       headers: { "Retry-After": "60", "Cache-Control": "private, no-store" },
     });
   }
-  if (!right) throw new ToiletError("unauthorized", "wrong password");
+  if (!right) throw new GunkError("unauthorized", "wrong password");
   const value = await signSession(await c.key(), Date.now() + LIMITS.sessionTtlMs);
   return json({ authenticated: true, actor: "owner", scope: "admin", via: "session" }, 200, {
     "Set-Cookie": sessionSetCookie(value, { secure: isHttps(c.origin), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 }),
@@ -203,7 +203,7 @@ async function sessionLogin(c: Ctx): Promise<Response> {
 
 async function sessionLogout(c: Ctx): Promise<Response> {
   const problem = loginOriginProblem(c.request, c.origin);
-  if (problem) throw new ToiletError("forbidden", `cross-site request refused: ${problem}`);
+  if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
   return json({ authenticated: false }, 200, { "Set-Cookie": sessionClearCookie({ secure: isHttps(c.origin) }) });
 }
 
@@ -218,7 +218,7 @@ export async function resolveItem(c: Ctx, idOrSlug: string): Promise<string> {
     const id = await indexStub(c.env).resolveSlug(idOrSlug);
     if (id) return id;
   }
-  throw new ToiletError("not_found", "no such item");
+  throw new GunkError("not_found", "no such item");
 }
 
 async function createItem(c: Ctx, p: Principal): Promise<Response> {
@@ -227,12 +227,12 @@ async function createItem(c: Ctx, p: Principal): Promise<Response> {
   const tags = parseTags(b.tags) ?? [];
   const slug = parseSlug(b.slug) ?? null;
   const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess") ?? "none";
-  if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new ToiletError("bad_request", "pinned must be a boolean");
+  if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
   const pinned = b.pinned === true;
   const expiresAt = parseTtlField(b.ttl);
-  if (pinned && expiresAt) throw new ToiletError("bad_request", "an item can't be pinned and have a ttl");
-  if (b.body !== undefined && typeof b.body !== "string") throw new ToiletError("bad_request", "body must be a string");
-  if (b.data !== undefined && !isJson(b.data)) throw new ToiletError("bad_request", "data must be JSON");
+  if (pinned && expiresAt) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
+  if (b.body !== undefined && typeof b.body !== "string") throw new GunkError("bad_request", "body must be a string");
+  if (b.data !== undefined && !isJson(b.data)) throw new GunkError("bad_request", "data must be JSON");
 
   const id = await mintId(await c.key());
   const index = indexStub(c.env);
@@ -272,13 +272,13 @@ async function listItems(c: Ctx): Promise<Response> {
   if (la) query.linkAccess = parseLinkAccess(la, "linkAccess")!;
   const pinned = q.get("pinned");
   if (pinned !== null) {
-    if (pinned !== "true" && pinned !== "false") throw new ToiletError("bad_request", "pinned must be true or false");
+    if (pinned !== "true" && pinned !== "false") throw new GunkError("bad_request", "pinned must be true or false");
     query.pinned = pinned === "true";
   }
   const limit = q.get("limit");
   if (limit !== null) {
     const n = Number(limit);
-    if (!Number.isInteger(n) || n < 1 || n > 200) throw new ToiletError("bad_request", "limit must be 1-200");
+    if (!Number.isInteger(n) || n < 1 || n > 200) throw new GunkError("bad_request", "limit must be 1-200");
     query.limit = n;
   }
   const cursor = q.get("cursor");
@@ -294,11 +294,11 @@ async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> 
   const tags = parseTags(b.tags);
   if (tags !== undefined) patch.tags = tags;
   if (b.pinned !== undefined) {
-    if (typeof b.pinned !== "boolean") throw new ToiletError("bad_request", "pinned must be a boolean");
+    if (typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
     patch.pinned = b.pinned;
   }
   if (b.ttl !== undefined) {
-    if (b.pinned === true && b.ttl !== null) throw new ToiletError("bad_request", "an item can't be pinned and have a ttl");
+    if (b.pinned === true && b.ttl !== null) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
     patch.expiresAt = b.ttl === null ? null : parseTtlField(b.ttl)!;
   }
   const item = itemStub(c.env, id);
@@ -325,12 +325,12 @@ async function openItem(c: Ctx, id: string, caller: Caller, p: Principal): Promi
   let role: CapabilityRole;
   if (b.role === undefined) role = canWrite ? "write" : "read";
   else if (b.role === "read" || b.role === "write") role = b.role;
-  else throw new ToiletError("bad_request", 'role must be "read" or "write"');
-  if (role === "write" && !canWrite) throw new ToiletError("read_only", "a read-only token can only open read capabilities");
+  else throw new GunkError("bad_request", 'role must be "read" or "write"');
+  if (role === "write" && !canWrite) throw new GunkError("read_only", "a read-only token can only open read capabilities");
   let ttlMs: number = LIMITS.ownerCapTtlMs;
   if (b.ttl !== undefined) {
     const ms = typeof b.ttl === "string" ? parseTtl(b.ttl, LIMITS.ownerCapMaxTtlMs) : null;
-    if (ms === null) throw new ToiletError("bad_request", "ttl must look like 30m, 2h or 7d (at most 30d)");
+    if (ms === null) throw new GunkError("bad_request", "ttl must look like 30m, 2h or 7d (at most 30d)");
     ttlMs = ms;
   }
   const { accessVersion } = unwrap(await itemStub(c.env, id).openCapability(caller, role));
@@ -362,7 +362,7 @@ async function tokens(route: Extract<ApiRoute, { name: `tokens.${string}` }>, c:
       return json({ tokens: await index.listTokens() });
     case "tokens.create": {
       const b = await readJsonObject(c.request);
-      if (typeof b.name !== "string") throw new ToiletError("bad_request", "name is required");
+      if (typeof b.name !== "string") throw new GunkError("bad_request", "name is required");
       const scope = (b.scope ?? "rw") as TokenScope;
       return json(unwrap(await index.createToken({ name: b.name, scope })), 201);
     }
@@ -380,7 +380,7 @@ async function tokens(route: Extract<ApiRoute, { name: `tokens.${string}` }>, c:
 function parseTitle(v: unknown): string | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "string" || v.length > LIMITS.titleMaxLength) {
-    throw new ToiletError("bad_request", `title must be a string of at most ${LIMITS.titleMaxLength} chars`);
+    throw new GunkError("bad_request", `title must be a string of at most ${LIMITS.titleMaxLength} chars`);
   }
   return v;
 }
@@ -392,7 +392,7 @@ function parseTags(v: unknown): string[] | undefined {
     v.length > LIMITS.tagsMax ||
     !v.every((t) => typeof t === "string" && t.length > 0 && t.length <= LIMITS.tagMaxLength)
   ) {
-    throw new ToiletError("bad_request", `tags must be at most ${LIMITS.tagsMax} non-empty strings of at most ${LIMITS.tagMaxLength} chars`);
+    throw new GunkError("bad_request", `tags must be at most ${LIMITS.tagsMax} non-empty strings of at most ${LIMITS.tagMaxLength} chars`);
   }
   return [...new Set(v as string[])];
 }
@@ -400,7 +400,7 @@ function parseTags(v: unknown): string[] | undefined {
 function parseSlug(v: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "string" || !isValidSlug(v)) {
-    throw new ToiletError("bad_request", "slug must be 1-64 chars of [a-z0-9-], not starting or ending with -");
+    throw new GunkError("bad_request", "slug must be 1-64 chars of [a-z0-9-], not starting or ending with -");
   }
   return v;
 }
@@ -408,12 +408,12 @@ function parseSlug(v: unknown): string | undefined {
 function parseLinkAccess(v: unknown, field: string): LinkAccess | undefined {
   if (v === undefined) return undefined;
   if (v === "none" || v === "read" || v === "write") return v;
-  throw new ToiletError("bad_request", `${field} must be "none", "read" or "write"`);
+  throw new GunkError("bad_request", `${field} must be "none", "read" or "write"`);
 }
 
 function parseTtlField(v: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   const at = typeof v === "string" ? expiresAtFromTtl(v) : null;
-  if (!at) throw new ToiletError("bad_request", "ttl must look like 30m, 2h, 7d or 4w (at most 365d)");
+  if (!at) throw new GunkError("bad_request", "ttl must look like 30m, 2h, 7d or 4w (at most 365d)");
   return at;
 }

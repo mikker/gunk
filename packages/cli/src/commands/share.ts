@@ -34,7 +34,7 @@ export const open: Command = {
   name: "open",
   usage: "<item> [--print] [--read] [--ttl 1h]",
   summary: "Open an item in the browser through a short-lived owner link (--print only prints it)",
-  help: "TOILET_BROWSER picks the browser command (arguments allowed, split like a shell's words; the URL goes last).",
+  help: "GUNK_BROWSER picks the browser command (arguments allowed, split like a shell's words; the URL goes last).",
   flags: { print: { type: "boolean" }, read: { type: "boolean" }, ttl: { type: "string" } },
   args: [1, 1],
   async run(ctx) {
@@ -45,7 +45,7 @@ export const open: Command = {
     const print = bool(ctx.args, "print");
     let opened = false;
     if (!print) {
-      opened = await launchBrowser(checkOpenUrl(r.url, client.baseUrl), ctx.env.TOILET_BROWSER);
+      opened = await launchBrowser(checkOpenUrl(r.url, client.baseUrl), ctx.env.GUNK_BROWSER);
       if (!opened) ctx.warn("couldn't start a browser; here is the link");
     }
     ctx.result({ ...r, opened }, () => (opened ? `Opened ${r.url}` : r.url));

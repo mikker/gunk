@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import type { TextDelta } from "@toilet/shared";
+import type { TextDelta } from "@gunk/shared";
 import {
   applyDelta,
   bodyText,

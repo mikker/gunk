@@ -1,5 +1,5 @@
 // Playwright (Chromium) tests: the artifact sandbox and a web UI smoke test.
-// The server comes from TOILET_E2E_URL (run.ts boots one) or global-setup.ts.
+// The server comes from GUNK_E2E_URL (run.ts boots one) or global-setup.ts.
 
 import { defineConfig } from "@playwright/test";
 

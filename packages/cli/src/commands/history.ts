@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@toilet/shared";
+import type { HistoryEntry } from "@gunk/shared";
 import { itemPath } from "../client";
 import { type Command, itemRef } from "../context";
 import { relTime, table } from "../format";

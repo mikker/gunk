@@ -1,5 +1,5 @@
 {
-  "name": "toilet-store",
+  "name": "gunk",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -17,7 +17,7 @@
     "smoke": "bun run --cwd packages/server smoke",
     "smoke:celld": "bun run --cwd packages/server smoke:celld",
     "e2e": "bun run --cwd tests e2e",
-    "e2e:celld": "TOILET_E2E_RUNTIME=celld bun run --cwd tests e2e",
+    "e2e:celld": "GUNK_E2E_RUNTIME=celld bun run --cwd tests e2e",
     "deploy:cloudflare": "bun scripts/deploy-cloudflare.ts",
     "deploy:celld": "bun scripts/deploy-celld.ts"
   },

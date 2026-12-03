@@ -1,6 +1,6 @@
 // What every command gets: parsed args, output helpers, config and a client.
 
-import type { FileEntry, ItemSnapshot, OwnerItemMeta } from "@toilet/shared";
+import type { FileEntry, ItemSnapshot, OwnerItemMeta } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str } from "./args";
 import { attributionHeaders, Client, itemPath } from "./client";
 import { configPath, type Env, loadConfig, type Resolved, resolveServer } from "./config";

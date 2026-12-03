@@ -32,7 +32,7 @@ import {
   type RpcResult,
   type TokenScope,
   utf8,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import type { Env } from "./env";
 
 const SCHEMA = `

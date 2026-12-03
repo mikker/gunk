@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { ToiletError } from "./errors";
+import { GunkError } from "./errors";
 import { applyDataOp, delAt, formatPointer, getAt, isJson, mergeAt, mergePatch, parsePointer, pushAt, setAt, type Json } from "./json";
 
 function code(fn: () => unknown): string | undefined {
   try {
     fn();
   } catch (e) {
-    return e instanceof ToiletError ? e.code : "other";
+    return e instanceof GunkError ? e.code : "other";
   }
   return undefined;
 }
@@ -70,8 +70,8 @@ describe("set", () => {
     try {
       setAt({ a: { b: 1 } }, "/a/b/c", 1);
     } catch (e) {
-      expect((e as ToiletError).status).toBe(409);
-      expect((e as ToiletError).details).toEqual({ path: "/a/b/c", at: "/a/b" });
+      expect((e as GunkError).status).toBe(409);
+      expect((e as GunkError).details).toEqual({ path: "/a/b/c", at: "/a/b" });
     }
   });
   test("__proto__ is an ordinary key", () => {

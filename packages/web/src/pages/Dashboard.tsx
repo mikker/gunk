@@ -1,6 +1,6 @@
 // The dashboard (PLAN §6.2): search, filters, New Note, and per-item controls.
 
-import type { IndexRow, LinkAccess } from "@toilet/shared";
+import type { IndexRow, LinkAccess } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Api, linkUrl, type ListParams } from "../lib/api";
 import { copyText } from "../lib/clipboard";
@@ -84,7 +84,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       <header class="topbar">
         <a class="brand" href="/_/" onClick={(e) => linkClick(e, "/")}>
           <Logo />
-          <span>Toilet Store</span>
+          <span>Gunk</span>
         </a>
         <div class="spacer" />
         <Button variant="primary" icon="plus" onClick={newNote} disabled={creating}>

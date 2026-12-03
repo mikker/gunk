@@ -332,22 +332,22 @@ describe("MCP", () => {
 describe("CLI", () => {
   let work: string;
   beforeAll(async () => {
-    work = await mkdtemp(join(tmpdir(), "toilet-e2e-cli-"));
+    work = await mkdtemp(join(tmpdir(), "gunk-e2e-cli-"));
   });
   afterAll(async () => {
     await rm(work, { recursive: true, force: true });
   });
 
-  async function toilet(...args: string[]): Promise<any> {
+  async function gunk(...args: string[]): Promise<any> {
     // any: CLI JSON output is probed field by field
     const p = Bun.spawn(["bun", join(import.meta.dir, "../../packages/cli/src/main.ts"), ...args, "--json"], {
       cwd: work,
       stdout: "pipe",
       stderr: "pipe",
-      env: { PATH: process.env.PATH ?? "", HOME: work, TOILET_CONFIG: join(work, "config.json"), TOILET_URL: server.base, TOILET_TOKEN: SECRETS.BOOTSTRAP_TOKEN },
+      env: { PATH: process.env.PATH ?? "", HOME: work, GUNK_CONFIG: join(work, "config.json"), GUNK_URL: server.base, GUNK_TOKEN: SECRETS.BOOTSTRAP_TOKEN },
     });
     const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-    if (code !== 0) throw new Error(`toilet ${args.join(" ")} -> ${code}\n${err}\n${out}`);
+    if (code !== 0) throw new Error(`gunk ${args.join(" ")} -> ${code}\n${err}\n${out}`);
     return JSON.parse(out);
   }
 
@@ -359,9 +359,9 @@ describe("CLI", () => {
     await api.putFile(id, "bin/all-bytes.bin", bytes, "application/octet-stream");
 
     const tar = join(work, "trip.tar");
-    const exported = await toilet("export", id, tar);
+    const exported = await gunk("export", id, tar);
     expect(exported.files).toBe(2);
-    const imported = await toilet("import", tar);
+    const imported = await gunk("import", tar);
     const copy: string = imported.id;
     expect(copy).not.toBe(id);
 

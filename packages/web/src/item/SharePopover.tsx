@@ -1,6 +1,6 @@
 // Share: None / Read / Write, copy the view and edit links, rotate them.
 
-import type { LinkAccess, OwnerItemMeta } from "@toilet/shared";
+import type { LinkAccess, OwnerItemMeta } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api, linkUrl } from "../lib/api";
 import { copyText } from "../lib/clipboard";

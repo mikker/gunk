@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Caller, errorResponse, type FileEntry, type FilesSummary, filesKey, type RpcError, type RpcResult } from "@toilet/shared";
+import { type Caller, errorResponse, type FileEntry, type FilesSummary, filesKey, type RpcError, type RpcResult } from "@gunk/shared";
 import { limitStream, maxPathBytes, parseContentLength, parseRange, putFile, serveObject, TooLargeError } from "./files";
 
 test("parseRange", () => {

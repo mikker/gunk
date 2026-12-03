@@ -1,7 +1,7 @@
 // When an item is gone for good: deleted, expired or never there. The item page
 // stops reconnecting and shows the Missing view.
 
-import { CLOSE } from "@toilet/shared";
+import { CLOSE } from "@gunk/shared";
 import { ApiError } from "./api";
 
 /** A 404 or 410 from the API: the item doesn't exist (any more). */

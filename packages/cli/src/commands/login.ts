@@ -13,10 +13,10 @@ export const login: Command = {
   usage: "[<url>] [--token-stdin|--token <tok>|--password-stdin] [--name <name>] [--default]",
   summary: "Add a server (password or API token); with no URL, list servers",
   help:
-    "With an existing API token, prefer --token-stdin (e.g. `toilet login <url> --token-stdin < token.txt`) over --token,\n" +
+    "With an existing API token, prefer --token-stdin (e.g. `gunk login <url> --token-stdin < token.txt`) over --token,\n" +
     "which leaves the token in shell history and the process list. Without either, asks for the owner password (or reads\n" +
     "it with --password-stdin) and mints an API token.\n" +
-    "The first server becomes the default. TOILET_URL and TOILET_TOKEN override the config.",
+    "The first server becomes the default. GUNK_URL and GUNK_TOKEN override the config.",
   flags: {
     token: { type: "string" },
     "token-stdin": { type: "boolean" },
@@ -42,7 +42,7 @@ export const login: Command = {
       if (!["admin", "rw", "ro"].includes(scope)) throw new UsageError("--scope must be admin, rw or ro");
       const password = bool(ctx.args, "password-stdin")
         ? (await ctx.readStdin()).replace(/\r?\n$/, "")
-        : (ctx.env.TOILET_PASSWORD ?? (await readHidden(`Owner password for ${url}: `)));
+        : (ctx.env.GUNK_PASSWORD ?? (await readHidden(`Owner password for ${url}: `)));
       const r = await mintToken(url, password, scope);
       token = r.token;
       minted = r.name;
@@ -67,7 +67,7 @@ async function listServers(ctx: Ctx): Promise<void> {
   const servers = Object.entries(config.servers).map(([name, s]) => ({ name, url: s.url, default: name === config.default }));
   ctx.result({ default: config.default ?? null, servers, config: ctx.configPath }, () =>
     servers.length === 0
-      ? "No servers yet: run `toilet login <url>`."
+      ? "No servers yet: run `gunk login <url>`."
       : table(servers.map((s) => [s.default ? "*" : " ", s.name, s.url])),
   );
 }

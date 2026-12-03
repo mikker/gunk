@@ -18,7 +18,7 @@
 // Transport errors (401, 403, 405, 413) use the API error envelope; protocol
 // errors are JSON-RPC errors.
 
-import { errorResponse, parseBearer, type TokenScope, ToiletError } from "@toilet/shared";
+import { errorResponse, parseBearer, type TokenScope, GunkError } from "@gunk/shared";
 import { authenticate } from "./api";
 import { type Ctx, json } from "./context";
 import { callTool, INSTRUCTIONS, isTool, listTools } from "./mcp-tools";
@@ -27,7 +27,7 @@ export const MODERN_VERSION = "2026-07-28";
 export const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
 export const SUPPORTED_VERSIONS: readonly string[] = [MODERN_VERSION, ...LEGACY_VERSIONS];
 
-export const SERVER_INFO = { name: "toilet-store", title: "Toilet Store", version: "0.1.0" } as const;
+export const SERVER_INFO = { name: "gunk", title: "Gunk", version: "0.1.0" } as const;
 
 const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
@@ -130,12 +130,12 @@ export async function readCapped(request: Request, max: number): Promise<Uint8Ar
 /** Bearer only: /mcp is for agents, so the owner cookie doesn't count here. 401s carry WWW-Authenticate. */
 async function bearerScope(c: Ctx): Promise<TokenScope | Response> {
   const unauthorized = (message: string) =>
-    errorResponse("unauthorized", message, { headers: { "WWW-Authenticate": 'Bearer realm="toilet"' } });
+    errorResponse("unauthorized", message, { headers: { "WWW-Authenticate": 'Bearer realm="gunk"' } });
   if (!parseBearer(c.request.headers.get("Authorization"))) return unauthorized("a bearer API token is required");
   try {
     return (await authenticate(c)).scope;
   } catch (e) {
-    if (e instanceof ToiletError) return e.code === "unauthorized" ? unauthorized(e.message) : errorResponse(e.code, e.message);
+    if (e instanceof GunkError) return e.code === "unauthorized" ? unauthorized(e.message) : errorResponse(e.code, e.message);
     throw e;
   }
 }

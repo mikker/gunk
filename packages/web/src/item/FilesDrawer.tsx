@@ -1,6 +1,6 @@
 // Files: list, preview, upload (PUT with Content-Length), delete.
 
-import type { FileEntry } from "@toilet/shared";
+import type { FileEntry } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api, encodePath } from "../lib/api";
 import { formatBytes, relativeTime } from "../lib/format";

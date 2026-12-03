@@ -35,7 +35,7 @@ export const text: Command = {
         ctx.result({ id: item, ...r }, () => `Replaced (text rev ${r.textRev}).`);
       } catch (e) {
         if (e instanceof ApiError && e.code === "conflict") {
-          e.hint = "the text to replace must occur exactly once: include more surrounding context (see `toilet get <item> --body`)";
+          e.hint = "the text to replace must occur exactly once: include more surrounding context (see `gunk get <item> --body`)";
         }
         throw e;
       }
@@ -60,7 +60,7 @@ export const text: Command = {
         ctx.result({ id: item, ...r }, () => `Replaced the body (text rev ${r.textRev}).`);
       } catch (e) {
         if (e instanceof ApiError && e.code === "conflict") {
-          e.hint = `the body changed since rev ${rev}; don't overwrite it: use \`toilet text <item> --replace <old> --with <new>\``;
+          e.hint = `the body changed since rev ${rev}; don't overwrite it: use \`gunk text <item> --replace <old> --with <new>\``;
         }
         throw e;
       }

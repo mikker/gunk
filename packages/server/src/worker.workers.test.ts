@@ -8,7 +8,7 @@ import {
   type IndexRow,
   mintId,
   signCapability,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import { ARTIFACT_HEADERS } from "./headers";
 import type { IndexDO } from "./index-do";

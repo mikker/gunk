@@ -76,7 +76,7 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** The mark: a toilet roll, seen from the side. */
+/** The mark: a paper roll, seen from the side. */
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg class="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">

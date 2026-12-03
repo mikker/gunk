@@ -7,12 +7,12 @@ import {
   getAt,
   isJsonObject,
   ok,
-  ToiletError,
+  GunkError,
   utf8,
   type DataWrite,
   type Json,
   type RpcResult,
-} from "@toilet/shared";
+} from "@gunk/shared";
 
 export type DataState = {
   root: Json;
@@ -73,7 +73,7 @@ export function applyDataWrite(
 }
 
 function fromThrown<T>(e: unknown): RpcResult<T> {
-  if (e instanceof ToiletError) return err(e.code, e.message, e.details);
+  if (e instanceof GunkError) return err(e.code, e.message, e.details);
   throw e;
 }
 

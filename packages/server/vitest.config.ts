@@ -2,7 +2,7 @@
 // test` runs both. Two projects:
 //
 //   worker   the real Worker, IndexDO and ItemDO (src/index.ts).
-//            TOILET_FAKE_ITEMDO=1 swaps in the in-memory FakeItem as ItemDO,
+//            GUNK_FAKE_ITEMDO=1 swaps in the in-memory FakeItem as ItemDO,
 //            to test the Worker on its own.
 //   item-do  the real ItemDO with a recording IndexDO stand-in
 //            (src/testing/entry.ts), to test ItemDO on its own.
@@ -16,7 +16,7 @@ export const TEST_SECRETS = {
   SIGNING_KEY: "test-signing-key-0123456789abcdef",
 };
 
-const fake = process.env.TOILET_FAKE_ITEMDO === "1";
+const fake = process.env.GUNK_FAKE_ITEMDO === "1";
 
 export default defineConfig({
   test: {

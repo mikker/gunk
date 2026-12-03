@@ -1,6 +1,6 @@
 // The item page (PLAN §6.3): editor, live preview, data, files, share, history.
 
-import type { FileEntry, OwnerItemMeta } from "@toilet/shared";
+import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
@@ -85,9 +85,9 @@ export function ItemPage({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (meta) document.title = `${meta.title || "Untitled"} · Toilet Store`;
+    if (meta) document.title = `${meta.title || "Untitled"} · Gunk`;
     return () => {
-      document.title = "Toilet Store";
+      document.title = "Gunk";
     };
   }, [meta?.title]);
 

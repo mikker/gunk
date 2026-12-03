@@ -1,4 +1,4 @@
-import type { IndexRow, OwnerItemMeta } from "@toilet/shared";
+import type { IndexRow, OwnerItemMeta } from "@gunk/shared";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
 import { type Command, type Ctx, getItem, itemRef, type ShareResult } from "../context";

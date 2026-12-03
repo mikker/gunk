@@ -1,20 +1,20 @@
 {
-  "name": "@toilet/cli",
+  "name": "@gunk/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The `toilet` CLI and SKILL.md (PLAN §7).",
+  "description": "The `gunk` CLI and SKILL.md (PLAN §7).",
   "bin": {
-    "toilet": "./src/main.ts"
+    "gunk": "./src/main.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test src --path-ignore-patterns='**/*.e2e.test.ts' && bun run test:e2e",
     "test:unit": "bun test src --path-ignore-patterns='**/*.e2e.test.ts'",
     "test:e2e": "bun test src/cli.e2e.test.ts --timeout 180000",
-    "build": "bun build src/main.ts --compile --outfile dist/toilet"
+    "build": "bun build src/main.ts --compile --outfile dist/gunk"
   },
   "dependencies": {
-    "@toilet/shared": "workspace:*"
+    "@gunk/shared": "workspace:*"
   }
 }

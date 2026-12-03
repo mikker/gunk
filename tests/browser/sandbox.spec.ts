@@ -18,7 +18,7 @@ const INDEX = `<!doctype html>
 <script src="/_sdk.js"></script>
 <script type="module" src="./app.js"></script>
 </head><body>
-<h1 id="title">Toilet</h1>
+<h1 id="title">Gunk</h1>
 <img id="img" src="./img/x.png" alt="">
 <a id="popup" target="_blank" href="#">popup</a>
 <a id="leave" href="#">leave</a>

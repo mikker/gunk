@@ -1,4 +1,4 @@
-// Bindings and secrets (wrangler.jsonc). FROZEN with the contracts in @toilet/shared.
+// Bindings and secrets (wrangler.jsonc). FROZEN with the contracts in @gunk/shared.
 
 import type { IndexDO } from "./index-do";
 import type { ItemDO } from "./item-do";

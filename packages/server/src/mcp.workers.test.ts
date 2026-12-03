@@ -195,7 +195,7 @@ describe("legacy era (initialize handshake)", () => {
     expect(body.id).toBe(1);
     expect(body.result!.protocolVersion).toBe("2025-06-18");
     expect(body.result!.capabilities).toEqual({ tools: { listChanged: false } });
-    expect(body.result!.serverInfo).toMatchObject({ name: "toilet-store" });
+    expect(body.result!.serverInfo).toMatchObject({ name: "gunk" });
     expect(body.result!.instructions).toContain("oldText");
   });
 
@@ -242,7 +242,7 @@ describe("modern era (2026-07-28, stateless)", () => {
       supportedVersions: [MODERN_VERSION, ...LEGACY_VERSIONS],
       capabilities: { tools: { listChanged: false } },
       cacheScope: "public",
-      _meta: { "io.modelcontextprotocol/serverInfo": { name: "toilet-store" } },
+      _meta: { "io.modelcontextprotocol/serverInfo": { name: "gunk" } },
     });
     expect(typeof body.result!.ttlMs).toBe("number");
   });

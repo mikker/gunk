@@ -10,7 +10,7 @@
 // `PRAGMA user_version` as PLAN §3.1 suggests: workerd refuses that pragma
 // (SQLITE_AUTH).
 
-import type { FileEntry, FilesSummary, ItemMeta } from "@toilet/shared";
+import type { FileEntry, FilesSummary, ItemMeta } from "@gunk/shared";
 import { chunkBytes, concatBytes } from "./data";
 
 export const SCHEMA_VERSION = 1;

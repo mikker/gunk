@@ -1,7 +1,7 @@
 // The Data tab: the item's JSON `data`, live over `_ws`, as a tree with simple
 // editing (set a value, add a key, delete a key).
 
-import { formatPointer, type Json, type JsonObject } from "@toilet/shared";
+import { formatPointer, type Json, type JsonObject } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import type { JsonSocket, OpInput } from "../lib/jsonws";
 import { Icon } from "../ui/icons";

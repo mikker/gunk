@@ -1,4 +1,4 @@
-import type { LinkAccess } from "@toilet/shared";
+import type { LinkAccess } from "@gunk/shared";
 import { Icon } from "../ui/icons";
 
 const LABEL: Record<LinkAccess, string> = { none: "Private", read: "Read link", write: "Write link" };

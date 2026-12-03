@@ -12,7 +12,7 @@ import {
   type ResolvedAccess,
   type RpcResult,
   type TokenScope,
-} from "@toilet/shared";
+} from "@gunk/shared";
 
 /** What a grant matched, kept on sockets so fencing can re-check it without the secret. */
 export type AccessBasis =

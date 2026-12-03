@@ -51,7 +51,7 @@ test("long paths: ustar prefix split, and PAX for one long segment; unicode", as
 });
 
 test("is readable by the system tar", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "toilet-tar-"));
+  const dir = await mkdtemp(join(tmpdir(), "gunk-tar-"));
   try {
     const long = `files/${"z".repeat(200)}.txt`;
     const bytes = await build(async (t) => {

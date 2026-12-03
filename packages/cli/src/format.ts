@@ -1,6 +1,6 @@
 // Human output helpers.
 
-import type { OwnerItemMeta } from "@toilet/shared";
+import type { OwnerItemMeta } from "@gunk/shared";
 
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;

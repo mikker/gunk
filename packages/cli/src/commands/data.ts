@@ -64,7 +64,7 @@ function withDataHint(e: unknown, op: Op): unknown {
   if (e.code === "precondition_required") {
     e.hint = `replacing an object or the root needs a revision: use \`merge\`, or \`set --if-rev ${rev ?? "<dataRev>"}\` (or --force to take the current one)`;
   } else if (e.code === "conflict" && rev !== undefined) {
-    e.hint = `someone else wrote first: data is at rev ${rev}; re-read with \`toilet get\` and retry`;
+    e.hint = `someone else wrote first: data is at rev ${rev}; re-read with \`gunk get\` and retry`;
   } else if (e.code === "conflict" && op !== "del") {
     e.hint = "a value on the way is not an object (or the array index is out of range)";
   }

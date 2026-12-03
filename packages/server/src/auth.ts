@@ -3,7 +3,7 @@
 // and guest attribution for link-token visitors.
 //
 // Capabilities and link tokens are checked in artifact.ts with the helpers in
-// @toilet/shared; item-local access (accessVersion, link-token secrets) is
+// @gunk/shared; item-local access (accessVersion, link-token secrets) is
 // ItemDO's job.
 
 import {
@@ -24,7 +24,7 @@ import {
   timingSafeEqual,
   type TokenScope,
   verifySession,
-} from "@toilet/shared";
+} from "@gunk/shared";
 
 // ---------------------------------------------------------------------------
 // Signing key
@@ -150,7 +150,7 @@ export function createTokenVerifier(now: () => number = Date.now): TokenVerifier
 
 /** Constant-time comparison of two secrets of any length. */
 export async function sameSecret(a: string, b: string): Promise<boolean> {
-  const [ha, hb] = await Promise.all([sha256b64url(`toilet:cmp:${a}`), sha256b64url(`toilet:cmp:${b}`)]);
+  const [ha, hb] = await Promise.all([sha256b64url(`gunk:cmp:${a}`), sha256b64url(`gunk:cmp:${b}`)]);
   return timingSafeEqual(ha, hb);
 }
 
@@ -349,7 +349,7 @@ export function clientIp(request: Request): string {
  */
 export async function guestActor(signingSecret: string, itemId: string, request: Request): Promise<string> {
   const ua = request.headers.get("User-Agent") ?? "";
-  const d = await sha256(`toilet:guest:${signingSecret}\n${itemId}\n${clientIp(request)}\n${ua}`);
+  const d = await sha256(`gunk:guest:${signingSecret}\n${itemId}\n${clientIp(request)}\n${ua}`);
   let hex = "";
   for (const b of d.slice(0, 4)) hex += b.toString(16).padStart(2, "0");
   return `guest:${hex}`;

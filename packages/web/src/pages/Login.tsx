@@ -33,7 +33,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
     <main class="login">
       <form class="login-card" onSubmit={submit}>
         <Logo size={44} />
-        <h1>Toilet Store</h1>
+        <h1>Gunk</h1>
         {/* The domain is shown prominently: a shared artifact could mimic this page (PLAN §4.3). */}
         <p class="login-host">{location.host}</p>
         <input

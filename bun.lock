@@ -3,27 +3,27 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "toilet-store",
+      "name": "gunk",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^5.9.3",
       },
     },
     "packages/cli": {
-      "name": "@toilet/cli",
+      "name": "@gunk/cli",
       "version": "0.1.0",
       "bin": {
-        "toilet": "./src/main.ts",
+        "gunk": "./src/main.ts",
       },
       "dependencies": {
-        "@toilet/shared": "workspace:*",
+        "@gunk/shared": "workspace:*",
       },
     },
     "packages/server": {
-      "name": "@toilet/server",
+      "name": "@gunk/server",
       "version": "0.0.0",
       "dependencies": {
-        "@toilet/shared": "workspace:*",
+        "@gunk/shared": "workspace:*",
         "fast-diff": "^1.3.0",
         "lib0": "^0.2.120",
         "yjs": "^13.6.33",
@@ -37,20 +37,20 @@
       },
     },
     "packages/shared": {
-      "name": "@toilet/shared",
+      "name": "@gunk/shared",
       "version": "0.0.0",
     },
     "packages/web": {
-      "name": "@toilet/web",
+      "name": "@gunk/web",
       "version": "0.0.0",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/language": "^6.13.1",
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.44.2",
+        "@gunk/shared": "workspace:*",
         "@lezer/highlight": "^1.2.5",
         "@lezer/markdown": "^1.8.3",
-        "@toilet/shared": "workspace:*",
         "dompurify": "^3.5.1",
         "lib0": "^0.2.120",
         "marked": "^18.4.0",
@@ -65,11 +65,11 @@
       },
     },
     "tests": {
-      "name": "@toilet/tests",
+      "name": "@gunk/tests",
       "version": "0.0.0",
       "devDependencies": {
+        "@gunk/shared": "workspace:*",
         "@playwright/test": "^1.65.2",
-        "@toilet/shared": "workspace:*",
         "lib0": "^0.2.120",
         "y-protocols": "^1.0.7",
         "yjs": "^13.6.33",
@@ -162,6 +162,16 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.28.2", "", { "os": "win32", "cpu": "ia32" }, "sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
+
+    "@gunk/cli": ["@gunk/cli@workspace:packages/cli"],
+
+    "@gunk/server": ["@gunk/server@workspace:packages/server"],
+
+    "@gunk/shared": ["@gunk/shared@workspace:packages/shared"],
+
+    "@gunk/tests": ["@gunk/tests@workspace:tests"],
+
+    "@gunk/web": ["@gunk/web@workspace:packages/web"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
@@ -334,16 +344,6 @@
     "@speed-highlight/core": ["@speed-highlight/core@1.2.24", "", {}, "sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
-
-    "@toilet/cli": ["@toilet/cli@workspace:packages/cli"],
-
-    "@toilet/server": ["@toilet/server@workspace:packages/server"],
-
-    "@toilet/shared": ["@toilet/shared@workspace:packages/shared"],
-
-    "@toilet/tests": ["@toilet/tests@workspace:tests"],
-
-    "@toilet/web": ["@toilet/web@workspace:packages/web"],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

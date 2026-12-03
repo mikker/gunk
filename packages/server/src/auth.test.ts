@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type ApiTokenRecord, hashApiToken, LIMITS, mintApiToken } from "@toilet/shared";
+import { type ApiTokenRecord, hashApiToken, LIMITS, mintApiToken } from "@gunk/shared";
 import {
   attribution,
   BOOTSTRAP_ACTOR,
@@ -39,7 +39,7 @@ test("cookie API requests need an exact Origin, never null", () => {
 });
 
 test("without Sec-Fetch-Site (plain HTTP), Origin decides", () => {
-  const plain = "http://toilet.lan:8080";
+  const plain = "http://gunk.lan:8080";
   expect(sameOriginProblem(req("GET", {}), plain)).toBeNull();
   expect(sameOriginProblem(req("HEAD", {}), plain)).toBeNull();
   expect(sameOriginProblem(req("POST", {}), plain)).toContain("Origin header required");
@@ -65,7 +65,7 @@ test("PUBLIC_ORIGIN overrides the request URL's origin; unset or blank derives i
   expect(publicOrigin("  ", behindProxy)).toBe("http://127.0.0.1:8080");
   expect(publicOrigin("https://gunk.work", behindProxy)).toBe("https://gunk.work");
   expect(publicOrigin("https://Gunk.Work/", behindProxy)).toBe("https://gunk.work");
-  expect(publicOrigin("http://toilet.lan:8080", behindProxy)).toBe("http://toilet.lan:8080");
+  expect(publicOrigin("http://gunk.lan:8080", behindProxy)).toBe("http://gunk.lan:8080");
   for (const bad of ["gunk.work", "ftp://gunk.work", "https://gunk.work/app", "javascript:alert(1)"]) {
     expect(() => publicOrigin(bad, behindProxy)).toThrow("PUBLIC_ORIGIN");
   }

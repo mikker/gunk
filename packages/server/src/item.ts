@@ -29,7 +29,7 @@ import {
   type RpcResult,
   type ShareInput,
   type TextDelta,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import { bodyText, checkBodyUpdate, fromYDelta, replaceOnce, setText } from "./body";
 import { applyDataWrite, dataState, type DataState } from "./data";
 import { historyToPrune, preview } from "./history";

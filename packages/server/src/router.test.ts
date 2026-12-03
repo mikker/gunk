@@ -11,7 +11,7 @@ import {
   mintId,
   signCapability,
   signSession,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import type { Env } from "./env";
 import { ARTIFACT_HEADERS } from "./headers";
 import { handle } from "./router";
@@ -233,7 +233,7 @@ test("off Cloudflare, a client-sent CF-Connecting-IP doesn't pick the rate-limit
 
 test("plain HTTP to a LAN host: cookie writes work with an exact Origin and no Sec-Fetch-Site", async () => {
   const { env } = makeEnv();
-  const plain = "http://toilet.lan:8080";
+  const plain = "http://gunk.lan:8080";
   const login = await handle(new Request(plain + "/api/session", { method: "POST", headers: { Origin: plain }, body: JSON.stringify({ password: "pw" }) }), env, exec);
   expect(login.status).toBe(200);
   expect(login.headers.get("set-cookie")).not.toContain("Secure");

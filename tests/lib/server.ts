@@ -26,15 +26,15 @@ export type Server = { base: string; stop: () => Promise<void> };
 const repo = join(import.meta.dirname, "../..");
 export const serverDir = join(repo, "packages/server");
 
-/** The server the tests should use: TOILET_E2E_URL when set (run.ts boots one), else a fresh one. */
+/** The server the tests should use: GUNK_E2E_URL when set (run.ts boots one), else a fresh one. */
 export async function useServer(): Promise<Server> {
-  const url = process.env.TOILET_E2E_URL;
+  const url = process.env.GUNK_E2E_URL;
   if (url) return { base: url.replace(/\/$/, ""), stop: async () => {} };
   return startServer();
 }
 
 /**
- * Boots `wrangler dev`, or `celld dev` with TOILET_E2E_RUNTIME=celld (needs
+ * Boots `wrangler dev`, or `celld dev` with GUNK_E2E_RUNTIME=celld (needs
  * celld on PATH). celld keeps state beside its config and wants the code
  * inside the project, so it gets a temp copy of wrangler.jsonc beside a
  * symlink to src/ (and the assets, which must be a real folder).
@@ -42,11 +42,11 @@ export async function useServer(): Promise<Server> {
 export async function startServer(): Promise<Server> {
   const port = 20000 + Math.floor(Math.random() * 10000);
   const base = `http://127.0.0.1:${port}`;
-  const work = await mkdtemp(join(tmpdir(), "toilet-e2e-"));
+  const work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
   const vars = Object.entries(SECRETS).map(([k, v]) => `${k}=${v}\n`).join("");
   const bin = join(serverDir, "node_modules/.bin");
   const env = { ...process.env, NO_COLOR: "1", CI: "1", PATH: `${bin}:${process.env.PATH ?? ""}` };
-  const celld = process.env.TOILET_E2E_RUNTIME === "celld";
+  const celld = process.env.GUNK_E2E_RUNTIME === "celld";
   const assets = join(work, "public");
   await buildWeb(join(assets, "_"));
   let proc: ChildProcess;

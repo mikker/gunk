@@ -11,7 +11,7 @@ import {
   type ItemDORpc,
   LIMITS,
   type RpcError,
-} from "@toilet/shared";
+} from "@gunk/shared";
 
 // ---------------------------------------------------------------------------
 // Streaming limit

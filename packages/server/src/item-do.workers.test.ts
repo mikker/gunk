@@ -19,7 +19,7 @@ import {
   type ItemFetchTarget,
   type RpcResult,
   type ServerMessage,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import { bodyText, decodeYMessage, encodeAwareness, encodeAwarenessFrame, encodeStep1, encodeStep2, encodeUpdate, decodeAwareness } from "./body";
 import type { ItemDO } from "./item-do";
 

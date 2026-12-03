@@ -1,8 +1,8 @@
 // A small fetch wrapper for /api (PLAN §5.1). The owner session cookie rides
 // along; the browser sends Origin and Sec-Fetch-Site, which the server checks.
 
-import { linkRoot } from "@toilet/shared";
-import type { FileEntry, HistoryEntry, IndexRow, Json, LinkAccess, OwnerItemMeta } from "@toilet/shared";
+import { linkRoot } from "@gunk/shared";
+import type { FileEntry, HistoryEntry, IndexRow, Json, LinkAccess, OwnerItemMeta } from "@gunk/shared";
 
 export class ApiError extends Error {
   constructor(

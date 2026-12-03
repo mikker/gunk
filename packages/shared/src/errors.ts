@@ -32,8 +32,8 @@ export type ErrorBody = {
 };
 
 /** An error that carries its envelope. Throw it in handlers; turn it into a Response at the edge. */
-export class ToiletError extends Error {
-  override readonly name = "ToiletError";
+export class GunkError extends Error {
+  override readonly name = "GunkError";
   constructor(
     readonly code: ErrorCode,
     message: string,
@@ -52,7 +52,7 @@ export class ToiletError extends Error {
 }
 
 export function errorBody(code: ErrorCode, message: string, details?: Record<string, unknown>): ErrorBody {
-  return new ToiletError(code, message, details).toBody();
+  return new GunkError(code, message, details).toBody();
 }
 
 /** A JSON error Response. Extra headers (e.g. the artifact header policy) can be passed in. */

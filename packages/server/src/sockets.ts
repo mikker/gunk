@@ -22,7 +22,7 @@ import {
   type ServerMessage,
   type Subscription,
   type TextDelta,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import { accessForBasis, isGuest, type AccessBasis } from "./access";
 import {
   composeDelta,

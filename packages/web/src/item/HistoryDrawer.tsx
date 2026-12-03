@@ -1,6 +1,6 @@
 // History: the snapshot ring (D8), with restore.
 
-import type { HistoryEntry } from "@toilet/shared";
+import type { HistoryEntry } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { relativeTime } from "../lib/format";

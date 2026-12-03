@@ -48,7 +48,7 @@ import {
   type ShareInput,
   type ShareTokens,
   type SigningKey,
-} from "@toilet/shared";
+} from "@gunk/shared";
 import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access";
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";

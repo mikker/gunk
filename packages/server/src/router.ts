@@ -7,7 +7,7 @@
 //   /_sdk.js   public, long cache
 //   the rest   Cache-Control: private, no-store
 
-import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, ToiletError } from "@toilet/shared";
+import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, GunkError } from "@gunk/shared";
 import { handleApi } from "./api";
 import { handleArtifact } from "./artifact";
 import { type Ctx, makeCtx } from "./context";
@@ -97,7 +97,7 @@ function fetchAsset(c: Ctx, path: string): Promise<Response> {
 }
 
 function toErrorResponse(e: unknown): Response {
-  if (e instanceof ToiletError) {
+  if (e instanceof GunkError) {
     return withPrivateCache(errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined));
   }
   console.error("unhandled error", e);

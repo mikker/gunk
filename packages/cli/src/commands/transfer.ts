@@ -1,7 +1,7 @@
 // export / import: an item as a tar of meta.json, body.md, data.json and files/…,
 // done entirely on the client over the public API.
 
-import { type FileEntry, isJson, type Json, normalizeFilePath, type OwnerItemMeta } from "@toilet/shared";
+import { type FileEntry, isJson, type Json, normalizeFilePath, type OwnerItemMeta } from "@gunk/shared";
 import { bool, oneOf, str, strs, UsageError } from "../args";
 import { ApiError, type Client, filePath, itemPath } from "../client";
 import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
@@ -90,7 +90,7 @@ export async function readArchive(blob: Blob): Promise<Archive> {
   for await (const e of readTar(blob)) {
     if (e.path === "meta.json") {
       const m = JSON.parse(await e.data.text()) as ExportMeta;
-      if (m.format !== EXPORT_FORMAT) throw new Error("meta.json is not a toilet export");
+      if (m.format !== EXPORT_FORMAT) throw new Error("meta.json is not a gunk export");
       if (m.version > EXPORT_VERSION) throw new Error(`export version ${m.version} is newer than this CLI understands`);
       a.meta = m;
     } else if (e.path === "body.md") a.body = await e.data.text();

@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 // `bun run e2e`: boots one server (with its own build of the web UI), and runs both suites
 // against it: the protocol tests (bun test) and the browser tests (Playwright,
-// Chromium). TOILET_E2E_RUNTIME=celld runs them on `celld dev` instead.
+// Chromium). GUNK_E2E_RUNTIME=celld runs them on `celld dev` instead.
 //
 //   bun run e2e                     # everything
 //   bun run e2e -- --protocol       # only the bun tests
 //   bun run e2e -- --browser        # only Playwright
-//   TOILET_E2E_URL=http://… bun run e2e   # against a server you started
-//   TOILET_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
+//   GUNK_E2E_URL=http://… bun run e2e   # against a server you started
+//   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
 import { startServer } from "./lib/server";
@@ -20,9 +20,9 @@ const children = new Set<{ kill(signal?: number): void }>();
 let server: Awaited<ReturnType<typeof startServer>> | null = null;
 
 // A watchdog for the whole run: a hang anywhere fails it instead of stalling.
-const limitS = Number(process.env.TOILET_E2E_TIMEOUT ?? 300);
+const limitS = Number(process.env.GUNK_E2E_TIMEOUT ?? 300);
 const watchdog = setTimeout(async () => {
-  console.error(`e2e: FAILED: timed out after ${limitS} s (TOILET_E2E_TIMEOUT)`);
+  console.error(`e2e: FAILED: timed out after ${limitS} s (GUNK_E2E_TIMEOUT)`);
   for (const c of children) c.kill(9);
   await Promise.race([server?.stop(), Bun.sleep(10_000)]);
   process.exit(1);
@@ -38,13 +38,13 @@ async function step(cmd: string[], extra: Record<string, string | undefined> = {
 }
 
 try {
-  if (!process.env.TOILET_E2E_URL) server = await startServer();
+  if (!process.env.GUNK_E2E_URL) server = await startServer();
 } catch (e) {
   console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);
   process.exit(1);
 }
-const env = { TOILET_E2E_URL: process.env.TOILET_E2E_URL ?? server!.base };
-console.log(`e2e: server at ${env.TOILET_E2E_URL}${process.env.TOILET_E2E_RUNTIME === "celld" ? " (celld)" : ""}`);
+const env = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base };
+console.log(`e2e: server at ${env.GUNK_E2E_URL}${process.env.GUNK_E2E_RUNTIME === "celld" ? " (celld)" : ""}`);
 
 let failed = false;
 try {

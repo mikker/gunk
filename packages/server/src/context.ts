@@ -8,8 +8,8 @@ import {
   type ItemDORpc,
   type RpcError,
   type SigningKey,
-  ToiletError,
-} from "@toilet/shared";
+  GunkError,
+} from "@gunk/shared";
 import {
   createLoginGate,
   createTokenVerifier,
@@ -92,10 +92,10 @@ export function rpcError(e: RpcError): Response {
   return errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined);
 }
 
-/** Unwraps an RpcResult, throwing its error as a ToiletError. */
+/** Unwraps an RpcResult, throwing its error as a GunkError. */
 export function unwrap<T>(r: { ok: true; value: T } | { ok: false; error: RpcError }): T {
   if (r.ok) return r.value;
-  throw new ToiletError(r.error.code, r.error.message, r.error.details);
+  throw new GunkError(r.error.code, r.error.message, r.error.details);
 }
 
 /** Largest JSON request body the control API reads (body 5 MB + data 2 MB + envelope). */
@@ -104,16 +104,16 @@ const MAX_JSON_BODY = 8 * 1024 * 1024;
 /** Reads a JSON object body. Throws bad_request / too_large. An empty body is {}. */
 export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
   const len = Number(request.headers.get("Content-Length") ?? "0");
-  if (len > MAX_JSON_BODY) throw new ToiletError("too_large", "request body too large");
+  if (len > MAX_JSON_BODY) throw new GunkError("too_large", "request body too large");
   const text = await request.text();
-  if (text.length > MAX_JSON_BODY) throw new ToiletError("too_large", "request body too large");
+  if (text.length > MAX_JSON_BODY) throw new GunkError("too_large", "request body too large");
   if (text.trim() === "") return {};
   let v: unknown;
   try {
     v = JSON.parse(text);
   } catch {
-    throw new ToiletError("bad_request", "body must be JSON");
+    throw new GunkError("bad_request", "body must be JSON");
   }
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new ToiletError("bad_request", "body must be a JSON object");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new GunkError("bad_request", "body must be a JSON object");
   return v as Record<string, unknown>;
 }

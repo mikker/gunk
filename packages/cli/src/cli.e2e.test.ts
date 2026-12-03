@@ -54,7 +54,7 @@ async function stopServer(): Promise<void> {
 }
 
 beforeAll(async () => {
-  work = await mkdtemp(join(tmpdir(), "toilet-e2e-"));
+  work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
   envFile = join(work, "dev.vars");
   await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=gk_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
   await startServer();
@@ -67,7 +67,7 @@ afterAll(async () => {
 
 type Run = { code: number; stdout: string; stderr: string; json: any }; // any: test results are probed field by field
 
-async function toilet(args: string[], opts: { stdin?: string; env?: Record<string, string> } = {}): Promise<Run> {
+async function gunk(args: string[], opts: { stdin?: string; env?: Record<string, string> } = {}): Promise<Run> {
   const p = Bun.spawn(["bun", mainTs, ...args], {
     cwd: work,
     stdin: opts.stdin === undefined ? "ignore" : new Blob([opts.stdin]),
@@ -76,7 +76,7 @@ async function toilet(args: string[], opts: { stdin?: string; env?: Record<strin
     env: {
       PATH: process.env.PATH ?? "",
       HOME: work,
-      TOILET_CONFIG: join(work, "config.json"),
+      GUNK_CONFIG: join(work, "config.json"),
       SUPEREGO_THREAD: THREAD,
       ...opts.env,
     },
@@ -91,9 +91,9 @@ async function toilet(args: string[], opts: { stdin?: string; env?: Record<strin
   return { code, stdout, stderr, json };
 }
 
-async function ok(args: string[], opts?: Parameters<typeof toilet>[1]): Promise<Run> {
-  const r = await toilet(args, opts);
-  if (r.code !== 0) throw new Error(`toilet ${args.join(" ")} -> ${r.code}\n${r.stderr}\n${r.stdout}`);
+async function ok(args: string[], opts?: Parameters<typeof gunk>[1]): Promise<Run> {
+  const r = await gunk(args, opts);
+  if (r.code !== 0) throw new Error(`gunk ${args.join(" ")} -> ${r.code}\n${r.stderr}\n${r.stdout}`);
   return r;
 }
 
@@ -130,7 +130,7 @@ test(
     expect((await ok(["get", id, "/log", "--json"])).json.value).toEqual(["b"]);
 
     // replacing an object needs a revision
-    const noRev = await toilet(["set", id, "/todos", "{}", "--json"]);
+    const noRev = await gunk(["set", id, "/todos", "{}", "--json"]);
     expect(noRev.code).toBe(1);
     expect(JSON.parse(noRev.stderr).error).toMatchObject({ code: "precondition_required" });
     expect(JSON.parse(noRev.stderr).error.hint).toContain("--if-rev");
@@ -140,10 +140,10 @@ test(
     // text
     expect((await ok(["text", id, "--replace", "world", "--with", "there", "--json"])).json.textRev).toBeGreaterThan(0);
     expect((await ok(["get", id, "--body"])).stdout).toBe("# Hello\n\nthere\n");
-    const ambiguous = await toilet(["text", id, "--replace", "e", "--with", "E"]);
+    const ambiguous = await gunk(["text", id, "--replace", "e", "--with", "E"]);
     expect(ambiguous.code).toBe(1);
     expect(ambiguous.stderr).toContain("exactly once");
-    const stale = await toilet(["text", id, "--set", "-", "--if-rev", "0"], { stdin: "clobber" });
+    const stale = await gunk(["text", id, "--set", "-", "--if-rev", "0"], { stdin: "clobber" });
     expect(stale.code).toBe(1);
     expect(stale.stderr).toContain("--replace");
     await Bun.write(join(work, "body.md"), "# Rewritten\n");
@@ -182,7 +182,7 @@ test(
     await rm(join(app, "notes"), { recursive: true });
     await Bun.write(join(app, "index.html"), "<h1>v2</h1>");
     // --sync is for folders only
-    const fileSync = await toilet(["push", join(app, "index.html"), "--id", appId, "--sync"]);
+    const fileSync = await gunk(["push", join(app, "index.html"), "--id", appId, "--sync"]);
     expect(fileSync.code).toBe(2);
     expect(fileSync.stderr).toContain("--sync needs a folder");
     // --dry-run lists, changes nothing
@@ -220,7 +220,7 @@ test(
       cwd: work,
       stdout: "pipe",
       stderr: "pipe",
-      env: { PATH: process.env.PATH ?? "", HOME: work, TOILET_CONFIG: join(work, "config.json") },
+      env: { PATH: process.env.PATH ?? "", HOME: work, GUNK_CONFIG: join(work, "config.json") },
     });
     const lines: string[] = [];
     const reader = (async () => {
@@ -261,7 +261,7 @@ test(
     expect(keptShare.json.viewUrl).toStartWith(`${base}/s/`);
     expect(keptShare.json.viewUrl).not.toBe(sharedAgain.json.viewUrl);
     expect(await (await fetch(keptShare.json.viewUrl)).text()).toContain("v2");
-    expect((await toilet(["import", tarPath, "--keep-sharing", "--read"])).code).toBe(2);
+    expect((await gunk(["import", tarPath, "--keep-sharing", "--read"])).code).toBe(2);
     await ok(["rm", keptShare.json.id]);
 
     // export a note and import it over another item with --id
@@ -312,20 +312,20 @@ test(
 
     // rm
     expect((await ok(["rm", copyId, "--json"])).json.deletingAt).toBeTruthy();
-    const gone = await toilet(["get", copyId, "--json"]);
+    const gone = await gunk(["get", copyId, "--json"]);
     expect(gone.code).toBe(1);
     expect(["gone", "not_found"]).toContain(JSON.parse(gone.stderr).error.code);
   },
   150_000,
 );
 
-/** `toilet watch …` in the background, its stdout lines and stderr collected. */
+/** `gunk watch …` in the background, its stdout lines and stderr collected. */
 function spawnWatch(args: string[]) {
   const p = Bun.spawn(["bun", mainTs, "watch", ...args], {
     cwd: work,
     stdout: "pipe",
     stderr: "pipe",
-    env: { PATH: process.env.PATH ?? "", HOME: work, TOILET_CONFIG: join(work, "config.json") },
+    env: { PATH: process.env.PATH ?? "", HOME: work, GUNK_CONFIG: join(work, "config.json") },
   });
   const w = { proc: p, lines: [] as string[], stderr: "", done: Promise.resolve() };
   const pump = async (stream: ReadableStream<Uint8Array>, onText: (t: string) => void) => {
@@ -383,7 +383,7 @@ test(
       await ok(["merge", id, "", '{"c":3}']);
       const code = await Promise.race([w.proc.exited, Bun.sleep(15_000).then(() => "timeout" as const)]);
       expect(code).toBe(0);
-      expect(w.stderr).not.toContain("toilet:"); // no error on the way
+      expect(w.stderr).not.toContain("gunk:"); // no error on the way
     } finally {
       w.proc.kill();
       await w.done;
