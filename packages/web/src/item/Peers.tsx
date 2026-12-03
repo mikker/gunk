@@ -39,7 +39,7 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   for (const p of sock?.peers ?? []) {
     if (p.state.via === "web") continue;
     const name = typeof p.state.name === "string" ? p.state.name : p.actor;
-    faces.push({ key: `j${p.id}`, name: `${name}${p.role === "view" ? " (viewing)" : ""}`, color: hueIndex(p.actor, PALETTE_SIZE) });
+    faces.push({ key: `j${p.id}`, name: `${name}${p.role === "view" ? ", viewing" : ""}`, color: hueIndex(p.actor, PALETTE_SIZE) });
   }
   faces.sort((a, b) => Number(!!b.you) - Number(!!a.you));
 
@@ -47,7 +47,7 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   return (
     <div class="peers" aria-label={`${faces.length} here`}>
       {shown.map((f) => (
-        <span key={f.key} class={`avatar tc${f.color}${f.you ? " you" : ""}`} title={f.you ? `${f.name} (you)` : f.name}>
+        <span key={f.key} class={`avatar tc${f.color}${f.you ? " you" : ""}`} title={f.you ? `${f.name}, you` : f.name}>
           {initials(f.name)}
         </span>
       ))}

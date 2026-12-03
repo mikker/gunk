@@ -1,13 +1,15 @@
 import type { LinkAccess } from "@gunk/shared";
 import { Icon } from "../ui/icons";
 
-const LABEL: Record<LinkAccess, string> = { none: "Private", read: "Read link", write: "Write link" };
+// Private is the default, so it gets no badge.
+const LABEL: Record<Exclude<LinkAccess, "none">, string> = { read: "View link", write: "Edit link" };
 
 export function AccessBadge({ access }: { access: LinkAccess }) {
+  if (access === "none") return null;
   return (
-    <span class={`badge badge-${access}`} title={LABEL[access]}>
-      <Icon name={access === "none" ? "lock" : access === "read" ? "eye" : "pencil"} size={12} />
-      {access === "none" ? "Private" : access === "read" ? "Read" : "Write"}
+    <span class={`badge badge-${access}`}>
+      <Icon name={access === "read" ? "eye" : "pencil"} size={12} />
+      {LABEL[access]}
     </span>
   );
 }

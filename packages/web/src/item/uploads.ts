@@ -78,7 +78,7 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
   function upload(view: EditorView, files: File[], pos: number | null, pasted: boolean): void {
     const fits = files.filter((f) => {
       if (f.size <= LIMITS.fileBytes) return true;
-      toast(`${f.name} is ${formatBytes(f.size)}; files can be up to ${formatBytes(LIMITS.fileBytes)}.`, "error");
+      toast(`${f.name} is ${formatBytes(f.size)}. The limit is ${formatBytes(LIMITS.fileBytes)}.`, "error");
       return false;
     });
     if (!fits.length) return;

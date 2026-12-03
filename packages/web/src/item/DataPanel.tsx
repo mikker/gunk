@@ -22,21 +22,17 @@ export function parseLoose(s: string): Json {
 export function DataPanel({ sock }: { sock: JsonSocket | null }) {
   useSocket(sock);
   if (!sock) return null;
-  const { data, dataRev, tooLarge } = sock.data;
+  const { data, tooLarge } = sock.data;
   const run = (op: OpInput) => sock.op(op).catch(toastError);
 
-  if (tooLarge) return <p class="muted pad">The data is too large to show live here. Fetch it over the API.</p>;
+  if (tooLarge) return <p class="muted pad">Too large to show here. Read it with the CLI or the API.</p>;
   const root: Json = data ?? {};
   return (
     <div class="data">
-      <div class="data-head">
-        <span class={`dot ${sock.status}`} title={sock.status} />
-        <span class="muted">rev {dataRev}</span>
-      </div>
       {isContainer(root) ? (
         <Children value={root} path={[]} run={run} />
       ) : (
-        <Node name="(root)" value={root} path={[]} run={run} />
+        <Node name="root" value={root} path={[]} run={run} />
       )}
     </div>
   );
@@ -172,7 +168,7 @@ function AddForm({ isArray, onAdd, onCancel }: { isArray: boolean; onAdd: (key: 
       {!isArray && <input placeholder="key" aria-label="Key" value={key} onInput={(e) => setKey(e.currentTarget.value)} autoFocus />}
       <input
         class="mono"
-        placeholder='value, e.g. "hi", 3, {}'
+        placeholder="JSON or text"
         aria-label="Value (JSON)"
         value={val}
         onInput={(e) => setVal(e.currentTarget.value)}

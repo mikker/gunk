@@ -107,7 +107,7 @@ export function uploadFile(id: string, path: string, file: Blob, onProgress?: (l
     xhr.setRequestHeader("Gunk-Harness", "web");
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
-    xhr.onerror = () => reject(new ApiError(0, "network", "The upload failed: network error"));
+    xhr.onerror = () => reject(new ApiError(0, "network", "Upload failed. Check your connection."));
     xhr.onload = () => {
       const parsed = xhr.responseText ? safeJson(xhr.responseText) : null;
       if (xhr.status >= 200 && xhr.status < 300) return resolve((parsed as { file: FileEntry }).file);

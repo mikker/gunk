@@ -24,7 +24,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
       onLogin();
       navigate(nextPath(), { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "unauthorized" ? "That's not it." : err instanceof Error ? err.message : String(err));
+      setError(err instanceof ApiError && err.code === "unauthorized" ? "Wrong password." : err instanceof Error ? err.message : String(err));
       setBusy(false);
     }
   };

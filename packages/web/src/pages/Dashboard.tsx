@@ -78,6 +78,12 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     setItems((xs) => xs?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? null);
 
   const filtered = !!(q || tag || access !== "any" || life !== "all");
+  const clearFilters = () => {
+    setQ("");
+    setTag("");
+    setAccess("any");
+    setLife("all");
+  };
 
   return (
     <div class="page">
@@ -93,8 +99,8 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         <Button variant="ghost" icon="logout" title="Log out" aria-label="Log out" onClick={logout} />
       </header>
       {location.protocol === "http:" && (
-        <p class="banner">
-          Plain HTTP: the session cookie isn't Secure. Put a TLS proxy in front before real use.
+        <p class="notice">
+          This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Gunk.
         </p>
       )}
       <div class="filters">
@@ -121,8 +127,8 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
           options={[
             { value: "any", label: "Any" },
             { value: "none", label: "Private" },
-            { value: "read", label: "Read" },
-            { value: "write", label: "Write" },
+            { value: "read", label: "View" },
+            { value: "write", label: "Edit" },
           ]}
         />
         <Segmented
@@ -142,8 +148,10 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       ) : visible.length === 0 ? (
         <div class="empty">
           <Logo size={40} />
-          <p>{filtered ? "Nothing matches. Try a looser filter." : "No gunk yet. Make a note, or push something with the CLI."}</p>
-          {!filtered && (
+          <p>{filtered ? "Nothing matches." : "No gunk yet. Make a note, or push something with the CLI."}</p>
+          {filtered ? (
+            <Button onClick={clearFilters}>Clear filters</Button>
+          ) : (
             <Button variant="primary" icon="plus" onClick={newNote}>
               New note
             </Button>
@@ -189,8 +197,8 @@ function Row({ item, onChange, onDeleted, onTag }: {
     try {
       const { item: meta } = await Api.get(item.id);
       const url = linkUrl(kind === "view" ? meta.viewToken : meta.editToken);
-      if (!url) return toast(`No ${kind} link: sharing is off`);
-      toast((await copyText(url)) ? `${kind === "view" ? "View" : "Edit"} link copied` : url);
+      if (!url) return toast("This item isn't shared.");
+      toast((await copyText(url)) ? `${kind === "view" ? "View" : "Edit"} link copied` : `Couldn't copy. The link is ${url}`);
     } catch (e) {
       toastError(e);
     }
@@ -213,8 +221,8 @@ function Row({ item, onChange, onDeleted, onTag }: {
 
   const remove = async () => {
     const ok = await confirmDialog({
-      title: `Delete “${item.title || "Untitled"}”?`,
-      body: "Its body, data and files are deleted for good, and its links stop working.",
+      title: `Delete "${item.title || "Untitled"}"?`,
+      body: "This deletes its body, data and files for good. Its links stop working.",
       confirm: "Delete",
       danger: true,
     });
@@ -283,7 +291,7 @@ function Row({ item, onChange, onDeleted, onTag }: {
           disabled={item.linkAccess !== "write"}
           onClick={() => copyLink("edit")}
         />
-        <Button variant="ghost" icon="external" title="Open" aria-label="Open" onClick={open} />
+        <Button variant="ghost" icon="external" title="Open page" aria-label="Open page" onClick={open} />
         <Button variant="ghost" icon="trash" title="Delete" aria-label="Delete" class="danger-hover" onClick={remove} />
       </div>
     </li>

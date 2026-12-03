@@ -37,6 +37,19 @@ export function shortUntil(iso: string, now: number = Date.now()): string {
   return `${Math.round(ms / 60_000)}m`;
 }
 
+/** "Wed 3 Dec, 10:00", in the reader's locale. */
+export function longDate(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** An Attribution.actor for people: "owner" is you, "token:codex" is codex, "guest:3fa2" a guest. */
+export function actorName(actor: string): string {
+  if (actor === "owner") return "You";
+  if (actor.startsWith("token:")) return actor.slice(6);
+  if (actor.startsWith("guest:")) return `Guest ${actor.slice(6)}`;
+  return actor;
+}
+
 export function initials(name: string): string {
   const parts = name.replace(/^(token|guest):/, "").split(/[\s:_-]+/).filter(Boolean);
   const s = parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : (parts[0] ?? "?").slice(0, 2);

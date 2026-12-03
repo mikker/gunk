@@ -62,10 +62,11 @@ export function App() {
     <>
       {expired && route.name !== "login" && (
         <div class="banner" role="alert">
-          Session expired:{" "}
+          Session expired.{" "}
           <a href="/_/login" target="_blank" rel="noopener">
-            log in again
-          </a>
+            Log in again
+          </a>{" "}
+          to save your edits.
         </div>
       )}
       {page}

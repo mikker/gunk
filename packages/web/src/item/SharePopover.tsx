@@ -16,7 +16,7 @@ export function SharePanel({ meta, onChange }: { meta: OwnerItemMeta; onChange: 
     try {
       const r = await Api.share(meta.id, linkAccess, rotate);
       onChange(r.item);
-      if (rotate) toast(rotate === "both" ? "Both links rotated; the old ones stop working" : `New ${rotate} link; the old one stops working`);
+      if (rotate) toast(`New ${rotate} link. The old one no longer works.`);
     } catch (e) {
       toastError(e);
     } finally {
@@ -31,17 +31,17 @@ export function SharePanel({ meta, onChange }: { meta: OwnerItemMeta; onChange: 
         value={meta.linkAccess}
         onChange={(v) => !busy && v !== meta.linkAccess && void share(v)}
         options={[
-          { value: "none", label: "None" },
-          { value: "read", label: "Read" },
-          { value: "write", label: "Write" },
+          { value: "none", label: "Private" },
+          { value: "read", label: "View" },
+          { value: "write", label: "Edit" },
         ]}
       />
       <p class="muted share-hint">
         {meta.linkAccess === "none"
-          ? "Only you, logged in, can open this."
+          ? "Only you can open it."
           : meta.linkAccess === "read"
-            ? "Anyone with the view link can read it."
-            : "Anyone with the view link can read it; the edit link lets them change it."}
+            ? "Anyone with the link can view it."
+            : "The view link lets anyone view it. The edit link lets them edit it."}
       </p>
       {view && <LinkField label="View" url={view} onRotate={() => share(meta.linkAccess, "view")} busy={busy} />}
       {edit && <LinkField label="Edit" url={edit} onRotate={() => share(meta.linkAccess, "edit")} busy={busy} />}
@@ -55,12 +55,13 @@ function LinkField({ label, url, onRotate, busy }: { label: string; url: string;
       <span class="link-label">{label}</span>
       <input readOnly value={url} aria-label={`${label} link`} onFocus={(e) => e.currentTarget.select()} />
       <Button
+        variant="ghost"
         icon="link"
-        title="Copy"
+        title="Copy link"
         aria-label={`Copy ${label.toLowerCase()} link`}
-        onClick={async () => toast((await copyText(url)) ? `${label} link copied` : "Couldn't copy; select it instead", "info")}
+        onClick={async () => toast((await copyText(url)) ? `${label} link copied` : "Couldn't copy. Select the link and copy it.", "info")}
       />
-      <Button icon="rotate" title="Rotate: make a new link and stop the old one" aria-label={`Rotate ${label.toLowerCase()} link`} disabled={busy} onClick={onRotate} />
+      <Button variant="ghost" icon="rotate" title="New link. The old one stops working." aria-label={`New ${label.toLowerCase()} link`} disabled={busy} onClick={onRotate} />
     </div>
   );
 }

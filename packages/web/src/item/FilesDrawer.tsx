@@ -41,7 +41,7 @@ export function FilesDrawer({ id, files, root, onChanged }: {
         await Api.putFile(id, path, f);
         done++;
       } catch (e) {
-        toast(`${path}: ${e instanceof Error ? e.message : String(e)}`, "error");
+        toast(`Couldn't upload ${path}: ${e instanceof Error ? e.message : String(e)}`, "error");
       } finally {
         setUploading((n) => n - 1);
       }
@@ -78,7 +78,7 @@ export function FilesDrawer({ id, files, root, onChanged }: {
     >
       <label class="upload">
         <Icon name="upload" />
-        <span>{uploading ? `Uploading ${uploading}…` : "Drop files here, or pick some"}</span>
+        <span>{uploading ? `Uploading ${uploading === 1 ? "1 file" : `${uploading} files`}…` : "Upload files"}</span>
         <input type="file" multiple aria-label="Upload files" onChange={(e) => (void upload(e.currentTarget.files ?? []), (e.currentTarget.value = ""))} />
       </label>
       {files.length === 0 ? (
@@ -94,7 +94,7 @@ export function FilesDrawer({ id, files, root, onChanged }: {
                 </span>
               </button>
               {root && (
-                <a class="btn btn-ghost btn-icon" href={root + encodePath(f.path)} target="_blank" rel="noopener" title="Open" aria-label={`Open ${f.path}`}>
+                <a class="btn btn-ghost btn-icon" href={root + encodePath(f.path)} target="_blank" rel="noopener" title="Open file" aria-label={`Open ${f.path}`}>
                   <Icon name="external" />
                 </a>
               )}

@@ -60,7 +60,7 @@ export class JsonSocket {
     const id = `w${++this.seq}`;
     return new Promise((resolve, reject) => {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-        reject(new Error("not connected"));
+        reject(new Error("Not connected. Try again in a moment."));
         return;
       }
       this.pending.set(id, { resolve, reject });
@@ -114,7 +114,7 @@ export class JsonSocket {
       if (this.ws !== ws) return;
       this.ws = null;
       this.status = "closed";
-      for (const p of this.pending.values()) p.reject(new Error("connection closed"));
+      for (const p of this.pending.values()) p.reject(new Error("Connection lost. Try again."));
       this.pending.clear();
       this.emit();
       if (this.closed) return;

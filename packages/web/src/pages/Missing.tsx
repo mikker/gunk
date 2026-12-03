@@ -6,9 +6,9 @@ export function Missing({ what = "page" }: { what?: string }) {
     <main class="empty-page">
       <Logo size={48} />
       <h1>This {what} is gone</h1>
-      <p class="muted">Or it never existed. Either way, it's not here.</p>
+      <p class="muted">It was deleted, it expired, or the link is wrong.</p>
       <a href="/_/" onClick={(e) => linkClick(e, "/")}>
-        Back to the dashboard
+        All items
       </a>
     </main>
   );

@@ -3,7 +3,7 @@
 import type { OwnerItemMeta } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
-import { shortUntil } from "../lib/format";
+import { longDate, shortUntil } from "../lib/format";
 import { Button, toastError } from "../ui/kit";
 
 const TTLS = ["1h", "1d", "7d", "30d"];
@@ -30,7 +30,7 @@ export function DetailsPanel({ meta, onChange }: { meta: OwnerItemMeta; onChange
         <span>Keep</span>
         <div class="chips">
           <button type="button" class={`chip${meta.pinned ? " on" : ""}`} onClick={() => patch({ pinned: true, ttl: null })}>
-            Pinned
+            Forever
           </button>
           {TTLS.map((ttl) => (
             <button type="button" class="chip" onClick={() => patch({ pinned: false, ttl })}>
@@ -39,13 +39,11 @@ export function DetailsPanel({ meta, onChange }: { meta: OwnerItemMeta; onChange
           ))}
         </div>
       </div>
-      <p class="muted details-hint">
-        {meta.pinned
-          ? "Pinned: kept until you delete it."
-          : meta.expiresAt
-            ? `Expires in ${shortUntil(meta.expiresAt)} (${new Date(meta.expiresAt).toLocaleString()}).`
-            : "No expiry set."}
-      </p>
+      {!meta.pinned && (
+        <p class="muted details-hint">
+          {meta.expiresAt ? `Expires in ${shortUntil(meta.expiresAt)}, ${longDate(meta.expiresAt)}.` : "Doesn't expire."}
+        </p>
+      )}
       <label class="details-row">
         <span>Tags</span>
         <input

@@ -18,7 +18,6 @@ import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
 import { Icon } from "../ui/icons";
 import { Button, Popover, toastError } from "../ui/kit";
-import { AccessBadge } from "./AccessBadge";
 import { Missing } from "./Missing";
 
 type Pane = "preview" | "data";
@@ -109,7 +108,7 @@ export function ItemPage({ id }: { id: string }) {
           <Icon name="back" />
         </a>
         {meta ? <TitleInput meta={meta} onChange={setMeta} fresh={fresh} /> : <span class="title-input muted">…</span>}
-        <span class={`dot ${status}`} title={status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline; retrying"} />
+        <span class={`dot ${status}`} title={status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…"} />
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
         {session && <Peers session={session} sock={session.json} />}
@@ -120,8 +119,8 @@ export function ItemPage({ id }: { id: string }) {
                 variant="ghost"
                 class={meta.pinned || meta.expiresAt ? "is-on" : ""}
                 icon={meta.pinned ? "pin" : meta.expiresAt ? "hourglass" : "sliders"}
-                title="Pin, expiry and tags"
-                aria-label="Pin, expiry and tags"
+                title="Expiry and tags"
+                aria-label="Expiry and tags"
                 onClick={() => setPop(pop === "details" ? null : "details")}
               >
                 {meta.pinned ? null : meta.expiresAt ? shortUntil(meta.expiresAt) : null}
@@ -131,8 +130,14 @@ export function ItemPage({ id }: { id: string }) {
               <DetailsPanel meta={meta} onChange={onMeta} />
             </Popover>
             <span class="anchor" data-popover-anchor>
-              <Button variant="ghost" onClick={() => setPop(pop === "share" ? null : "share")} aria-expanded={pop === "share"}>
-                <AccessBadge access={meta.linkAccess} />
+              <Button
+                variant="ghost"
+                icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
+                class={meta.linkAccess === "none" ? "" : "is-on"}
+                title={meta.linkAccess === "none" ? "Private" : meta.linkAccess === "read" ? "Anyone with the link can view" : "Anyone with the edit link can edit"}
+                onClick={() => setPop(pop === "share" ? null : "share")}
+                aria-expanded={pop === "share"}
+              >
                 Share
               </Button>
             </span>
