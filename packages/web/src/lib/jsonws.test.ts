@@ -102,3 +102,18 @@ test("a 4003 close asks for a fresh capability and reconnects", async () => {
   expect(FakeWS.last!.url).toBe("ws://h/c/cap2/_ws");
   sock.close();
 });
+
+for (const code of [1001, 4004]) {
+  test(`a ${code} close means the item is gone: report it, never reconnect`, async () => {
+    const failures: [number, number | null][] = [];
+    const sock = new JsonSocket(async () => "ws://h/c/cap/_ws", (a, c) => failures.push([a, c]));
+    await Bun.sleep(0);
+    const first = FakeWS.last!;
+    first.open();
+    first.onclose?.({ code });
+    expect(failures).toEqual([[1, code]]);
+    await Bun.sleep(600);
+    expect(FakeWS.last).toBe(first);
+    sock.close();
+  });
+}

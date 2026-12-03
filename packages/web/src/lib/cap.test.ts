@@ -18,3 +18,25 @@ test("wsUrl maps the capability root to a socket URL", () => {
   expect(wsUrl("https://gunk.work/c/abc/", "_yjs")).toBe("wss://gunk.work/c/abc/_yjs");
   expect(wsUrl("http://127.0.0.1:8787/c/abc/", "_ws?subscribe=data")).toBe("ws://127.0.0.1:8787/c/abc/_ws?subscribe=data");
 });
+
+test("a 404 from /open marks the capability gone, once, and stops it", async () => {
+  const { Capability } = await import("./cap");
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: { code: "not_found", message: "no" } }), { status: 404 });
+  }) as unknown as typeof fetch;
+  try {
+    const cap = new Capability("x");
+    let gone = 0;
+    cap.onGone(() => gone++);
+    await expect(cap.refresh()).rejects.toThrow();
+    expect(cap.gone).toBe(true);
+    expect(gone).toBe(1);
+    await expect(cap.ensure()).rejects.toThrow();
+    expect(calls).toBe(1); // no more /open calls once gone
+  } finally {
+    globalThis.fetch = real;
+  }
+});

@@ -28,7 +28,10 @@ export class JsonSocket {
 
   constructor(
     private readonly url: () => Promise<string>,
-    /** Called after a failed (re)connect, so the owner can mint a fresh capability. */
+    /**
+     * Called after a failed (re)connect, so the owner can mint a fresh capability;
+     * with code 1001 or 4004 the item is gone, and the socket has stopped.
+     */
     private readonly onFailure: (attempts: number, code: number | null) => void = () => {},
   ) {
     void this.connect();
@@ -114,7 +117,13 @@ export class JsonSocket {
       for (const p of this.pending.values()) p.reject(new Error("connection closed"));
       this.pending.clear();
       this.emit();
-      if (this.closed || e.code === CLOSE.goingAway || e.code === CLOSE.notFound) return;
+      if (this.closed) return;
+      if (e.code === CLOSE.goingAway || e.code === CLOSE.notFound) {
+        // The item is gone: stop, and tell the owner.
+        this.closed = true;
+        this.onFailure(this.attempts + 1, e.code);
+        return;
+      }
       if (e.code === CLOSE.forbidden) {
         // Expired capability or a share change: get a fresh one, then reconnect at once.
         this.onFailure(this.attempts + 1, e.code);

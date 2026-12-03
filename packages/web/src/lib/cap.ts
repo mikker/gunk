@@ -3,7 +3,8 @@
 // file links all go through it, so it is refreshed ahead of expiry, after a share
 // change (which bumps accessVersion and fences HTTP), and on a failed reconnect.
 
-import { Api } from "./api";
+import { Api, ApiError } from "./api";
+import { isGoneError } from "./gone";
 
 /** Refresh this long before expiry; a short-lived capability, at 80% of its life. */
 export const REFRESH_AHEAD_MS = 5 * 60_000;
@@ -30,7 +31,10 @@ export class Capability {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inflight: Promise<CapState> | null = null;
   private listeners = new Set<(s: CapState) => void>();
+  private goneListeners = new Set<() => void>();
   private closed = false;
+  /** Set once `/open` answered 404 or 410: the item is gone, and nothing retries. */
+  gone = false;
 
   constructor(readonly itemId: string) {}
 
@@ -43,8 +47,15 @@ export class Capability {
     return () => void this.listeners.delete(f);
   }
 
+  /** Called once, when `/open` says the item is gone (404 or 410). */
+  onGone(f: () => void): () => void {
+    this.goneListeners.add(f);
+    return () => void this.goneListeners.delete(f);
+  }
+
   /** Mints a fresh capability (deduplicated while one is in flight). */
   refresh(): Promise<CapState> {
+    if (this.gone) return Promise.reject(new ApiError(410, "gone", "The item is gone."));
     if (this.inflight) return this.inflight;
     this.inflight = Api.open(this.itemId, "write")
       .then((r) => {
@@ -53,6 +64,15 @@ export class Capability {
         this.schedule();
         for (const l of this.listeners) l(s);
         return s;
+      })
+      .catch((e: unknown) => {
+        if (isGoneError(e) && !this.gone) {
+          this.gone = true;
+          const gone = [...this.goneListeners];
+          this.close();
+          for (const l of gone) l();
+        }
+        throw e;
       })
       .finally(() => {
         this.inflight = null;
@@ -71,6 +91,7 @@ export class Capability {
     this.closed = true;
     if (this.timer) clearTimeout(this.timer);
     this.listeners.clear();
+    this.goneListeners.clear();
   }
 
   private schedule(): void {
@@ -80,7 +101,7 @@ export class Capability {
   }
 
   private retryLater(): void {
-    if (this.closed) return;
+    if (this.closed || this.gone) return;
     this.timer = setTimeout(() => void this.refresh().catch(() => this.retryLater()), 30_000);
   }
 }

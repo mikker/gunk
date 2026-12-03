@@ -3,6 +3,7 @@
 import type { FileEntry, OwnerItemMeta } from "@toilet/shared";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Api, ApiError } from "../lib/api";
+import { isGoneError } from "../lib/gone";
 import { shortUntil } from "../lib/format";
 import { linkClick } from "../lib/router";
 import { DataPanel } from "../item/DataPanel";
@@ -47,8 +48,9 @@ export function ItemPage({ id }: { id: string }) {
         setFiles(r.files);
       })
       .catch((e) => {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 410)) setMissing(true);
-        else toastError(e);
+        if (isGoneError(e)) setMissing(true);
+        // A 401 is the app's to handle (login, or the session-expired banner).
+        else if (!(e instanceof ApiError && e.status === 401)) toastError(e);
       });
 
   useEffect(() => {
@@ -56,6 +58,8 @@ export function ItemPage({ id }: { id: string }) {
     const s = new ItemSession(id);
     let live = true;
     s.cap.onChange((c) => live && setRoot(c.root));
+    // Deleted while open: the session stops reconnecting; show the Missing view.
+    s.onGone(() => live && setMissing(true));
     s.start()
       .then(() => {
         if (!live) return;
@@ -64,7 +68,7 @@ export function ItemPage({ id }: { id: string }) {
         setSession(s);
       })
       .catch((e) => {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 410)) setMissing(true);
+        if (isGoneError(e)) setMissing(true);
         else toastError(e);
       });
     return () => {
