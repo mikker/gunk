@@ -1,5 +1,6 @@
 import { CLOSE, type Peer, type ServerMessage, type TextDelta } from "@toilet/shared";
 import { bool, int, str, UsageError } from "../args";
+import { ApiError } from "../client";
 import { type Command, type Ctx, itemRef, openCapability } from "../context";
 
 export const watch: Command = {
@@ -8,7 +9,8 @@ export const watch: Command = {
   summary: "Stream live changes: data ops, text deltas and presence (NDJSON with --json)",
   help:
     "Subscribes to everything unless some of --data/--text/--presence are given. --as shows you to peers by name.\n" +
-    "--count n exits after n messages following the hello. Reconnects on restarts; exits when access is revoked or the item is deleted.",
+    "--count n exits after n messages following the hello. Reconnects (with a fresh link) on restarts, network errors, share changes\n" +
+    "and link expiry; exits when the item is deleted or the server refuses a new link (403/404/410).",
   flags: {
     data: { type: "boolean" },
     text: { type: "boolean" },
@@ -28,26 +30,48 @@ export const watch: Command = {
 
     let seen = 0;
     let backoff = 500;
+    const wait = async (why: string) => {
+      ctx.io.stderr(`${why}; reconnecting in ${backoff / 1000}s…\n`);
+      await Bun.sleep(backoff);
+      backoff = Math.min(backoff * 2, 10_000);
+    };
     for (;;) {
-      const cap = await openCapability(client, item, { role: name ? "write" : "read", ttl: "1d" });
+      // A fresh owner capability every time: the last one may have expired or been fenced (4003).
+      let cap;
+      try {
+        cap = await openCapability(client, item, { role: name ? "write" : "read", ttl: "1d" });
+      } catch (e) {
+        if (!(e instanceof ApiError) || mintFailure(e) === "fatal") throw e;
+        await wait(e.message);
+        continue;
+      }
       const url = cap.url.replace(/^http/, "ws") + `_ws?subscribe=${subscribe}`;
       const end = await session(ctx, url, name, () => {
         seen++;
         return count !== undefined && seen >= count;
       }, () => (backoff = 500));
       if (end.done) return;
-      if (end.code === CLOSE.forbidden || end.code === CLOSE.notFound || end.code === CLOSE.goingAway) {
+      if (afterClose(end.code) === "exit") {
         throw new Error(`connection closed: ${closeReason(end.code)}${end.reason ? ` (${end.reason})` : ""}`);
       }
-      ctx.io.stderr(`disconnected (${end.code}); reconnecting…\n`);
-      await Bun.sleep(backoff);
-      backoff = Math.min(backoff * 2, 10_000);
+      await wait(`disconnected (${closeReason(end.code)}${end.reason ? `: ${end.reason}` : ""})`);
     }
   },
 };
 
+/** Minting a capability failed: retry (network, 5xx, 408, 429) or give up (the item is gone or ours no longer). */
+export function mintFailure(e: ApiError): "retry" | "fatal" {
+  if (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500) return "retry";
+  return "fatal";
+}
+
+/** A socket closed: only "item gone" ends a watch. 4003 (share change, expired link) re-mints. */
+export function afterClose(code: number): "reconnect" | "exit" {
+  return code === CLOSE.notFound || code === CLOSE.goingAway ? "exit" : "reconnect";
+}
+
 function closeReason(code: number): string {
-  if (code === CLOSE.forbidden) return "access revoked";
+  if (code === CLOSE.forbidden) return "access changed";
   if (code === CLOSE.notFound) return "item not found";
   if (code === CLOSE.goingAway) return "item deleted or expired";
   return `code ${code}`;
