@@ -68,20 +68,32 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
 }
 
 /**
- * /_/*: the built web UI from ASSETS, with the trusted CSP. Paths without a file
- * extension that ASSETS doesn't have fall back to /_/ (the SPA's index.html).
+ * /_/*: the built web UI from ASSETS, with the trusted CSP. A path ending in `/`
+ * is its `index.html`; paths without a file extension that ASSETS doesn't have
+ * fall back to /_/index.html (the SPA).
+ *
+ * ASSETS runs with `html_handling: "none"` (wrangler.jsonc), so we name
+ * `index.html` ourselves: the default `auto-trailing-slash` 307s
+ * `/_/index.html` to `/_/`, and celld can't serve `/_/` (it refuses every
+ * asset path with a trailing slash but `/`).
  */
 async function serveUi(c: Ctx): Promise<Response> {
   const m = c.request.method;
   if (m !== "GET" && m !== "HEAD") {
     return errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: "GET, HEAD" } });
   }
-  let res = await c.env.ASSETS.fetch(c.request);
-  const last = c.url.pathname.split("/").pop() ?? "";
-  if (res.status === 404 && !last.includes(".")) {
-    res = await c.env.ASSETS.fetch(new Request(new URL("/_/", c.url), { method: m }));
-  }
+  const path = c.url.pathname;
+  let res = await fetchAsset(c, path.endsWith("/") ? path + "index.html" : path);
+  const last = path.split("/").pop() ?? "";
+  if (res.status === 404 && !last.includes(".")) res = await fetchAsset(c, "/_/index.html");
   return withHeaders(res, UI_HEADERS);
+}
+
+/** ASSETS.fetch for `path`, keeping the request's method and headers (conditional, Range). */
+function fetchAsset(c: Ctx, path: string): Promise<Response> {
+  const url = new URL(c.url);
+  url.pathname = path;
+  return c.env.ASSETS.fetch(new Request(url, { method: c.request.method, headers: c.request.headers }));
 }
 
 function toErrorResponse(e: unknown): Response {

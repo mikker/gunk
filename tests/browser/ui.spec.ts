@@ -5,13 +5,7 @@ import { expect, test } from "@playwright/test";
 import { SECRETS } from "../lib/server";
 import { api, base } from "./env";
 
-// BUG (celld only): celld serves 404 for /_/ (ASSETS.fetch of the directory
-// index), and 307s /_/index.html back to /_/, so the web UI doesn't load at all.
-// `bun run smoke:celld` fails on main the same way. Owner: server/src/router.ts
-// (uiRoute's ASSETS.fetch) and wrangler.jsonc `assets`, or celld.
-const uiTest = process.env.TOILET_E2E_RUNTIME === "celld" ? test.fail : test;
-
-uiTest("log in, create a note, type, and the text reaches the API", async ({ page }) => {
+test("log in, create a note, type, and the text reaches the API", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {

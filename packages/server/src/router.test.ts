@@ -114,6 +114,39 @@ test("/_/ serves ASSETS with the trusted CSP", async () => {
   expect(r.headers.get("content-security-policy")).not.toContain("sandbox");
 });
 
+test("/_/ asks ASSETS for index.html by name; extensionless misses fall back to it", async () => {
+  // ASSETS as configured (html_handling "none"): exact paths only.
+  const files: Record<string, string> = { "/_/index.html": "index", "/_/app.js": "js" };
+  const asked: string[] = [];
+  const { env } = makeEnv();
+  env.ASSETS = {
+    fetch: async (req: Request) => {
+      const path = new URL(req.url).pathname;
+      asked.push(`${req.method} ${path}`);
+      const body = files[path];
+      return body === undefined ? new Response("nope", { status: 404 }) : new Response(req.method === "HEAD" ? null : body);
+    },
+  } as unknown as Fetcher;
+  const get = async (path: string, method = "GET") => {
+    const r = await call(env, path, { method });
+    return [r.status, await r.text()];
+  };
+  expect(await get("/_/")).toEqual([200, "index"]);
+  expect(await get("/_/items/x")).toEqual([200, "index"]);
+  expect(await get("/_/login")).toEqual([200, "index"]);
+  expect(await get("/_/app.js")).toEqual([200, "js"]);
+  expect((await get("/_/missing.js"))[0]).toBe(404);
+  expect(await get("/_/", "HEAD")).toEqual([200, ""]);
+  expect(asked).toEqual([
+    "GET /_/index.html",
+    "GET /_/items/x", "GET /_/index.html",
+    "GET /_/login", "GET /_/index.html",
+    "GET /_/app.js",
+    "GET /_/missing.js",
+    "HEAD /_/index.html",
+  ]);
+});
+
 test("API needs credentials", async () => {
   const { env } = makeEnv();
   expect((await call(env, "/api/items")).status).toBe(401);
