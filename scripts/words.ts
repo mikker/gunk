@@ -1,0 +1,21 @@
+// Word list for generated owner passwords (deploy-lib.ts passphrase): 256 short, distinct words.
+export const WORDS = [
+  "acorn", "actor", "adobe", "agent", "alarm", "album", "alley", "amber", "anchor", "angle", "apple", "apron", "arch", "arrow", "aspen", "atlas",
+  "attic", "autumn", "awning", "badge", "bagel", "baker", "bamboo", "banjo", "barn", "basil", "basket", "beach", "beacon", "bean", "beard",
+  "beaver", "bell", "bench", "berry", "bike", "birch", "biscuit", "bison", "blade", "blanket", "bloom", "board", "boat", "bonnet", "boot",
+  "bottle", "boulder", "bowl", "branch", "brass", "bread", "brick", "bridge", "brook", "broom", "bucket", "buffalo", "bugle", "bundle",
+  "butter", "button", "cabin", "cactus", "camel", "camera", "candle", "canoe", "canyon", "carbon", "carpet", "carrot", "castle", "cedar",
+  "cello", "chalk", "cherry", "chess", "chimney", "cider", "circle", "citrus", "clay", "cliff", "clock", "cloud", "clover", "coast", "cobalt",
+  "cocoa", "comet", "copper", "coral", "cotton", "cougar", "crane", "crater", "cricket", "crown", "crystal", "cup", "daisy", "dawn", "delta",
+  "denim", "desert", "diamond", "dingo", "dolphin", "domino", "donkey", "dragon", "drum", "dune", "eagle", "easel", "echo", "elbow", "ember",
+  "engine", "falcon", "fennel", "ferry", "fiddle", "field", "finch", "flannel", "flute", "forest", "fossil", "fox", "frost", "garden",
+  "garlic", "gazelle", "geyser", "ginger", "glacier", "glove", "goose", "granite", "grape", "gravel", "guitar", "hammock", "harbor",
+  "hazel", "hedge", "helmet", "heron", "hickory", "honey", "hornet", "igloo", "indigo", "iris", "island", "ivory", "jacket", "jasmine",
+  "jelly", "jungle", "kayak", "kettle", "kiwi", "koala", "ladder", "lagoon", "lantern", "lemon", "lentil", "lily", "lizard", "lobster",
+  "locket", "lotus", "maple", "marble", "meadow", "melon", "mitten", "moose", "mosaic", "moss", "mustard", "needle", "nest", "nickel",
+  "noodle", "nutmeg", "oasis", "ocean", "olive", "onion", "orbit", "orchid", "otter", "oyster", "paddle", "panda", "papaya", "parsley",
+  "pebble", "pelican", "pepper", "piano", "pickle", "pigeon", "pillow", "pine", "planet", "plum", "pocket", "pony", "poppy", "prairie",
+  "pretzel", "puffin", "pumpkin", "quartz", "quill", "rabbit", "radish", "raven", "reef", "ribbon", "river", "robin", "rocket", "saddle",
+  "saffron", "salmon", "sandal", "satin", "scarf", "shovel", "silver", "sketch", "sled", "sparrow", "spinach", "spruce", "squash",
+  "summit", "sunset", "swan", "tango", "teapot", "thistle", "thunder", "tiger", "timber", "tomato", "topaz", "trumpet", "tulip",
+] as const;

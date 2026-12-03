@@ -7,7 +7,7 @@
     "tests"
   ],
   "scripts": {
-    "typecheck": "bun run --filter '*' typecheck",
+    "typecheck": "bun run --filter '*' typecheck && tsc -p scripts",
     "test": "bun run --filter '*' test",
     "check": "bun run typecheck && bun run test",
     "build": "bun run --cwd packages/web build",
@@ -17,7 +17,9 @@
     "smoke": "bun run --cwd packages/server smoke",
     "smoke:celld": "bun run --cwd packages/server smoke:celld",
     "e2e": "bun run --cwd tests e2e",
-    "e2e:celld": "TOILET_E2E_RUNTIME=celld bun run --cwd tests e2e"
+    "e2e:celld": "TOILET_E2E_RUNTIME=celld bun run --cwd tests e2e",
+    "deploy:cloudflare": "bun scripts/deploy-cloudflare.ts",
+    "deploy:celld": "bun scripts/deploy-celld.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

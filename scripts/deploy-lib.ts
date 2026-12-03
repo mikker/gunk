@@ -1,0 +1,103 @@
+// Shared by deploy-cloudflare.ts and deploy-celld.ts: the deploy target, its
+// secrets file, and the deploy-time copy of packages/server/wrangler.jsonc.
+
+import { chmod, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { WORDS } from "./words";
+
+export const ROOT = join(import.meta.dir, "..");
+export const SERVER_DIR = join(ROOT, "packages/server");
+export const CONFIG_DIR = join(homedir(), ".config/toilet-store");
+
+export type Target = { domain: string; origin: string; secretsFile: string; dryRun: boolean; rest: string[] };
+
+/** --domain / TOILET_DOMAIN (default gunk.work), --origin / TOILET_PUBLIC_ORIGIN (default https://<domain>). */
+export function readTarget(extra: Record<string, { type: "string" | "boolean" }> = {}): Target & { values: Record<string, unknown> } {
+  const { values, positionals } = parseArgs({
+    options: {
+      domain: { type: "string" },
+      origin: { type: "string" },
+      "secrets-file": { type: "string" },
+      "dry-run": { type: "boolean" },
+      ...extra,
+    },
+    allowPositionals: true,
+  });
+  const domain = (values.domain as string | undefined) ?? process.env.TOILET_DOMAIN ?? "gunk.work";
+  const origin = ((values.origin as string | undefined) ?? process.env.TOILET_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
+  const secretsFile =
+    (values["secrets-file"] as string | undefined) ?? process.env.TOILET_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
+  return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
+}
+
+export type Secrets = { OWNER_PASSWORD: string; BOOTSTRAP_TOKEN: string; SIGNING_KEY: string };
+const SECRET_KEYS = ["OWNER_PASSWORD", "BOOTSTRAP_TOKEN", "SIGNING_KEY"] as const;
+
+/** Reads KEY=value lines from `path`, generates any secret that's missing, and writes the file back (mode 0600). */
+export async function ensureSecrets(path: string): Promise<Secrets> {
+  const file = Bun.file(path);
+  const existing = (await file.exists()) ? parseEnv(await file.text()) : {};
+  const generators: Record<(typeof SECRET_KEYS)[number], () => string> = {
+    OWNER_PASSWORD: passphrase,
+    BOOTSTRAP_TOKEN: () => `ts_${b64url(32)}`, // the API token shape: ts_ + 43 base64url chars
+    SIGNING_KEY: () => b64url(32),
+  };
+  const missing = SECRET_KEYS.filter((k) => !existing[k]);
+  for (const k of missing) existing[k] = generators[k]();
+  if (missing.length > 0) {
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await Bun.write(path, Object.entries(existing).map(([k, v]) => `${k}=${v}\n`).join(""));
+    console.log(`Generated ${missing.join(", ")} in ${path}`);
+  }
+  await chmod(path, 0o600);
+  return { OWNER_PASSWORD: existing.OWNER_PASSWORD!, BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!, SIGNING_KEY: existing.SIGNING_KEY! };
+}
+
+export function parseEnv(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split("\n")) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m) out[m[1]!] = m[2]!.replace(/^(['"])(.*)\1$/, "$2");
+  }
+  return out;
+}
+
+/** packages/server/wrangler.jsonc as an object. */
+export async function readBaseConfig(): Promise<Record<string, unknown>> {
+  return Bun.JSONC.parse(await Bun.file(join(SERVER_DIR, "wrangler.jsonc")).text()) as Record<string, unknown>;
+}
+
+/**
+ * Writes a deploy-time config beside wrangler.jsonc (so its relative paths
+ * still resolve), mode 0600 because it may hold secrets. Git-ignored:
+ * packages/server/wrangler.deploy.*.json.
+ */
+export async function writeDeployConfig(kind: string, config: Record<string, unknown>): Promise<string> {
+  const path = join(SERVER_DIR, `wrangler.deploy.${kind}.json`);
+  await Bun.write(path, `${JSON.stringify(config, null, 2)}\n`);
+  await chmod(path, 0o600);
+  return path;
+}
+
+export async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<void> {
+  console.log(`$ ${cmd.join(" ")}`);
+  const proc = Bun.spawn(cmd, { cwd: opts.cwd ?? ROOT, stdio: ["inherit", "inherit", "inherit"], env: { ...process.env, ...opts.env } });
+  const code = await proc.exited;
+  if (code !== 0) throw new Error(`${cmd[0]} exited with ${code}`);
+}
+
+export function buildWeb(): Promise<void> {
+  return run(["bun", "run", "--cwd", "packages/web", "build"]);
+}
+
+function b64url(bytes: number): string {
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
+}
+
+/** Five random words and a number: memorable, about 50 bits. */
+function passphrase(): string {
+  const pick = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0]! % n;
+  return [...Array.from({ length: 5 }, () => WORDS[pick(WORDS.length)]!), String(10 + pick(90))].join("-");
+}

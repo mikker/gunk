@@ -1,0 +1,40 @@
+#!/usr/bin/env bun
+// Deploys the server to a celld fleet bucket. celld has no secret store, so
+// the secrets go into `vars` of a deploy-time config copy.
+//
+//   bun run deploy:celld --bucket s3://BUCKET [--domain example.com] [--origin URL]
+//                        [--secrets-file PATH] [--dry-run] [-- …more celld deploy args]
+//
+// Env: CELLD_BUCKET (instead of --bucket), TOILET_DOMAIN, TOILET_PUBLIC_ORIGIN,
+// TOILET_SECRETS_FILE, plus celld's own (S3_ENDPOINT, AWS_REGION, AWS credentials).
+//
+// Secrets: ~/.config/toilet-store/<domain>.secrets, generated once if missing.
+// The copy is packages/server/wrangler.deploy.celld.json (git-ignored, mode
+// 0600), removed after the deploy.
+
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { buildWeb, ensureSecrets, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+
+const { origin, secretsFile, dryRun, rest, values } = readTarget({ bucket: { type: "string" } });
+const bucket = (values.bucket as string | undefined) ?? process.env.CELLD_BUCKET;
+if (!bucket && !dryRun) throw new Error("Pass --bucket s3://BUCKET (or set CELLD_BUCKET)");
+
+const secrets = await ensureSecrets(secretsFile);
+await buildWeb();
+
+const base = await readBaseConfig();
+const configPath = await writeDeployConfig("celld", {
+  ...base,
+  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...secrets },
+});
+
+try {
+  await run(["celld", "deploy", configPath, ...(bucket ? ["--bucket", bucket] : []), ...(dryRun ? ["--dry-run"] : []), ...rest], {
+    cwd: SERVER_DIR,
+    // celld bundles with esbuild from PATH; it's a devDependency of @toilet/server.
+    env: { PATH: `${join(SERVER_DIR, "node_modules/.bin")}:${process.env.PATH}` },
+  });
+} finally {
+  await rm(configPath, { force: true }); // it holds the secrets
+}
