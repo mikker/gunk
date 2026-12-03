@@ -7,6 +7,15 @@
 // Supported: ATX headings, paragraphs, fenced code, blockquotes, flat - * + and
 // 1. lists, horizontal rules, `code`, **bold**, *italic*/_italic_, ~~strike~~,
 // [links](url) and ![images](url).
+//
+// Bounded work: every regex scans only up to the next delimiter (no character
+// is rescanned from many starts), blockquotes nest at most MAX_QUOTE_DEPTH
+// deep, and input over MAX_MARKDOWN_BYTES isn't rendered at all.
+
+/** Deeper `>` levels are shown as literal text. */
+export const MAX_QUOTE_DEPTH = 32;
+/** Larger bodies get a "too large to preview" note instead. */
+export const MAX_MARKDOWN_BYTES = 256 * 1024;
 
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -35,24 +44,35 @@ function inline(src: string): string {
   };
   let s = src.replace(/\u0000/g, "");
   s = s.replace(/`([^`\n]+)`/g, (_m, c: string) => hold(`<code>${escapeHtml(c)}</code>`));
-  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt: string, url: string) => {
+  s = s.replace(/!\[([^[\]\n]*)\]\(([^()\s]+)\)/g, (m, alt: string, url: string) => {
     const safe = safeUrl(url);
     return safe ? hold(`<img alt="${escapeHtml(alt)}" src="${escapeHtml(safe)}">`) : m;
   });
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text: string, url: string) => {
+  s = s.replace(/\[([^[\]\n]+)\]\(([^()\s]+)\)/g, (m, text: string, url: string) => {
     const safe = safeUrl(url);
     return safe ? hold(`<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${escapeHtml(text)}</a>`) : m;
   });
   s = escapeHtml(s)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/~~(.+?)~~/g, "<del>$1</del>")
-    .replace(/(^|[^\w*])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
-    .replace(/(^|[^\w])_(?!\s)(.+?)_(?!\w)/g, "$1<em>$2</em>");
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
+    .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1<em>$2</em>")
+    .replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, "$1<em>$2</em>");
   // eslint-disable-next-line no-control-regex
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => held[Number(i)] ?? "");
+  // A held link may hold an earlier image (`[![alt](src)](href)`); each refers
+  // only to earlier ones, so this ends.
+  const restore = (t: string): string =>
+    t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => restore(held[Number(i)] ?? ""));
+  return restore(s);
 }
 
 export function renderMarkdown(md: string): string {
+  if (md.length > MAX_MARKDOWN_BYTES || new TextEncoder().encode(md).byteLength > MAX_MARKDOWN_BYTES) {
+    return `<p><em>This body is too large to preview here (over ${MAX_MARKDOWN_BYTES / 1024} KB).</em></p>`;
+  }
+  return renderBlocks(md, 0);
+}
+
+function renderBlocks(md: string, depth: number): string {
   // eslint-disable-next-line no-control-regex
   const lines = md.replace(/\r\n?/g, "\n").replace(/\u0000/g, "").split("\n");
   const out: string[] = [];
@@ -69,7 +89,7 @@ export function renderMarkdown(md: string): string {
     list = null;
   };
   const flushQuote = () => {
-    if (quote) out.push(`<blockquote>${renderMarkdown(quote.join("\n"))}</blockquote>`);
+    if (quote) out.push(`<blockquote>${renderBlocks(quote.join("\n"), depth + 1)}</blockquote>`);
     quote = null;
   };
   const flushAll = () => {
@@ -89,7 +109,7 @@ export function renderMarkdown(md: string): string {
       out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);
       continue;
     }
-    if (/^>\s?/.test(line)) {
+    if (depth < MAX_QUOTE_DEPTH && /^>\s?/.test(line)) {
       flushPara();
       flushList();
       (quote ??= []).push(line.replace(/^>\s?/, ""));

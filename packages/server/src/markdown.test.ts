@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { renderMarkdown, safeUrl } from "./markdown";
+import { MAX_MARKDOWN_BYTES, MAX_QUOTE_DEPTH, renderMarkdown, safeUrl } from "./markdown";
 
 test("raw HTML is escaped, never passed through", () => {
   const out = renderMarkdown('<script>alert(1)</script>\n\n<img src=x onerror="alert(1)">');
@@ -36,4 +36,38 @@ test("basic markup", () => {
   expect(out).toContain("<blockquote><p>quoted</p></blockquote>");
   expect(out).toContain("<hr>");
   expect(out).toContain('href="https://a.test/a_b_c"');
+});
+
+test("blockquotes nest at most MAX_QUOTE_DEPTH deep; deeper > is text", () => {
+  const html = renderMarkdown(">".repeat(20_000) + " <x>");
+  expect(html.match(/<blockquote>/g)?.length).toBe(MAX_QUOTE_DEPTH);
+  expect(html).toContain("&#62;".repeat(10));
+  expect(html).toContain("&#60;x&#62;");
+  expect(html).not.toContain("<x>");
+});
+
+test("inline markup takes linear time on adversarial input", () => {
+  const units = ["*a ", "_a ", "**a ", "~~a ", "[", "![", "[a](", "`a ", "*_~[`("];
+  for (const unit of units) {
+    const s = unit.repeat(Math.floor(MAX_MARKDOWN_BYTES / unit.length));
+    const t = performance.now();
+    renderMarkdown(s);
+    // Quadratic versions took 0.7-1.6 s on 120 KB; linear ones a few ms on 256 KB.
+    expect(performance.now() - t).toBeLessThan(250);
+  }
+});
+
+test("emphasis still renders, and can't cross its own delimiter", () => {
+  expect(renderMarkdown("*a* _b_ **c** ~~d~~")).toBe("<p><em>a</em> <em>b</em> <strong>c</strong> <del>d</del></p>");
+  expect(renderMarkdown("**a*b**")).toBe("<p>**a*b**</p>");
+  expect(renderMarkdown("[![i](/i.png)](/x)")).toBe('<p><a href="/x" rel="noopener noreferrer"><img alt="i" src="/i.png"></a></p>');
+});
+
+test("bodies over MAX_MARKDOWN_BYTES get a note, not a render", () => {
+  const html = renderMarkdown("<b>x</b>".repeat(MAX_MARKDOWN_BYTES / 8 + 1));
+  expect(html).toContain("too large to preview");
+  expect(html).not.toContain("x</b>");
+  // Counted in bytes: multi-byte characters count fully.
+  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 + 1))).toContain("too large to preview");
+  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 - 1))).not.toContain("too large to preview");
 });
