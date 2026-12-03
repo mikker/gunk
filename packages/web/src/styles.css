@@ -163,10 +163,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .loading { color: var(--muted); padding: 40px; text-align: center; }
 
 /* Logo */
-.logo-blob { fill: #9fd16b; stroke: currentColor; stroke-width: 4; stroke-linejoin: round; }
-.logo-shine { fill: #ffffff; opacity: 0.85; }
+.logo-blob { fill: #1ab069; }
+.logo-shine { fill: #ffffff; opacity: 0.9; }
 @media (prefers-color-scheme: dark) {
-  .logo-blob { fill: #86bd4f; }
+  .logo-blob { fill: #25c07a; }
 }
 .brand:hover .logo { transform: rotate(-12deg); }
 .logo { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
