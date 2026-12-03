@@ -296,6 +296,28 @@ test("an ro token can read but not write", async () => {
   expect((await call(env, "/api/tokens", { headers: auth })).status).toBe(403);
 });
 
+test("an ro token can open a read capability, never a write one", async () => {
+  const { env, tokens } = makeEnv();
+  const { item } = await createItem(env);
+  const ro = mintApiToken();
+  tokens.set(await hashApiToken(ro), { id: "tok_ro2", name: "ro2", scope: "ro", actor: "token:ro2", createdAt: "", lastUsedAt: null });
+  const open = (body: unknown) =>
+    call(env, `/api/items/${item.id}/open`, { method: "POST", headers: { Authorization: `Bearer ${ro}` }, body: JSON.stringify(body) });
+  const byDefault = await open({});
+  expect(byDefault.status).toBe(200);
+  const got = (await byDefault.json()) as { url: string; role: string };
+  expect(got.role).toBe("read");
+  expect(got.url).toStartWith(`${ORIGIN}/c/`);
+  expect((await open({ role: "read", ttl: "10m" })).status).toBe(200);
+  const write = await open({ role: "write" });
+  expect(write.status).toBe(403);
+  expect(((await write.json()) as { error: { code: string } }).error.code).toBe("read_only");
+  // The capability reads but can't write.
+  const root = new URL(got.url).pathname;
+  expect((await call(env, `${root}_data`)).status).toBe(200);
+  expect((await call(env, `${root}_data/x`, { method: "PUT", body: "1" })).status).toBe(403);
+});
+
 test("item CRUD with the bootstrap token", async () => {
   const { env } = makeEnv();
   const { item } = await createItem(env, { body: "# hi", data: { a: 1 }, tags: ["x"] });

@@ -11,7 +11,7 @@
 //   PATCH  /api/items/:item          { item }
 //   DELETE /api/items/:item          202 { deletingAt }
 //   POST   /api/items/:item/share    { item, viewUrl, editUrl }   (a URL is null while that link is inactive)
-//   POST   /api/items/:item/open     { url, expiresAt, role }
+//   POST   /api/items/:item/open     { url, expiresAt, role }   (ro tokens: role "read" only)
 //   GET    /api/items/:item/history  HistoryEntry[]
 //   POST   /api/items/:item/restore  { textRev, dataRev }
 //   PUT    /api/items/:item/files/*  { file: FileEntry, summary }
@@ -80,9 +80,9 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   }
 
   const p = await authenticate(c);
-  if (c.request.method !== "GET" && c.request.method !== "HEAD" && p.scope === "ro") {
-    throw new ToiletError("read_only", "this token is read-only");
-  }
+  // ro tokens may only read; POST …/open is a read when it mints a read capability (openItem checks the role).
+  const reads = c.request.method === "GET" || c.request.method === "HEAD" || route.name === "item.open";
+  if (!reads && p.scope === "ro") throw new ToiletError("read_only", "this token is read-only");
 
   switch (route.name) {
     case "tokens.create":
