@@ -19,17 +19,15 @@ import { mediaUploads, type UploadProgress } from "./uploads";
 // the HTML, CSS and JavaScript modes for embedded code, tripling the bundle.
 const markdown = new Language(defineLanguageFacet({ commentTokens: { block: { open: "<!--", close: "-->" } } }), parser.configure(GFM), [], "markdown");
 
-// Sizes and faces come from styles.css tokens (they inherit into the shadow root),
-// so the editor and the preview set headings alike.
+// Headings are the body size in bold, as in the preview; colours come from
+// styles.css tokens, which inherit into the shadow root.
 const highlight = HighlightStyle.define([
-  { tag: t.heading1, fontSize: "var(--h1-size)", fontWeight: "var(--heading-weight)", fontFamily: "var(--heading-font)" },
-  { tag: t.heading2, fontSize: "var(--h2-size)", fontWeight: "var(--heading-weight)", fontFamily: "var(--heading-font)" },
-  { tag: [t.heading3, t.heading4, t.heading5, t.heading6], fontWeight: "var(--heading-weight)", fontFamily: "var(--heading-font)" },
-  { tag: t.strong, fontWeight: "var(--heading-weight)" },
+  { tag: [t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], fontWeight: "var(--bold)" },
+  { tag: t.strong, fontWeight: "var(--bold)" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   { tag: [t.link, t.url], color: "var(--accent)" },
-  { tag: t.monospace, fontFamily: "var(--mono)", color: "var(--code)" },
+  { tag: t.monospace, fontFamily: "var(--mono)" },
   { tag: [t.processingInstruction, t.meta, t.quote, t.contentSeparator], color: "var(--muted)" },
 ]);
 
@@ -37,7 +35,7 @@ const theme = EditorView.theme({
   // Inside the shadow root: these stand in for styles.css.
   "&": { height: "100%", fontSize: "var(--doc-size)", backgroundColor: "transparent", color: "var(--text)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--doc-font)", lineHeight: "var(--doc-leading)", padding: "24px 0 40vh" },
+  ".cm-scroller": { fontFamily: "var(--font)", lineHeight: "var(--doc-leading)", padding: "24px 0 40vh" },
   ".cm-content": { maxWidth: "var(--measure)", margin: "0 auto", padding: "0 28px", caretColor: "var(--accent)" },
   ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--selection) !important" },

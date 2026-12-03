@@ -54,7 +54,7 @@ export function Popover({ open, onClose, children, align = "right", class: cls }
 
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T;
-  options: { value: T; label: ComponentChildren; title?: string }[];
+  options: { value: T; label: string; title?: string }[];
   onChange: (v: T) => void;
   label: string;
 }) {
@@ -67,6 +67,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           aria-checked={o.value === value}
           class={o.value === value ? "on" : ""}
           title={o.title}
+          data-label={o.label}
           onClick={() => onChange(o.value)}
         >
           {o.label}

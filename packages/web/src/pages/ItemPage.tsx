@@ -175,10 +175,10 @@ export function ItemPage({ id }: { id: string }) {
         <section class="pane-editor">{session ? <Editor session={session} files={files} onUploaded={reload} onProgress={setUploading} /> : <p class="loading">Loading…</p>}</section>
         <section class="pane-side">
           <div class="tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>
+            <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
               Preview
             </button>
-            <button type="button" role="tab" aria-selected={pane === "data"} onClick={() => setPane("data")}>
+            <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
               Data
             </button>
           </div>
