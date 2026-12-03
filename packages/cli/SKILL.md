@@ -18,8 +18,12 @@ to run `toilet login <url>`, or set `TOILET_URL` and `TOILET_TOKEN`.
 ```sh
 toilet push ./app --read --title "Retro board"   # creates the item, uploads every file, prints links
 toilet push ./app --id <item> --sync             # update it; --sync deletes remote files missing locally
+toilet push ./app --id <item> --sync --dry-run   # list what would be uploaded and deleted, change nothing
 toilet push report.html                          # one file lands at its basename
 ```
+
+Without `--sync`, `push` overlays: remote files missing locally stay. `--sync` only works on a folder and prints what
+it deleted (`deleted` in `--json`). Symlinks that lead outside the folder are skipped with a warning.
 
 `push` prints an `open:` owner link (expires in 1 h) and, when shared, `view:`/`edit:` links: give the user those. Files
 are served under the item's root (`/s/<token>/…`), so **use relative paths** (`./app.js`, Vite `base: './'`); only
@@ -76,7 +80,9 @@ Missing parent objects are created. Replacing an **object or the root** with `se
 `textRev` and `dataRev` only grow. The server snapshots body + data at most every 10 minutes before a write:
 `toilet history <item>` lists them, `toilet restore <item> <historyId>` brings one back (and is itself undoable).
 `toilet watch <item>` streams data ops, text deltas and presence as lines (`--json`: NDJSON of the protocol messages;
-`--data`/`--text`/`--presence` to filter, `--count n` to stop after n, `--as <name>` to show up to peers).
+`--data`/`--text`/`--presence` to filter, `--count n` to stop after n, `--as <name>` to show up to peers). It
+reconnects by itself after restarts, network errors, share changes and link expiry, and exits only when the item is
+deleted or the server refuses a new link.
 
 ## Sharing
 
@@ -99,4 +105,7 @@ that. Use a TTL for scratch and throwaway shares; pin what the user wants to kee
 ## Moving items
 
 `toilet export <item> out.tar` writes `meta.json`, `body.md`, `data.json`, `files/…`; `toilet import out.tar` creates
-a new item from it (new links), or `--id <item>` overwrites an existing one's body, data and files.
+a new item from it. **An import is private** (link access `none`) unless you pass `--read`/`--write`, or
+`--keep-sharing` to restore the export's link access (with new links: the old ones never carry over).
+`--id <item>` imports into an existing item instead: it overwrites the body and data but **overlays files** (the
+archive's are uploaded, the item's others stay); add `--sync` to also delete files the archive doesn't have.

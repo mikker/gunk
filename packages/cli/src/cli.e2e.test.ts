@@ -2,7 +2,7 @@
 // drives the real CLI against it as a subprocess.
 
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,10 +17,11 @@ let work: string;
 let server: ReturnType<typeof Bun.spawn> | null = null;
 let serverOutput = "";
 
-beforeAll(async () => {
-  work = await mkdtemp(join(tmpdir(), "toilet-e2e-"));
-  const envFile = join(work, "dev.vars");
-  await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=ts_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
+let envFile: string;
+
+/** Boots `wrangler dev` on `port` with state in `work/state` (kept across restarts). */
+async function startServer(): Promise<void> {
+  serverOutput = "";
   const wrangler = join(serverDir, "node_modules/.bin/wrangler");
   server = Bun.spawn(
     [wrangler, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(work, "state"), "--env-file", envFile],
@@ -44,11 +45,23 @@ beforeAll(async () => {
       throw new Error(`wrangler dev exited (${c})\n${serverOutput}`);
     }),
   ]);
+}
+
+async function stopServer(): Promise<void> {
+  server?.kill();
+  await server?.exited;
+  server = null;
+}
+
+beforeAll(async () => {
+  work = await mkdtemp(join(tmpdir(), "toilet-e2e-"));
+  envFile = join(work, "dev.vars");
+  await Bun.write(envFile, `OWNER_PASSWORD=${PASSWORD}\nBOOTSTRAP_TOKEN=ts_e2e_bootstrap\nSIGNING_KEY=e2e-signing-key-0123456789abcdef0123456789\n`);
+  await startServer();
 }, 120_000);
 
 afterAll(async () => {
-  server?.kill();
-  await server?.exited;
+  await stopServer();
   await rm(work, { recursive: true, force: true });
 });
 
@@ -94,6 +107,10 @@ test(
     const config = await Bun.file(join(work, "config.json")).json();
     expect(config.default).toBe("local");
     expect(config.servers.local.token).toStartWith("ts_");
+    // an existing token, from stdin
+    const viaStdin = await ok(["login", base, "--token-stdin", "--name", "stdin", "--json"], { stdin: config.servers.local.token + "\n" });
+    expect(viaStdin.json).toMatchObject({ name: "stdin", url: base, default: false });
+    expect((await Bun.file(join(work, "config.json")).json()).servers.stdin.token).toBe(config.servers.local.token);
 
     // new
     const created = await ok(["new", "E2E note", "--body", "# Hello\n\nworld", "--data", '{"n":1}', "--tag", "e2e", "--json"]);
@@ -142,7 +159,14 @@ test(
     await Bun.write(join(app, "index.html"), '<!doctype html><script src="/_sdk.js"></script><h1>E2E app</h1>');
     await Bun.write(join(app, "assets", "app.js"), "console.log(1)");
     await Bun.write(join(app, "notes", "a b.md"), "# spaced");
+    // symlinks out of the folder, and a cycle: none of it is uploaded
+    await Bun.write(join(work, "secret", "id_rsa"), "PRIVATE KEY");
+    await symlink("../secret/id_rsa", join(app, "leak.txt"));
+    await symlink("../secret", join(app, "secretdir"));
+    await symlink(".", join(app, "self"));
     const pushed = await ok(["push", app, "--read", "--title", "E2E app", "--json"]);
+    expect(pushed.stderr).toContain("skipping leak.txt: symlink leads outside");
+    expect(pushed.stderr).toContain("skipping secretdir: symlink leads outside");
     const appId: string = pushed.json.id;
     expect(pushed.json).toMatchObject({ created: true, deleted: [] });
     expect(pushed.json.files.map((f: { path: string }) => f.path)).toEqual(["assets/app.js", "index.html", "notes/a b.md"]);
@@ -157,8 +181,23 @@ test(
     // push again with --sync after removing a file locally
     await rm(join(app, "notes"), { recursive: true });
     await Bun.write(join(app, "index.html"), "<h1>v2</h1>");
+    // --sync is for folders only
+    const fileSync = await toilet(["push", join(app, "index.html"), "--id", appId, "--sync"]);
+    expect(fileSync.code).toBe(2);
+    expect(fileSync.stderr).toContain("--sync needs a folder");
+    // --dry-run lists, changes nothing
+    const dry = await ok(["push", app, "--id", appId, "--sync", "--dry-run", "--json"]);
+    expect(dry.json).toMatchObject({ dryRun: true, id: appId, deletes: ["notes/a b.md"] });
+    expect(dry.json.uploads.map((f: { path: string }) => f.path)).toEqual(["assets/app.js", "index.html"]);
+    expect((await ok(["push", app, "--dry-run"])).stdout).toContain("Dry run: would create an item: upload 2 files");
+    expect(await (await fetch(pushed.json.viewUrl)).text()).toContain("E2E app");
+    expect((await ok(["get", appId, "--json"])).json.item.fileCount).toBe(3);
     const synced = await ok(["push", app, "--id", appId, "--sync", "--json"]);
     expect(synced.json).toMatchObject({ created: false, deleted: ["notes/a b.md"] });
+    await Bun.write(join(app, "gone.txt"), "x");
+    await ok(["push", app, "--id", appId]);
+    await rm(join(app, "gone.txt"));
+    expect((await ok(["push", app, "--id", appId, "--sync"])).stdout).toContain("deleted gone.txt");
     expect(synced.json.item.fileCount).toBe(2);
     expect(await (await fetch(pushed.json.viewUrl)).text()).toContain("v2");
 
@@ -203,7 +242,8 @@ test(
     expect(code).toBe(0);
     expect(JSON.parse(lines[1]!)).toMatchObject({ type: "op", op: "merge", path: "", value: { watched: true } });
 
-    // export → import
+    // export → import (the source is shared; an import is private unless --keep-sharing)
+    const sharedAgain = await ok(["share", appId, "--read", "--json"]);
     const tarPath = join(work, "app.tar");
     const exported = await ok(["export", appId, tarPath, "--json"]);
     expect(exported.json.files).toBe(2);
@@ -213,17 +253,40 @@ test(
     const copyId: string = imported.json.id;
     expect(copyId).not.toBe(appId);
     expect(imported.json.item).toMatchObject({ title: "E2E app", fileCount: 2, linkAccess: "none" });
+    expect(imported.json.viewUrl).toBeNull();
     const copyOpen = await ok(["open", copyId, "--print", "--read", "--json"]);
     expect(await (await fetch(copyOpen.json.url)).text()).toContain("v2");
+    const keptShare = await ok(["import", tarPath, "--keep-sharing", "--json"]);
+    expect(keptShare.json.item.linkAccess).toBe("read");
+    expect(keptShare.json.viewUrl).toStartWith(`${base}/s/`);
+    expect(keptShare.json.viewUrl).not.toBe(sharedAgain.json.viewUrl);
+    expect(await (await fetch(keptShare.json.viewUrl)).text()).toContain("v2");
+    expect((await toilet(["import", tarPath, "--keep-sharing", "--read"])).code).toBe(2);
+    await ok(["rm", keptShare.json.id]);
 
     // export a note and import it over another item with --id
     const noteTar = join(work, "note.tar");
     await ok(["export", id, noteTar]);
     const target = (await ok(["new", "target", "--body", "old", "--json"])).json.item.id as string;
+    await Bun.write(join(work, "extra.txt"), "extra");
+    await ok(["push", join(work, "extra.txt"), "--id", target]);
     await ok(["import", noteTar, "--id", target]);
     const after = await ok(["get", target, "--json"]);
     expect(after.json.body).toBe("# Rewritten\n");
     expect(after.json.data).toMatchObject({ n: 1, watched: true });
+    expect(after.json.files.map((f: { path: string }) => f.path)).toEqual(["extra.txt"]); // overlaid: kept
+    const replaced = await ok(["import", noteTar, "--id", target, "--sync", "--json"]);
+    expect(replaced.json.deleted).toEqual(["extra.txt"]);
+    expect((await ok(["get", target, "--json"])).json.files).toEqual([]);
+
+    // a null data root survives export → import
+    const nul = (await ok(["new", "null data", "--json"])).json.item.id as string;
+    await ok(["set", nul, "/", "null", "--force"]);
+    const nulTar = join(work, "null.tar");
+    await ok(["export", nul, nulTar]);
+    expect(await Bun.$`tar -xOf ${nulTar} data.json`.text()).toBe("null\n");
+    const nulCopy = (await ok(["import", nulTar, "--json"])).json.id as string;
+    expect((await ok(["get", nulCopy, "--json"])).json.data).toBeNull();
 
     // history and restore
     const hist = await ok(["history", id, "--json"]);
@@ -254,4 +317,77 @@ test(
     expect(["gone", "not_found"]).toContain(JSON.parse(gone.stderr).error.code);
   },
   150_000,
+);
+
+/** `toilet watch …` in the background, its stdout lines and stderr collected. */
+function spawnWatch(args: string[]) {
+  const p = Bun.spawn(["bun", mainTs, "watch", ...args], {
+    cwd: work,
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { PATH: process.env.PATH ?? "", HOME: work, TOILET_CONFIG: join(work, "config.json") },
+  });
+  const w = { proc: p, lines: [] as string[], stderr: "", done: Promise.resolve() };
+  const pump = async (stream: ReadableStream<Uint8Array>, onText: (t: string) => void) => {
+    const d = new TextDecoder();
+    for await (const c of stream) onText(d.decode(c));
+  };
+  let buf = "";
+  w.done = Promise.all([
+    pump(p.stdout, (t) => {
+      buf += t;
+      const parts = buf.split("\n");
+      buf = parts.pop()!;
+      w.lines.push(...parts.filter(Boolean));
+    }),
+    pump(p.stderr, (t) => void (w.stderr += t)),
+  ]).then(() => {});
+  return w;
+}
+
+async function until(cond: () => boolean, what: string, ms = 30_000): Promise<void> {
+  for (let t = 0; t < ms; t += 100) {
+    if (cond()) return;
+    await Bun.sleep(100);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+test(
+  "watch keeps going through a share change and a server restart",
+  async () => {
+    if (!(await Bun.file(join(work, "config.json")).exists())) await ok(["login", base, "--password-stdin"], { stdin: PASSWORD });
+    const id = (await ok(["new", "watched", "--json"])).json.item.id as string;
+    const w = spawnWatch([id, "--json", "--data", "--count", "3"]);
+    try {
+      const hellos = () => w.lines.filter((l) => JSON.parse(l).type === "hello").length;
+      const ops = () => w.lines.filter((l) => JSON.parse(l).type === "op").length;
+      await until(() => hellos() === 1, "the first hello");
+      await ok(["merge", id, "", '{"a":1}']);
+      await until(() => ops() === 1, "the first op");
+
+      // A share change fences sockets (4003): watch mints a new link and carries on.
+      await ok(["share", id, "--read"]);
+      await until(() => hellos() === 2, "a hello after the share change");
+      expect(w.stderr).toContain("access changed");
+      await ok(["merge", id, "", '{"b":2}']);
+      await until(() => ops() === 2, "an op after the share change");
+
+      // The server goes away (ECONNREFUSED while minting) and comes back: watch reconnects.
+      await stopServer();
+      await until(() => /reconnecting/.test(w.stderr.split("access changed").at(-1)!), "a reconnect attempt");
+      await Bun.sleep(1_000);
+      expect(w.proc.exitCode).toBeNull();
+      await startServer();
+      await until(() => hellos() === 3, "a hello after the restart", 60_000);
+      await ok(["merge", id, "", '{"c":3}']);
+      const code = await Promise.race([w.proc.exited, Bun.sleep(15_000).then(() => "timeout" as const)]);
+      expect(code).toBe(0);
+      expect(w.stderr).not.toContain("toilet:"); // no error on the way
+    } finally {
+      w.proc.kill();
+      await w.done;
+    }
+  },
+  180_000,
 );

@@ -61,3 +61,31 @@ test("every PLAN §7 command exists, and help works", async () => {
   expect(await main(["ls"], io, { TOILET_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
 });
+
+test("watch: which failures reconnect and which end it", async () => {
+  const { afterClose, mintFailure } = await import("./commands/watch");
+  const { ApiError } = await import("./client");
+  expect(afterClose(4003)).toBe("reconnect"); // share change or expired capability: mint a new one
+  expect(afterClose(1006)).toBe("reconnect");
+  expect(afterClose(1012)).toBe("reconnect");
+  expect(afterClose(4004)).toBe("exit");
+  expect(afterClose(1001)).toBe("exit");
+  expect(mintFailure(new ApiError(0, "network", "ECONNREFUSED"))).toBe("retry");
+  expect(mintFailure(new ApiError(503, "unavailable", "x"))).toBe("retry");
+  expect(mintFailure(new ApiError(429, "rate_limited", "x"))).toBe("retry");
+  for (const s of [401, 403, 404, 410]) expect(mintFailure(new ApiError(s, "x", "x"))).toBe("fatal");
+});
+
+test("login: --token-stdin is exclusive with --token and --password-stdin, and needs a token", async () => {
+  let err = "";
+  const io = { stdout: () => {}, stderr: (s: string) => void (err += s), stdin: async () => "  \n", isTTY: false };
+  const env = { TOILET_CONFIG: "/nonexistent/c.json" };
+  expect(await main(["login", "http://127.0.0.1:1", "--token-stdin", "--token", "x"], io, env)).toBe(2);
+  expect(err).toContain("use only one of --token, --token-stdin");
+  err = "";
+  expect(await main(["login", "http://127.0.0.1:1", "--token-stdin"], io, env)).toBe(2);
+  expect(err).toContain("empty token");
+  let out = "";
+  await main(["login", "--help"], { ...io, stdout: (s: string) => void (out += s) }, env);
+  expect(out).toContain("prefer --token-stdin");
+});
