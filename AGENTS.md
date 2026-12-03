@@ -75,6 +75,37 @@ bun run dev:celld      # celld dev,    http://127.0.0.1:9876 (add -- --port N)
 Both read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
 `BOOTSTRAP_TOKEN` and `SIGNING_KEY`.
 
+## Deploying
+
+Production is **https://gunk.work** on Cloudflare Workers (PLAN §4.6). Both
+deploy scripts keep the committed `wrangler.jsonc` celld-compatible: they write
+a git-ignored deploy-time copy, `packages/server/wrangler.deploy.<kind>.json`,
+beside it and deploy that.
+
+```bash
+bun run deploy:cloudflare                      # gunk.work
+bun run deploy:cloudflare --domain example.com # or TOILET_DOMAIN; --origin / TOILET_PUBLIC_ORIGIN
+bun run deploy:cloudflare --dry-run            # build and package only
+bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
+```
+
+- **Secrets** live in `~/.config/toilet-store/<domain>.secrets` (mode 0600,
+  `KEY=value`; `--secrets-file` or `TOILET_SECRETS_FILE` to change it). A
+  missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
+  once; existing values are never changed, so redeploys are safe. Never commit
+  or print them.
+- **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
+  and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
+  `~/.config/toilet-store/cloudflare.env`. It builds the web UI, adds
+  `account_id`, a custom-domain route, `PUBLIC_ORIGIN` and `observability`
+  to the copy, creates the R2 bucket if missing, and runs `wrangler deploy
+  --secrets-file`, so the secrets ship with the version as Worker secrets.
+  Logs: `wrangler tail -c packages/server/wrangler.deploy.cloudflare.json`.
+  `bun run deploy` in `packages/server` runs the same script.
+- **celld** (`scripts/deploy-celld.ts`) puts the secrets and `PUBLIC_ORIGIN`
+  into `vars` of the copy (celld has no secret store), runs `celld deploy`,
+  and deletes the copy afterwards. Run the nodes as in "celld" below.
+
 ## Web UI (`packages/web`)
 
 - **Build output is not committed.** `packages/server/public/_/` is
@@ -147,11 +178,12 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   `secret put`. Only `vars` from the config reach the Worker, so a production
   celld deploy must inject `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` and
   `SIGNING_KEY` into `vars` of a deploy-time copy of `wrangler.jsonc` that is
-  never committed. (Open: a `scripts/celld-deploy` that does this.)
-  `PUBLIC_ORIGIN` isn't secret and can go in the same `vars`.
+  never committed. `bun run deploy:celld` does this (see "Deploying").
+  `PUBLIC_ORIGIN` isn't secret and goes in the same `vars`.
 - **`BOOTSTRAP_TOKEN` never expires.** It stays a valid admin token for as
-  long as it is set; rotate it by changing the value (`wrangler secret put`,
-  or the celld deploy-time `vars`) and redeploying.
+  long as it is set; rotate it by changing its line in the secrets file
+  (`~/.config/toilet-store/<domain>.secrets`, or delete the line to have a new
+  one generated) and redeploying.
 
 **Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):
 
