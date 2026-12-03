@@ -1,4 +1,4 @@
-/* Gunk: minimal, warm paper, porcelain blue. Light and dark. */
+/* Gunk: minimal, warm neutrals, blue accent, a green blob. Light and dark. */
 
 :root {
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -163,13 +163,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .loading { color: var(--muted); padding: 40px; text-align: center; }
 
 /* Logo */
-.logo-body { fill: #f4efe4; stroke: currentColor; stroke-width: 4; }
-.logo-sheet { fill: #f4efe4; }
-.logo-end { fill: #ffffff; stroke: currentColor; stroke-width: 4; }
-.logo-core { fill: currentColor; }
+.logo-blob { fill: #9fd16b; stroke: currentColor; stroke-width: 4; stroke-linejoin: round; }
+.logo-shine { fill: #ffffff; opacity: 0.85; }
 @media (prefers-color-scheme: dark) {
-  .logo-body, .logo-sheet { fill: #3a3833; }
-  .logo-end { fill: #4a4740; }
+  .logo-blob { fill: #86bd4f; }
 }
 .brand:hover .logo { transform: rotate(-12deg); }
 .logo { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }

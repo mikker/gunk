@@ -138,11 +138,11 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       </div>
 
       {visible === null ? (
-        <p class="loading">Unrolling…</p>
+        <p class="loading">Loading…</p>
       ) : visible.length === 0 ? (
         <div class="empty">
           <Logo size={40} />
-          <p>{filtered ? "Nothing matches. Try a looser filter." : "Fresh roll, nothing on it yet."}</p>
+          <p>{filtered ? "Nothing matches. Try a looser filter." : "No gunk yet. Make a note, or push something with the CLI."}</p>
           {!filtered && (
             <Button variant="primary" icon="plus" onClick={newNote}>
               New note
@@ -213,7 +213,7 @@ function Row({ item, onChange, onDeleted, onTag }: {
 
   const remove = async () => {
     const ok = await confirmDialog({
-      title: `Flush “${item.title || "Untitled"}”?`,
+      title: `Delete “${item.title || "Untitled"}”?`,
       body: "Its body, data and files are deleted for good, and its links stop working.",
       confirm: "Delete",
       danger: true,
@@ -222,7 +222,7 @@ function Row({ item, onChange, onDeleted, onTag }: {
     try {
       await Api.remove(item.id);
       onDeleted();
-      toast("Flushed");
+      toast("Deleted");
     } catch (e) {
       toastError(e);
     }

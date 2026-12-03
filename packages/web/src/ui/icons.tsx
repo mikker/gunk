@@ -76,14 +76,15 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** The mark: a paper roll, seen from the side. */
+/** The mark: a blob of gunk, dripping. */
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg class="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <path class="logo-sheet" d="M14 14h32v36H14z" />
-      <rect class="logo-body" x="8" y="14" width="40" height="36" rx="6" />
-      <ellipse class="logo-end" cx="48" cy="32" rx="10" ry="18" />
-      <ellipse class="logo-core" cx="48" cy="32" rx="3.5" ry="6" />
+      <path
+        class="logo-blob"
+        d="M10 32C10 18.7 19.8 9 32 9s22 9.7 22 23v10.5c0 3.6-3.9 5-5.9 2.4-1.6-2.1-4.6-1.2-4.6 1.5V52c0 4.2-6.5 4.2-6.5 0v-5.5c0-2.8-3.6-3.3-4.6-.8-1.3 3.4-7 3.1-7-.7 0-2.6-3.1-3.8-5-1.9-2.6 2.6-8.4 1.3-8.4-3.3z"
+      />
+      <ellipse class="logo-shine" cx="23" cy="23" rx="4.5" ry="3" transform="rotate(-30 23 23)" />
     </svg>
   );
 }

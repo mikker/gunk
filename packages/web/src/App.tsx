@@ -15,7 +15,7 @@ function LazyItemPage({ id }: { id: string }) {
   useEffect(() => {
     if (!Page) void loadItemPage().then((p) => setPage(() => p));
   }, []);
-  return Page ? <Page id={id} /> : <div class="loading">Unrolling…</div>;
+  return Page ? <Page id={id} /> : <div class="loading">Loading…</div>;
 }
 
 export function App() {
@@ -53,7 +53,7 @@ export function App() {
 
   let page;
   if (route.name === "login") page = <Login onLogin={() => setAuth("in")} />;
-  else if (auth !== "in") page = <div class="loading">Unrolling…</div>;
+  else if (auth !== "in") page = <div class="loading">Loading…</div>;
   else if (route.name === "dashboard") page = <Dashboard onLogout={() => setAuth("out")} />;
   else if (route.name === "item") page = <LazyItemPage key={route.id} id={route.id} />;
   else page = <Missing />;

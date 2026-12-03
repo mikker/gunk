@@ -164,7 +164,7 @@ export function ItemPage({ id }: { id: string }) {
       </header>
 
       <div class={`item-body${drawer ? " with-drawer" : ""}`}>
-        <section class="pane-editor">{session ? <Editor session={session} /> : <p class="loading">Unrolling…</p>}</section>
+        <section class="pane-editor">{session ? <Editor session={session} /> : <p class="loading">Loading…</p>}</section>
         <section class="pane-side">
           <div class="tabs" role="tablist">
             <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>
