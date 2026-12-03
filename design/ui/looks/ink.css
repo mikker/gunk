@@ -101,6 +101,8 @@
   --heading-weight: 700;
   --radius: 3px;
   --radius-lg: 4px;
+  --ring: 1px solid var(--accent);
+  --ring-offset: 0;
 
   --bg: light-dark(#f9f9f9, #141414);
   --text: light-dark(#1a1a1a, #dedede);
@@ -145,9 +147,7 @@
 :root[data-look^="ink-"] select { border: 0; background: var(--sunk); border-radius: var(--radius); }
 :root[data-look^="ink-"] .search { border: 0; background: var(--sunk); }
 :root[data-look^="ink-"] .search input { background: transparent; }
-:root[data-look^="ink-"] input:focus-visible,
-:root[data-look^="ink-"] select:focus-visible,
-:root[data-look^="ink-"] .search:focus-within { outline: 1px solid var(--accent); outline-offset: 0; }
+
 
 /* Choices are words; the chosen one is in the text colour. */
 :root[data-look^="ink-"] .segmented,

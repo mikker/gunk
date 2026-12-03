@@ -76,6 +76,25 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   );
 }
 
+/** A native select with a chevron that follows the theme. */
+export function Select<T extends string>({ value, options, onChange, label }: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <span class="select">
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value as T)}>
+        {options.map((o) => (
+          <option value={o.value}>{o.label}</option>
+        ))}
+      </select>
+      <Icon name="chevron" size={14} />
+    </span>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Confirm dialog
 

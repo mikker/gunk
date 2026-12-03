@@ -8,7 +8,7 @@ import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { linkClick, navigate } from "../lib/router";
 import { Icon, Logo } from "../ui/icons";
-import { Button, confirmDialog, Segmented, toast, toastError } from "../ui/kit";
+import { Button, confirmDialog, Segmented, Select, toast, toastError } from "../ui/kit";
 import { AccessBadge } from "./AccessBadge";
 
 type AccessFilter = "any" | LinkAccess;
@@ -114,12 +114,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onInput={(e) => setQ(e.currentTarget.value)}
           />
         </label>
-        <select aria-label="Tag" value={tag} onChange={(e) => setTag(e.currentTarget.value)}>
-          <option value="">All tags</option>
-          {tags.map((t) => (
-            <option value={t}>#{t}</option>
-          ))}
-        </select>
+        <Select label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
         <Segmented
           label="Link access"
           value={access}

@@ -24,6 +24,8 @@
   --radius: 8px;
   --radius-lg: 12px;
   --control: 32px;
+  --ring: 2px solid var(--accent);
+  --ring-offset: 1px;
 
   /* Colour */
   --bg: light-dark(#faf8f4, #171716);
@@ -94,9 +96,11 @@ input, select {
   background: var(--surface);
   min-width: 0;
 }
+/* One focus ring, drawn by whatever holds the focus; a field inside a box
+   (.search, .select) lets the box draw it. */
 input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: var(--ring);
+  outline-offset: var(--ring-offset);
 }
 .mono { font-family: var(--mono); font-size: var(--text-sm); }
 .muted { color: var(--muted); }
@@ -221,8 +225,14 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   background: var(--surface);
   color: var(--muted);
 }
-.search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search:focus-within { outline: var(--ring); outline-offset: var(--ring-offset); }
 .search input { border: 0; padding: 0; height: calc(var(--control) - 2px); flex: 1; width: 0; background: transparent; color: var(--text); outline: none; }
+.search input:focus-visible { outline: none; }
+
+/* A native select with our own chevron: the browser's arrow ignores padding. */
+.select { position: relative; display: inline-flex; align-items: center; color: var(--muted); }
+.select select { appearance: none; padding-right: 30px; color: var(--text); cursor: pointer; }
+.select .icon { position: absolute; right: 9px; pointer-events: none; }
 
 .items { list-style: none; margin: 0; padding: 0; }
 .item-row {

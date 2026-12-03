@@ -15,6 +15,7 @@ const paths: Record<string, JSX.Element> = {
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
   plus: <path d="M12 5v14M5 12h14" />,
   back: <path d="M15 18l-6-6 6-6" />,
+  chevron: <path d="M6 9l6 6 6-6" />,
   files: <path d="M4 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />,
   history: (
     <>
