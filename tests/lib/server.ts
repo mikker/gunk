@@ -38,8 +38,11 @@ export async function useServer(): Promise<Server> {
  * celld on PATH). celld keeps state beside its config and wants the code
  * inside the project, so it gets a temp copy of wrangler.jsonc beside a
  * symlink to src/ (and the assets, which must be a real folder).
+ *
+ * `state` (wrangler only) is the --persist-to folder, e.g. one a test filled
+ * first with `wrangler r2 object put --local --persist-to`; it isn't removed.
  */
-export async function startServer(): Promise<Server> {
+export async function startServer(opts: { state?: string } = {}): Promise<Server> {
   const port = 20000 + Math.floor(Math.random() * 10000);
   const base = `http://127.0.0.1:${port}`;
   const work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
@@ -62,7 +65,7 @@ export async function startServer(): Promise<Server> {
     await writeFile(envFile, vars);
     proc = spawn(
       join(bin, "wrangler"),
-      ["dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(work, "state"), "--env-file", envFile, "--assets", assets, "--show-interactive-dev-session=false"],
+      ["dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", opts.state ?? join(work, "state"), "--env-file", envFile, "--assets", assets, "--show-interactive-dev-session=false"],
       { cwd: serverDir, stdio: ["ignore", "pipe", "pipe"], env },
     );
   }

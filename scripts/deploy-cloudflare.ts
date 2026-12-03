@@ -20,18 +20,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, CONFIG_DIR, ensureSecrets, parseEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, ensureSecrets, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun } = readTarget();
 
-if (!process.env.CLOUDFLARE_API_TOKEN) {
-  const credFile = Bun.file(process.env.GUNK_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
-  if (await credFile.exists()) Object.assign(process.env, parseEnv(await credFile.text()));
-}
-const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-if (!accountId || !process.env.CLOUDFLARE_API_TOKEN) {
-  throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/gunk/cloudflare.env)");
-}
+const { accountId } = await loadCloudflareEnv();
 
 const secrets = await ensureSecrets(secretsFile);
 await buildWeb();

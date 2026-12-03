@@ -19,7 +19,8 @@
     "e2e": "bun run --cwd tests e2e",
     "e2e:celld": "GUNK_E2E_RUNTIME=celld bun run --cwd tests e2e",
     "deploy:cloudflare": "bun scripts/deploy-cloudflare.ts",
-    "deploy:celld": "bun scripts/deploy-celld.ts"
+    "deploy:celld": "bun scripts/deploy-celld.ts",
+    "release:cli": "bun scripts/release-cli.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

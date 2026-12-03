@@ -55,6 +55,22 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
   return { OWNER_PASSWORD: existing.OWNER_PASSWORD!, BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!, SIGNING_KEY: existing.SIGNING_KEY! };
 }
 
+/**
+ * CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID: from the environment, else
+ * from ~/.config/gunk/cloudflare.env (or GUNK_CLOUDFLARE_ENV), into process.env.
+ */
+export async function loadCloudflareEnv(): Promise<{ accountId: string }> {
+  if (!process.env.CLOUDFLARE_API_TOKEN) {
+    const credFile = Bun.file(process.env.GUNK_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
+    if (await credFile.exists()) Object.assign(process.env, parseEnv(await credFile.text()));
+  }
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!accountId || !process.env.CLOUDFLARE_API_TOKEN) {
+    throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/gunk/cloudflare.env)");
+  }
+  return { accountId };
+}
+
 export function parseEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of text.split("\n")) {
