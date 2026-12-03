@@ -4,9 +4,10 @@
 - `harness/`: a Vite entry that mounts the real pages from `packages/web` over
   a mocked API (`mock-api.ts`) and item session (`mock-session.ts`), with
   fixtures in `fixtures.ts` and `public/fixture/`. It never talks to a server.
-- `looks/`: one CSS layer per direction, each scoped to
-  `:root[data-look="<id>"]`, over `packages/web/src/styles.css`.
-  `current-clean` is the base stylesheet itself.
+- `REFERENCES.md`: what round 3 takes from code.storage and iA Writer.
+- `looks/ink.css`: the round 3 family (monochrome plus one accent) and its
+  variants, each scoped to `:root[data-look="ink-…"]`, over
+  `packages/web/src/styles.css`. Without `look`, the base stylesheet shows.
 
 ## Run
 
@@ -16,7 +17,7 @@ packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts   # PORT=5
 
 `/?look=<id>&page=<page>&scheme=<light|dark>`
 
-- `look`: `current-clean`, `paper`, `mono`, `gumdrop`
+- `look`: `ink-mono`, `ink-duo`, `ink-quattro`, `ink-geist`
 - `page`: `login`, `dashboard`, `item`, `item-share`, `item-files`,
   `item-history`, `item-data`, `item-details`, `dialog`, `missing`
 - `scheme`: forces the colour scheme (`<html data-scheme>`); left out, it
@@ -29,6 +30,6 @@ Links work too: click into an item and back.
 `bun design/ui/shoot.ts [outDir] [looks] [pages] [schemes]` screenshots frames
 with Playwright's Chromium (comma-separated lists).
 
-Fonts in `public/fonts/` are the Latin subsets of Source Serif 4, Inter, IBM
-Plex Sans and Mono, and Nunito (all OFL), self-hosted as the trusted CSP
-requires.
+Fonts in `public/fonts/`: iA Writer Mono, Duo and Quattro (Regular and Bold,
+iA's unmodified webfonts, SIL OFL) and Geist Mono (OFL, Latin subset),
+self-hosted as the trusted CSP requires.

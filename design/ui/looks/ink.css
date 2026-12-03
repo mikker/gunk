@@ -1,0 +1,248 @@
+/* ink: round 3. Monochrome plus one accent, after code.storage and iA Writer
+   (see REFERENCES.md). One font for everything, two sizes (UI and document),
+   two weights, no shadows, a hairline only on things that float. The accent
+   marks the live dot, links, the primary action, the caret, the selection
+   and the logo; nothing else is coloured.
+
+   The variants differ in font, density and accent:
+     ink-mono     iA Writer Mono,    14 / 16px, the blob's green
+     ink-duo      iA Writer Duo,     15 / 18px, iA's cyan, roomy
+     ink-quattro  iA Writer Quattro, 13 / 15px, the blob's green, dense
+     ink-geist    Geist Mono,        12 / 14px on a 20px grid, code.storage's blue,
+                  capitals and [ bracketed ] actions */
+
+/* --- Variants ----------------------------------------------------------- */
+
+:root[data-look="ink-mono"] {
+  --ink-font: "iA Writer Mono", ui-monospace, Menlo, monospace;
+  --ink-size: 14px;
+  --ink-leading: 1.6;
+  --ink-doc-size: 16px;
+  --ink-doc-leading: 1.7;
+  --control: 30px;
+  --row-pad: 9px;
+  --accent: light-dark(#10874e, #3ccf86);
+  --accent-fill: light-dark(#16a05d, #3ccf86);
+  --accent-text: light-dark(#ffffff, #0c1a12);
+}
+
+:root[data-look="ink-duo"] {
+  --ink-font: "iA Writer Duo", ui-monospace, Menlo, monospace;
+  --ink-size: 15px;
+  --ink-leading: 1.65;
+  --ink-doc-size: 18px;
+  --ink-doc-leading: 1.7;
+  --measure: 64ch;
+  --control: 34px;
+  --row-pad: 12px;
+  --accent: light-dark(#0086bd, #3fd0ff);
+  --accent-fill: light-dark(#00b2f0, #3fd0ff);
+  --accent-text: light-dark(#ffffff, #06202b);
+}
+
+:root[data-look="ink-quattro"] {
+  --ink-font: "iA Writer Quattro", ui-sans-serif, system-ui, sans-serif;
+  --ink-size: 13px;
+  --ink-leading: 1.5;
+  --ink-doc-size: 15px;
+  --ink-doc-leading: 1.6;
+  --control: 28px;
+  --row-pad: 6px;
+  --accent: light-dark(#10874e, #3ccf86);
+  --accent-fill: light-dark(#16a05d, #3ccf86);
+  --accent-text: light-dark(#ffffff, #0c1a12);
+}
+
+:root[data-look="ink-geist"] {
+  --ink-font: "Geist Mono", ui-monospace, Menlo, monospace;
+  --ink-size: 12px;
+  --ink-leading: 20px;
+  --ink-doc-size: 14px;
+  --ink-doc-leading: 24px;
+  --control: 28px;
+  --row-pad: 6px;
+  --accent: light-dark(#297cd7, #69b1ff);
+  --accent-fill: light-dark(#297cd7, #69b1ff);
+  --accent-text: light-dark(#ffffff, #07121f);
+}
+
+/* --- The family --------------------------------------------------------- */
+
+:root[data-look^="ink-"] {
+  --font: var(--ink-font);
+  --mono: var(--ink-font);
+  --doc-font: var(--ink-font);
+  --heading-font: var(--ink-font);
+  --text-sm: var(--ink-size);
+  --text-md: var(--ink-size);
+  --text-lg: var(--ink-size);
+  --doc-size: var(--ink-doc-size);
+  --doc-leading: var(--ink-doc-leading);
+  --h1-size: 1em;
+  --h2-size: 1em;
+  --weight: 400;
+  --heading-weight: 700;
+  --radius: 3px;
+  --radius-lg: 4px;
+
+  --bg: light-dark(#f9f9f9, #141414);
+  --text: light-dark(#1a1a1a, #dedede);
+  --muted: light-dark(#86868b, #86868b);
+  --surface: var(--bg);
+  --sunk: color-mix(in srgb, var(--text) 4.5%, var(--bg));
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --border: color-mix(in srgb, var(--text) 13%, var(--bg));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --selection: color-mix(in srgb, var(--accent-fill) 24%, transparent);
+  --danger: var(--text);
+  --danger-text: var(--bg);
+  --danger-soft: var(--hover);
+  --ok: var(--accent-fill);
+  --warn: var(--text);
+  --warn-soft: var(--sunk);
+  --code: var(--text);
+  --shadow: none;
+  --shadow-sm: none;
+  --float-border: var(--border);
+  --backdrop: color-mix(in srgb, var(--bg) 70%, transparent);
+  --gunk: var(--accent-fill);
+}
+
+:root[data-look^="ink-"] body { line-height: var(--ink-leading); }
+
+/* The logo: flat, in the accent. */
+:root[data-look^="ink-"] .logo-shine { display: none; }
+
+/* Controls are text first: no borders, no fills until hovered. */
+:root[data-look^="ink-"] .btn { border: 0; background: transparent; padding: 0 10px; }
+:root[data-look^="ink-"] .btn:hover { background: var(--hover); }
+:root[data-look^="ink-"] .btn:active { transform: none; }
+:root[data-look^="ink-"] .btn-primary { background: var(--accent-fill); color: var(--accent-text); }
+:root[data-look^="ink-"] .btn-primary:hover { background: var(--accent-fill); filter: brightness(1.06); }
+:root[data-look^="ink-"] .btn-danger { background: var(--text); color: var(--bg); }
+:root[data-look^="ink-"] .btn-danger:hover { background: var(--text); opacity: 0.85; filter: none; }
+:root[data-look^="ink-"] .btn-ghost.is-on { background: transparent; color: var(--text); }
+:root[data-look^="ink-"] .btn-ghost.is-on:hover { background: var(--hover); }
+:root[data-look^="ink-"] .btn-icon { padding: 0; }
+:root[data-look^="ink-"] input,
+:root[data-look^="ink-"] select { border: 0; background: var(--sunk); border-radius: var(--radius); }
+:root[data-look^="ink-"] .search { border: 0; background: var(--sunk); }
+:root[data-look^="ink-"] .search input { background: transparent; }
+:root[data-look^="ink-"] input:focus-visible,
+:root[data-look^="ink-"] select:focus-visible,
+:root[data-look^="ink-"] .search:focus-within { outline: 1px solid var(--accent); outline-offset: 0; }
+
+/* Choices are words; the chosen one is in the text colour. */
+:root[data-look^="ink-"] .segmented,
+:root[data-look^="ink-"] .chips { background: transparent; padding: 0; gap: 0; }
+:root[data-look^="ink-"] .segmented button,
+:root[data-look^="ink-"] .chip { background: transparent; color: var(--muted); padding: 0 8px; border-radius: var(--radius); }
+:root[data-look^="ink-"] .segmented button:hover,
+:root[data-look^="ink-"] .chip:hover { color: var(--text); background: var(--hover); }
+:root[data-look^="ink-"] .segmented button.on,
+:root[data-look^="ink-"] .chip.on { background: transparent; color: var(--text); box-shadow: none; font-weight: 700; }
+
+/* Badges and meta are plain text. */
+:root[data-look^="ink-"] .badge,
+:root[data-look^="ink-"] .item-sub .badge { background: transparent; color: var(--muted); padding: 0; height: auto; margin: 0; }
+:root[data-look^="ink-"] .expiry { color: var(--text); }
+:root[data-look^="ink-"] .tag:hover { color: var(--text); text-decoration: underline; }
+:root[data-look^="ink-"] .dot.connecting { background: var(--muted); }
+:root[data-look^="ink-"] .dot.disconnected, :root[data-look^="ink-"] .dot.closed { background: var(--text); }
+:root[data-look^="ink-"] a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
+:root[data-look^="ink-"] a.btn, :root[data-look^="ink-"] .brand, :root[data-look^="ink-"] .item-main { text-decoration: none; }
+
+/* Login */
+:root[data-look^="ink-"] .login-card { gap: 10px; }
+:root[data-look^="ink-"] .login-card h1 { font-size: var(--text-md); }
+:root[data-look^="ink-"] .login-host { margin: -8px 0 16px; }
+
+/* Dashboard: a list of lines. */
+:root[data-look^="ink-"] .page { max-width: 860px; padding-top: 16px; }
+:root[data-look^="ink-"] .brand { font-weight: 700; }
+:root[data-look^="ink-"] .filters { padding: 8px 0 24px; gap: 12px; }
+:root[data-look^="ink-"] .item-row { padding: 0 4px 0 8px; border-radius: var(--radius); }
+:root[data-look^="ink-"] .item-row:hover, :root[data-look^="ink-"] .item-row:focus-within { --row: var(--sunk); }
+:root[data-look^="ink-"] .item-main { padding: var(--row-pad) 0; gap: 0; }
+:root[data-look^="ink-"] .item-title { font-weight: 400; }
+:root[data-look^="ink-"] .item-sub { gap: 0 2ch; }
+:root[data-look^="ink-"] .empty, :root[data-look^="ink-"] .empty-page { gap: 16px; }
+
+/* Item page: two columns of text; the preview sits on a faint tint. */
+:root[data-look^="ink-"] .item-bar { padding: 0 12px; }
+:root[data-look^="ink-"] .title-input { font-weight: 700; }
+:root[data-look^="ink-"] .title-input:focus { background: var(--sunk); border-color: transparent; }
+:root[data-look^="ink-"] .pane-editor { background: var(--bg); margin: 0; border-radius: 0; }
+:root[data-look^="ink-"] .pane-side { background: var(--sunk); }
+:root[data-look^="ink-"] .tabs { padding: 12px 20px 0; gap: 0; }
+:root[data-look^="ink-"] .tabs button { padding: 4px 8px; }
+:root[data-look^="ink-"] .tabs button[aria-selected="true"] { background: transparent; color: var(--text); font-weight: 700; }
+:root[data-look^="ink-"] .prose { padding: 16px 36px 80px; }
+:root[data-look^="ink-"] .drawer { margin: 0; border-radius: 0; background: var(--bg); }
+:root[data-look^="ink-"] .drawer-head h2 { font-size: var(--text-md); }
+:root[data-look^="ink-"] .avatar { width: 24px; height: 24px; font-size: 10px; border-width: 2px; margin-left: -4px; }
+:root[data-look^="ink-"] .avatar.you { outline: 0; }
+:root[data-look^="ink-"] .upload { color: var(--text); }
+:root[data-look^="ink-"] .upload:hover { background: var(--hover); }
+:root[data-look^="ink-"] pre.file-preview { background: var(--sunk); }
+
+/* The preview reads like the editor: headings keep their # marks. */
+:root[data-look^="ink-"] .prose h1, :root[data-look^="ink-"] .prose h2, :root[data-look^="ink-"] .prose h3 { line-height: inherit; margin: 1.6em 0 0.6em; }
+:root[data-look^="ink-"] .prose > :first-child { margin-top: 0; }
+:root[data-look^="ink-"] .prose h1::before { content: "# "; color: var(--muted); font-weight: 400; }
+:root[data-look^="ink-"] .prose h2::before { content: "## "; color: var(--muted); font-weight: 400; }
+:root[data-look^="ink-"] .prose h3::before { content: "### "; color: var(--muted); font-weight: 400; }
+:root[data-look^="ink-"] .prose ul { list-style: "- "; padding-left: 2ch; }
+:root[data-look^="ink-"] .prose ol { padding-left: 3ch; }
+:root[data-look^="ink-"] .prose li::marker { color: var(--muted); }
+:root[data-look^="ink-"] .prose code { background: var(--sunk); font-size: 1em; padding: 0.05em 0.3em; border-radius: var(--radius); }
+:root[data-look^="ink-"] .pane-side .prose code, :root[data-look^="ink-"] .pane-side .prose pre { background: color-mix(in srgb, var(--text) 6%, var(--bg)); }
+:root[data-look^="ink-"] .prose pre { border-radius: var(--radius); }
+:root[data-look^="ink-"] .prose blockquote { background: transparent; padding: 0 0 0 2ch; color: var(--muted); border-radius: 0; }
+:root[data-look^="ink-"] .prose img { border-radius: var(--radius); }
+
+/* Data: values in the text colour, null in grey. */
+:root[data-look^="ink-"] .v-number, :root[data-look^="ink-"] .v-boolean, :root[data-look^="ink-"] .v-string { color: var(--text); }
+:root[data-look^="ink-"] .node-value:hover { background: var(--hover); }
+:root[data-look^="ink-"] .tree-add:hover { color: var(--text); background: var(--hover); }
+
+/* Floating: a hairline, no shadow. */
+:root[data-look^="ink-"] .popover { border-radius: var(--radius-lg); animation: none; }
+:root[data-look^="ink-"] .dialog { border-radius: var(--radius-lg); }
+:root[data-look^="ink-"] .dialog h2 { font-size: var(--text-md); }
+:root[data-look^="ink-"] .link-field input { background: var(--sunk); }
+:root[data-look^="ink-"] .toast { border-radius: var(--radius); box-shadow: none; }
+:root[data-look^="ink-"] .banner { box-shadow: none; }
+
+/* --- ink-geist: code.storage's grid, capitals and brackets -------------- */
+
+:root[data-look="ink-geist"] .btn,
+:root[data-look="ink-geist"] .segmented button,
+:root[data-look="ink-geist"] .chip,
+:root[data-look="ink-geist"] .tabs button,
+:root[data-look="ink-geist"] .brand,
+:root[data-look="ink-geist"] .drawer-head h2,
+:root[data-look="ink-geist"] .login-card h1 { text-transform: uppercase; letter-spacing: 0.02em; }
+:root[data-look="ink-geist"] .btn-primary { background: transparent; color: var(--accent); padding: 0 4px; }
+:root[data-look="ink-geist"] .btn-primary:hover { background: var(--accent-soft); filter: none; }
+:root[data-look="ink-geist"] .btn-primary .icon { display: none; }
+:root[data-look="ink-geist"] .btn-primary::before { content: "[\00a0"; }
+:root[data-look="ink-geist"] .btn-primary::after { content: "\00a0]"; }
+:root[data-look="ink-geist"] .btn-danger::before { content: "[\00a0"; }
+:root[data-look="ink-geist"] .btn-danger::after { content: "\00a0]"; }
+:root[data-look="ink-geist"] .btn-danger { background: transparent; color: var(--text); font-weight: 700; }
+:root[data-look="ink-geist"] .page { max-width: 920px; }
+:root[data-look="ink-geist"] .item-main { flex-direction: row; align-items: baseline; gap: 3ch; }
+:root[data-look="ink-geist"] .item-title { flex: 1; min-width: 0; }
+:root[data-look="ink-geist"] .item-sub { flex-wrap: nowrap; white-space: nowrap; }
+:root[data-look="ink-geist"] .prose { padding: 20px 40px 80px; }
+:root[data-look="ink-geist"] .prose p, :root[data-look="ink-geist"] .prose ul, :root[data-look="ink-geist"] .prose ol, :root[data-look="ink-geist"] .prose pre { margin: 0 0 24px; }
+:root[data-look="ink-geist"] .prose h1, :root[data-look="ink-geist"] .prose h2, :root[data-look="ink-geist"] .prose h3 { margin: 48px 0 24px; }
+
+/* Specificity fixes over the family's input rule. */
+:root[data-look^="ink-"] .title-input { background: transparent; }
+:root[data-look^="ink-"] .title-input:hover { background: var(--hover); }
+:root[data-look^="ink-"] .title-input:focus { background: var(--sunk); }
+:root[data-look^="ink-"] .prose pre code { background: none; padding: 0; }
+:root[data-look="ink-geist"] .btn-primary, :root[data-look="ink-geist"] .btn-danger { gap: 0; }
+:root[data-look^="ink-"] .link-label { width: 5ch; flex: none; }

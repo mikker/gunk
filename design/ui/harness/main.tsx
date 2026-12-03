@@ -17,17 +17,14 @@ import { Missing } from "../../../packages/web/src/pages/Missing";
 import { ConfirmHost, confirmDialog, ToastHost } from "../../../packages/web/src/ui/kit";
 import "./harness.css";
 import "../looks/fonts.css";
-import "../looks/current-clean.css";
-import "../looks/paper.css";
-import "../looks/mono.css";
-import "../looks/gumdrop.css";
+import "../looks/ink.css";
 import { NOTE_ID } from "./fixtures";
 
-export const LOOKS = ["current-clean", "paper", "mono", "gumdrop"] as const;
+export const LOOKS = ["ink-mono", "ink-duo", "ink-quattro", "ink-geist"] as const;
 
 const root = document.documentElement;
 const first = new URLSearchParams(location.search);
-root.dataset.look = first.get("look") ?? "current-clean";
+root.dataset.look = first.get("look") ?? "ink-mono";
 const scheme = first.get("scheme");
 if (scheme === "light" || scheme === "dark") root.dataset.scheme = scheme;
 // The plain-HTTP notice is real on this dev server but not in production: hidden unless ?http.

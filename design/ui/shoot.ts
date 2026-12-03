@@ -3,7 +3,7 @@
 import { chromium } from "../../tests/node_modules/@playwright/test";
 
 const port = process.env.PORT ?? "5190";
-const [out = "/tmp/shots", looks = "current-clean,paper,mono,gumdrop", pages = "login,dashboard,item,item-share,item-files", schemes = "light,dark"] = process.argv.slice(2);
+const [out = "/tmp/shots", looks = "ink-mono,ink-duo,ink-quattro,ink-geist", pages = "login,dashboard,item,item-share,item-files", schemes = "light,dark"] = process.argv.slice(2);
 const browser = await chromium.launch();
 const errors: string[] = [];
 for (const look of looks.split(","))
