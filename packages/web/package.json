@@ -3,12 +3,31 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Trusted dashboard UI served at /_/ (PLAN §6). Stub: Lane F builds it.",
+  "description": "Trusted dashboard UI served at /_/ (PLAN §6). Builds into packages/server/public/_/.",
   "scripts": {
-    "typecheck": "echo 'web: nothing to typecheck yet'",
-    "test": "echo 'web: no tests yet'"
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test src"
   },
   "dependencies": {
-    "@toilet/shared": "workspace:*"
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@toilet/shared": "workspace:*",
+    "dompurify": "^3.5.1",
+    "lib0": "^0.2.120",
+    "marked": "^18.4.0",
+    "preact": "^11.2.0",
+    "y-codemirror.next": "^0.3.6",
+    "y-protocols": "^1.0.7",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
   }
 }

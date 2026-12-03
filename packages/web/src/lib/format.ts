@@ -1,0 +1,51 @@
+// Display helpers. Pure.
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(1)} GB`;
+}
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 86_400_000],
+  ["month", 30 * 86_400_000],
+  ["week", 7 * 86_400_000],
+  ["day", 86_400_000],
+  ["hour", 3_600_000],
+  ["minute", 60_000],
+];
+
+const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/** "3 minutes ago", "in 2 days", "just now". */
+export function relativeTime(iso: string, now: number = Date.now()): string {
+  const diff = Date.parse(iso) - now;
+  const abs = Math.abs(diff);
+  for (const [unit, ms] of UNITS) {
+    if (abs >= ms) return rtf.format(Math.round(diff / ms), unit);
+  }
+  return diff > 0 ? "in a moment" : "just now";
+}
+
+/** Short countdown for an expiry: "3d", "5h", "12m", "soon". */
+export function shortUntil(iso: string, now: number = Date.now()): string {
+  const ms = Date.parse(iso) - now;
+  if (ms <= 60_000) return "soon";
+  if (ms >= 86_400_000) return `${Math.round(ms / 86_400_000)}d`;
+  if (ms >= 3_600_000) return `${Math.round(ms / 3_600_000)}h`;
+  return `${Math.round(ms / 60_000)}m`;
+}
+
+export function initials(name: string): string {
+  const parts = name.replace(/^(token|guest):/, "").split(/[\s:_-]+/).filter(Boolean);
+  const s = parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : (parts[0] ?? "?").slice(0, 2);
+  return s.toUpperCase();
+}
+
+/** A stable palette index for a string. */
+export function hueIndex(s: string, n: number): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % n;
+}
