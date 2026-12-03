@@ -39,10 +39,14 @@ export function applyDataWrite(
   if (write.ifRev !== undefined && write.ifRev !== state.rev) {
     return err("conflict", `data is at revision ${state.rev}, not ${write.ifRev}`, { dataRev: state.rev });
   }
+  // Replacing the whole document needs ifRev on every surface (D6): REST PUT, `_ws`, MCP.
+  if (op.op === "set" && op.path === "" && write.ifRev === undefined) {
+    return err("precondition_required", "replacing the whole data document needs ifRev (If-Match)", { dataRev: state.rev });
+  }
   if (write.put && op.op === "set" && write.ifRev === undefined) {
-    let needsRev = op.path === "";
+    let needsRev = false;
     try {
-      needsRev ||= isJsonObject(getAt(state.root, op.path));
+      needsRev = isJsonObject(getAt(state.root, op.path));
     } catch (e) {
       return fromThrown(e);
     }

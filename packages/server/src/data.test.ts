@@ -32,7 +32,10 @@ describe("applyDataWrite", () => {
     expect(code(applyDataWrite(s, { op: { op: "set", path: "/n", value: 2 }, put: true }, 1000))).toBe("ok");
     expect(code(applyDataWrite(s, { op: { op: "set", path: "/new", value: {} }, put: true }, 1000))).toBe("ok");
     expect(code(applyDataWrite(s, { op: { op: "set", path: "", value: {} }, put: true, ifRev: s.rev }, 1000))).toBe("ok");
-    expect(code(applyDataWrite(s, { op: { op: "set", path: "", value: {} } }, 1000))).toBe("ok"); // a WS set has no PUT rule
+    // A non-PUT set (`_ws`, MCP) on an object needs no ifRev, but on the root it does.
+    expect(code(applyDataWrite(s, { op: { op: "set", path: "/new", value: 3 } }, 1000))).toBe("ok");
+    expect(code(applyDataWrite(s, { op: { op: "set", path: "", value: {} } }, 1000))).toBe("precondition_required");
+    expect(code(applyDataWrite(s, { op: { op: "set", path: "", value: {} }, ifRev: s.rev }, 1000))).toBe("ok");
   });
 
   test("op errors map to their codes and leave state alone", () => {
