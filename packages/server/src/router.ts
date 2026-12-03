@@ -5,11 +5,13 @@
 //   /c, /s     the artifact sandbox set on every response (errors, redirects, preflights too)
 //   /_/…       the trusted UI CSP
 //   /_sdk.js   public, long cache
+//   /install.sh, /cli/…   public CLI releases (cli-release.ts)
 //   the rest   Cache-Control: private, no-store
 
 import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, GunkError } from "@gunk/shared";
 import { handleApi } from "./api";
 import { handleArtifact } from "./artifact";
+import { serveCliFile, serveInstallScript } from "./cli-release";
 import { type Ctx, makeCtx } from "./context";
 import type { Env } from "./env";
 import { handleMcp } from "./mcp";
@@ -58,6 +60,10 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
         : errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: "GET, HEAD" } });
     case "ui":
       return serveUi(c);
+    case "install":
+      return serveInstallScript(c);
+    case "cli":
+      return serveCliFile(c, route.key);
     case "mcp":
       return withPrivateCache(await handleMcp(c));
     case "api":
