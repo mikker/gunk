@@ -14,7 +14,7 @@
 
 /** Deeper `>` levels are shown as literal text. */
 export const MAX_QUOTE_DEPTH = 32;
-/** Larger bodies get a "too large to preview" note instead. */
+/** Larger bodies get a "too large to show here" note instead. */
 export const MAX_MARKDOWN_BYTES = 256 * 1024;
 
 export function escapeHtml(s: string): string {
@@ -67,7 +67,7 @@ function inline(src: string): string {
 
 export function renderMarkdown(md: string): string {
   if (md.length > MAX_MARKDOWN_BYTES || new TextEncoder().encode(md).byteLength > MAX_MARKDOWN_BYTES) {
-    return `<p><em>This body is too large to preview here (over ${MAX_MARKDOWN_BYTES / 1024} KB).</em></p>`;
+    return `<p><em>This note is over ${MAX_MARKDOWN_BYTES / 1024} KB, too large to show here.</em></p>`;
   }
   return renderBlocks(md, 0);
 }

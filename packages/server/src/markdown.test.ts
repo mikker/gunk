@@ -65,9 +65,9 @@ test("emphasis still renders, and can't cross its own delimiter", () => {
 
 test("bodies over MAX_MARKDOWN_BYTES get a note, not a render", () => {
   const html = renderMarkdown("<b>x</b>".repeat(MAX_MARKDOWN_BYTES / 8 + 1));
-  expect(html).toContain("too large to preview");
+  expect(html).toContain("too large to show here");
   expect(html).not.toContain("x</b>");
   // Counted in bytes: multi-byte characters count fully.
-  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 + 1))).toContain("too large to preview");
-  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 - 1))).not.toContain("too large to preview");
+  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 + 1))).toContain("too large to show here");
+  expect(renderMarkdown("é".repeat(MAX_MARKDOWN_BYTES / 2 - 1))).not.toContain("too large to show here");
 });

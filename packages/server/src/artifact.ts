@@ -39,7 +39,7 @@ export async function handleArtifact(
     return errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: allow.join(", ") } });
   }
   if (target.kind === "bad_path") return errorResponse("bad_request", target.reason);
-  if (target.kind === "not_found") return errorResponse("not_found", "not found");
+  if (target.kind === "not_found") return errorResponse("not_found", "Not found.");
 
   const { id, caller } = await artifactCaller(c, route.auth);
   const item = itemStub(c.env, id);
@@ -58,7 +58,7 @@ export async function handleArtifact(
       const access = await item.authorize(caller.grant);
       if (!access.ok) return rpcError(access.error);
       const res = await serveObject(c.env.FILES, filesKey(id, target.path), c.request, target.path);
-      return res ?? errorResponse("not_found", "no such file");
+      return res ?? errorResponse("not_found", "Not found.");
     }
   }
 }
@@ -72,13 +72,13 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
   if (auth.kind === "cap") {
     const v = await verifyCapability(await c.key(), auth.cap);
     if (!v.ok) {
-      if (v.reason === "expired") throw new GunkError("forbidden", "this link has expired; open the item again");
-      throw new GunkError("not_found", "not found");
+      if (v.reason === "expired") throw new GunkError("forbidden", "This link expired. Open the item again from Gunk.");
+      throw new GunkError("not_found", "Not found.");
     }
     const { i: id, r: role, v: accessVersion } = v.payload;
     return { id, caller: { grant: { kind: "cap", role, accessVersion }, by: attribution("owner", c.request, "web") } };
   }
-  if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "not found");
+  if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "Not found.");
   const actor = await guestActor(c.env.SIGNING_KEY, auth.id, c.request);
   return { id: auth.id, caller: { grant: { kind: "link", secret: auth.secret }, by: attribution(actor, c.request) } };
 }
