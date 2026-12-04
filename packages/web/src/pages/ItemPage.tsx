@@ -275,6 +275,8 @@ function UploadStatus({ p }: { p: UploadProgress }) {
 function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; onChange: (m: OwnerItemMeta) => void; fresh: boolean; onDone: () => void }) {
   const [title, setTitle] = useState(meta.title);
   const ref = useRef<HTMLTextAreaElement>(null);
+  // Escape blurs without saving: the blur handler still sees the edited title.
+  const cancelled = useRef(false);
   // Grows with the text: CSSOM, not a style attribute (the trusted CSP forbids those).
   const fit = () => {
     const el = ref.current;
@@ -293,6 +295,10 @@ function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; on
   useEffect(() => setTitle(meta.title), [meta.title]);
   useLayoutEffect(fit, [title]);
   const save = async () => {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     const t = title.trim() || "Untitled";
     if (t === meta.title) return setTitle(t);
     try {
@@ -327,6 +333,7 @@ function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; on
         }
         if (e.key === "Escape") {
           setTitle(meta.title);
+          cancelled.current = true;
           el.blur();
         }
       }}

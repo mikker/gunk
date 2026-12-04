@@ -34,6 +34,15 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
   await expect
     .poll(async () => (await api().json<{ item: { title: string } }>("GET", `/api/items/${id}?body=0&data=0`)).item.title)
     .toBe("Typed title");
+  // Escape puts the title back rather than saving the edit.
+  const title = page.getByLabel("Title");
+  await title.click();
+  await page.keyboard.type(" (draft)");
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveValue("Typed title");
+  await expect(title).not.toBeFocused();
+  await page.waitForTimeout(300);
+  expect((await api().json<{ item: { title: string } }>("GET", `/api/items/${id}?body=0&data=0`)).item.title).toBe("Typed title");
   // and the other way: a REST patch shows up in the editor
   await api().json("POST", `/api/items/${id}/text/patch`, { oldText: "Typed in", newText: "Typed into" });
   await expect(editor).toContainText("Typed into the browser");
