@@ -628,3 +628,10 @@ body {
   .item-page { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .login { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+
+/* iOS zooms into any focused field under 16px. On touch screens every field is
+   16px; !important beats the smaller sizes set by more specific rules. The doc
+   title is larger already. */
+@media (pointer: coarse) {
+  input:not(.doc-title), textarea, select { font-size: 16px !important; }
+}
