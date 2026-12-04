@@ -1,22 +1,35 @@
 import { useEffect, useState } from "preact/hooks";
 import { Api, ApiError, setUnauthorizedHandler } from "./lib/api";
-import { type ItemPageType, itemPageLoaded, loadItemPage } from "./lib/lazy";
+import { type ItemPageType, itemPageLoaded, loadItemPage, reloadForNewBuild } from "./lib/lazy";
 import { matchPath, navigate, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
 import { Dashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Offline } from "./pages/Offline";
-import { ConfirmHost, ToastHost } from "./ui/kit";
+import { Button, ConfirmHost, ToastHost } from "./ui/kit";
 
 // "offline": the session check never reached the server (the installed app, opened offline).
 type Auth = "unknown" | "in" | "out" | "offline";
 
 function LazyItemPage({ id }: { id: string }) {
   const [Page, setPage] = useState<ItemPageType | null>(() => itemPageLoaded);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!Page) void loadItemPage().then((p) => setPage(() => p));
+    if (Page) return;
+    loadItemPage().then(
+      (p) => setPage(() => p),
+      () => reloadForNewBuild() || setFailed(true),
+    );
   }, []);
+  if (failed) {
+    return (
+      <main class="empty-page">
+        <h1>Couldn't load this page</h1>
+        <Button onClick={() => location.reload()}>Reload</Button>
+      </main>
+    );
+  }
   return Page ? <Page id={id} /> : <div class="loading">Loading…</div>;
 }
 

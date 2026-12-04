@@ -243,7 +243,7 @@ function Card({ item, onChange, onDeleted, onTag }: {
   const title = item.title || "Untitled";
 
   return (
-    <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage()}>
+    <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage().catch(() => {})}>
       <div class="card-top">
         <Icon name={item.hasIndexHtml ? "app" : "doc"} size={18} />
         <span class="spacer" />
