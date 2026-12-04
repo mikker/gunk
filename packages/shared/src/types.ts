@@ -125,6 +125,8 @@ export type IndexRow = {
   id: string;
   slug: string | null;
   title: string;
+  /** The body's opening as Markdown, at most 600 chars; "" when the body is empty (§6.2 dashboard cards). */
+  excerpt: string;
   tags: string[];
   linkAccess: LinkAccess;
   pinned: boolean;
@@ -150,15 +152,18 @@ export const INDEXED_FIELDS = [
   "hasIndexHtml",
   "fileCount",
   "totalBytes",
-  // `updatedAt` is deliberately not here: body/data edits must not push to the
-  // index on every keystroke. The row carries the current updatedAt whenever it is pushed.
+  // `updatedAt` (and the body excerpt) are deliberately not here: body/data edits
+  // must not push to the index on every keystroke. ItemDO pushes them throttled,
+  // and the row carries the current updatedAt and excerpt whenever it is pushed.
 ] as const satisfies readonly (keyof ItemMeta)[];
 
-export function toIndexRow(meta: ItemMeta): IndexRow {
+/** `excerpt`: the body's opening, as ItemDO cuts it when it builds the row. */
+export function toIndexRow(meta: ItemMeta, excerpt: string): IndexRow {
   return {
     id: meta.id,
     slug: meta.slug,
     title: meta.title,
+    excerpt,
     tags: meta.tags,
     linkAccess: meta.linkAccess,
     pinned: meta.pinned,
