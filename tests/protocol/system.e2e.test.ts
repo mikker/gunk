@@ -107,6 +107,38 @@ describe("collaborative text", () => {
     }
   });
 
+  test("body edits reach the list's excerpt (throttled) and its search", async () => {
+    const word = `wombat${Date.now().toString(36)}`;
+    const { item } = await api.create({ title: "excerpt", body: `# Card\n\nAbout the ${word}.` });
+    type Row = { id: string; excerpt: string; updatedAt: string };
+    const row = async (q = "") =>
+      ((await api.json("GET", `/api/items?limit=200${q ? `&q=${q}` : ""}`)) as { items: Row[] }).items.find((r) => r.id === item.id);
+    const first = await row();
+    expect(first?.excerpt).toBe(`# Card\n\nAbout the ${word}.`);
+    expect(await row(word)).toBeTruthy();
+
+    await api.json("POST", `/api/items/${item.id}/text/patch`, { oldText: "About", newText: "All about" });
+    const root = await api.open(item.id, "write");
+    const y = await YjsClient.open(wsUrl(root, "_yjs"));
+    try {
+      await until(() => y.synced && y.text.toString().includes("All about"), 5000, "sync");
+      for (const ch of "\n\nTyped.") {
+        y.text.insert(y.text.length, ch);
+        await Bun.sleep(15);
+      }
+      const want = `# Card\n\nAll about the ${word}.\n\nTyped.`;
+      await until(async () => (await api.text(item.id)) === want, 5000, "the server to hold the edits");
+      // One push per ~5 s while edited; the last edit lands.
+      const latest = await until(async () => {
+        const r = await row();
+        return r?.excerpt === want ? r : null;
+      }, 15_000, "the list to show the edited excerpt");
+      expect(Date.parse(latest.updatedAt)).toBeGreaterThan(Date.parse(first!.updatedAt));
+    } finally {
+      y.close();
+    }
+  }, 30_000);
+
   test("a stale PUT on the text gets 409", async () => {
     const created = await api.create({ title: "stale", body: "one" });
     const id = created.item.id;

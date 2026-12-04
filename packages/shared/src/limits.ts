@@ -74,3 +74,6 @@ export type Limits = { readonly [K in keyof typeof LIMITS]: number };
 export function resolveLimits(overrides: Partial<Limits> = {}): Limits {
   return { ...LIMITS, ...overrides };
 }
+
+/** Longest IndexRow.excerpt, in UTF-16 code units (§3.2; the dashboard cards). */
+export const INDEX_EXCERPT_CHARS = 600;

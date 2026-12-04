@@ -1,7 +1,7 @@
 // Integration tests in workerd: the real Worker, IndexDO and R2, with the
 // ItemDO from the entry vitest.config.ts selects.
 
-import { env, listDurableObjectIds, SELF } from "cloudflare:test";
+import { env, listDurableObjectIds, runInDurableObject, SELF } from "cloudflare:test";
 import {
   importSigningKey,
   INDEX_DO_NAME,
@@ -11,7 +11,7 @@ import {
 } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import { ARTIFACT_HEADERS } from "./headers";
-import type { IndexDO } from "./index-do";
+import { IndexDO } from "./index-do";
 
 const ORIGIN = "https://gunk.test";
 const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
@@ -306,6 +306,7 @@ describe("IndexDO", () => {
     id,
     slug: null,
     title: `t${metaVersion}`,
+    excerpt: "",
     tags: [],
     linkAccess: "none",
     pinned: false,
@@ -366,6 +367,38 @@ describe("IndexDO", () => {
     expect(ids(await ix.list({ tag: run, q: "50%" }))).toEqual([id(3)]);
     expect(ids(await ix.list({ tag: run, q: "%" }))).toEqual([id(3)]);
     expect(ids(await ix.list({ q: `EVEN-${run}`.toUpperCase() }))).toEqual([id(4), id(2)]);
+  });
+
+  it("stores the excerpt, searches it, and takes rows queued before it existed", async () => {
+    const ix = index();
+    const [A, B] = [uid("A"), uid("B")];
+    const word = uid("zebra").toLowerCase();
+    await ix.upsert(row(A, 1, { excerpt: `# Notes\n\nAbout the ${word} crossing.` }));
+    const { excerpt: _, ...old } = row(B, 1);
+    await ix.upsert(old as IndexRow);
+    const own = (await ix.list({})).items.filter((r) => r.id === A || r.id === B);
+    expect(Object.fromEntries(own.map((r) => [r.id, r.excerpt]))).toEqual({ [A]: `# Notes\n\nAbout the ${word} crossing.`, [B]: "" });
+    expect((await ix.list({ q: word.toUpperCase() })).items.map((r) => r.id)).toEqual([A]);
+  });
+
+  it("adds the excerpt column to an existing database", async () => {
+    const stub = env.INDEX.get(env.INDEX.idFromName(uid("old-index")));
+    await runInDurableObject(stub, (_instance: IndexDO, state) => {
+      // The table as it was before excerpts, with a row in it.
+      state.storage.sql.exec("ALTER TABLE items DROP COLUMN excerpt");
+      state.storage.sql.exec(
+        `INSERT INTO items(id, slug, title, tags_json, link_access, pinned, expires_at, has_index_html, file_count,
+           total_bytes, created_by, created_at, updated_at, meta_version)
+         VALUES ('old', NULL, 'Old', '[]', 'none', 0, NULL, 0, 0, 0, 'owner', 't', 't', 1)`,
+      );
+    });
+    await runInDurableObject(stub, async (_instance: IndexDO, state) => {
+      const fresh = new IndexDO(state, env); // what the next wake runs
+      expect((await fresh.list({})).items).toMatchObject([{ id: "old", excerpt: "" }]);
+      new IndexDO(state, env); // and again: a no-op
+      expect(await fresh.upsert(row("old", 2, { excerpt: "new" }))).toEqual({ applied: true });
+      expect((await fresh.list({})).items).toMatchObject([{ id: "old", excerpt: "new" }]);
+    });
   });
 
   it("claims and releases slugs", async () => {

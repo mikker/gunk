@@ -4,7 +4,9 @@
 // (cached for 60 s).
 //
 // Tables:
-//   items(…, meta_version)   mirror of each live item's indexed fields (IndexRow)
+//   items(…, meta_version, excerpt)
+//                            mirror of each live item's indexed fields (IndexRow).
+//                            excerpt was added later, by migrate().
 //   tombstones(id, …)        deleted IDs; upserts for them are ignored forever
 //   tokens(…)                API tokens, by SHA-256 hash
 //   slugs(slug PK, id, …)    slug claims. Separate from items because a slug is
@@ -77,6 +79,7 @@ type ItemSqlRow = {
   id: string;
   slug: string | null;
   title: string;
+  excerpt: string;
   tags_json: string;
   link_access: string;
   pinned: number;
@@ -107,6 +110,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    migrate(this.sql);
   }
 
   // -------------------------------------------------------------------------
@@ -120,12 +124,14 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
         .toArray()[0];
       if (cur && cur.meta_version >= row.metaVersion) return { applied: false };
       this.sql.exec(
-        `INSERT OR REPLACE INTO items(id, slug, title, tags_json, link_access, pinned, expires_at,
+        `INSERT OR REPLACE INTO items(id, slug, title, excerpt, tags_json, link_access, pinned, expires_at,
            has_index_html, file_count, total_bytes, created_by, created_at, updated_at, meta_version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row.id,
         row.slug,
         row.title,
+        // A row queued before excerpts existed (an old outbox payload) has none.
+        typeof row.excerpt === "string" ? row.excerpt : "",
         JSON.stringify(row.tags),
         row.linkAccess,
         row.pinned ? 1 : 0,
@@ -172,8 +178,11 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
     if (query.q) {
       const like = `%${query.q.toLowerCase().replace(/[\\%_]/g, (c) => "\\" + c)}%`;
-      where.push("(lower(title) LIKE ? ESCAPE '\\' OR lower(coalesce(slug, '')) LIKE ? ESCAPE '\\' OR lower(tags_json) LIKE ? ESCAPE '\\')");
-      args.push(like, like, like);
+      where.push(
+        "(lower(title) LIKE ? ESCAPE '\\' OR lower(coalesce(slug, '')) LIKE ? ESCAPE '\\' OR lower(tags_json) LIKE ? ESCAPE '\\'" +
+          " OR lower(excerpt) LIKE ? ESCAPE '\\')",
+      );
+      args.push(like, like, like, like);
     }
     if (query.tag) {
       where.push("EXISTS (SELECT 1 FROM json_each(items.tags_json) WHERE json_each.value = ?)");
@@ -308,6 +317,7 @@ function toIndexRow(r: ItemSqlRow): IndexRow {
     id: r.id,
     slug: r.slug,
     title: r.title,
+    excerpt: r.excerpt,
     tags: JSON.parse(r.tags_json) as string[],
     linkAccess: r.link_access as LinkAccess,
     pinned: r.pinned === 1,
@@ -320,6 +330,15 @@ function toIndexRow(r: ItemSqlRow): IndexRow {
     updatedAt: r.updated_at,
     metaVersion: r.meta_version,
   };
+}
+
+/**
+ * Columns added after the first schema. CREATE TABLE above keeps the original
+ * shape, so new and existing databases take the same path here.
+ */
+function migrate(sql: SqlStorage): void {
+  const cols = sql.exec<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'").one().sql;
+  if (!/\bexcerpt\b/.test(cols)) sql.exec("ALTER TABLE items ADD COLUMN excerpt TEXT NOT NULL DEFAULT ''").toArray();
 }
 
 function toTokenRecord(r: TokenSqlRow): ApiTokenRecord {

@@ -13,7 +13,8 @@
 import type { FileEntry, FilesSummary, ItemMeta } from "@gunk/shared";
 import { chunkBytes, concatBytes } from "./data";
 
-export const SCHEMA_VERSION = 1;
+/** 2: index rows carry the body excerpt; migrate() queues a re-push for items made before. */
+export const SCHEMA_VERSION = 2;
 
 type Sql = SqlStorage;
 type Value = ArrayBuffer | string | number | null;
@@ -70,6 +71,20 @@ export function createSchema(sql: Sql): void {
   run(sql, `CREATE TABLE IF NOT EXISTS schema_info (version INTEGER NOT NULL)`);
   run(sql, `DELETE FROM schema_info`);
   run(sql, `INSERT INTO schema_info (version) VALUES (?)`, SCHEMA_VERSION);
+}
+
+/**
+ * Brings an existing item's schema up to SCHEMA_VERSION. Only for items that
+ * exist (version > 0, D7). From 1: queue an index push due now, so the index
+ * gets this item's excerpt. True when it queued an outbox row.
+ */
+export function migrate(sql: Sql, live: boolean, now: number): boolean {
+  const v = schemaVersion(sql);
+  if (v === 0 || v >= SCHEMA_VERSION) return false;
+  const queue = v < 2 && live;
+  if (queue) markOutbox(sql, "index_body", now);
+  run(sql, "UPDATE schema_info SET version = ?", SCHEMA_VERSION);
+  return queue;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,8 +235,12 @@ export function filesSummary(sql: Sql): FilesSummary {
 
 // ---------------------------------------------------------------------------
 // outbox: one row per kind, retried by the alarm
+//
+//   index       an IndexRow to push (payload: its JSON)
+//   index_body  the body or data changed: build a fresh row when due (payload "")
+//   delete      the deletion steps
 
-export type OutboxKind = "index" | "delete";
+export type OutboxKind = "index" | "index_body" | "delete";
 export type OutboxRow = { kind: OutboxKind; payload: string; attempts: number; nextAt: number };
 
 export function putOutbox(sql: Sql, kind: OutboxKind, payload: string, nextAt: number): void {
@@ -233,6 +252,13 @@ export function putOutbox(sql: Sql, kind: OutboxKind, payload: string, nextAt: n
     payload,
     nextAt,
   );
+}
+
+/** Queues an empty-payload row unless one of `kind` is pending. True when it added one. */
+export function markOutbox(sql: Sql, kind: OutboxKind, nextAt: number): boolean {
+  const c = sql.exec("INSERT INTO outbox (kind, payload, attempts, next_at) VALUES (?, '', 0, ?) ON CONFLICT (kind) DO NOTHING", kind, nextAt);
+  c.toArray();
+  return c.rowsWritten > 0;
 }
 
 export function getOutbox(sql: Sql, kind: OutboxKind): OutboxRow | null {

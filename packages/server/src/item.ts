@@ -32,6 +32,7 @@ import {
 } from "@gunk/shared";
 import { bodyText, checkBodyUpdate, fromYDelta, replaceOnce, setText } from "./body";
 import { applyDataWrite, dataState, type DataState } from "./data";
+import { excerpt } from "./excerpt";
 import { historyToPrune, preview } from "./history";
 import * as store from "./store";
 
@@ -51,6 +52,14 @@ export type Broadcaster = {
  */
 export const INDEX_RETRY_MS = 30_000;
 
+/**
+ * Body and data edits don't change indexed fields, but the row's excerpt and
+ * updatedAt go stale. They mark the index dirty (an `index_body` outbox row);
+ * the alarm builds and pushes a fresh row, at most once per this interval
+ * (counted from the last push attempt), so the last edit lands within it.
+ */
+export const INDEX_EDIT_PUSH_MS = 5_000;
+
 type YStats = { snapshotBytes: number; rows: number; bytes: number };
 
 export class Item {
@@ -61,11 +70,18 @@ export class Item {
   private lastHistory: number | null | undefined;
   /** Who the Yjs transaction in progress is for (updatedBy, text_delta actor). */
   private by: Attribution | null = null;
+  private excerptCache: { textRev: number; excerpt: string } | null = null;
+  /** When ItemDO last tried an index push (ms); 0 when not since this instance woke. */
+  private indexPushedAt = 0;
+  /** INDEX_EDIT_PUSH_MS, per instance so tests can shorten it. */
+  indexEditPushMs = INDEX_EDIT_PUSH_MS;
 
+  /** `queued`: an outbox row was added that may be due before the alarm; ItemDO re-arms it. */
   constructor(
     private readonly storage: DurableObjectStorage,
     private readonly limits: Limits,
     private readonly out: Broadcaster,
+    private readonly queued: () => void = () => {},
   ) {}
 
   private get sql(): SqlStorage {
@@ -79,30 +95,84 @@ export class Item {
     this.ydoc = null;
     this.dataCache = null;
     this.lastHistory = undefined;
+    this.excerptCache = null;
   }
 
   // -------------------------------------------------------------------------
   // meta
 
-  /** The item, or null when it was never created (or is fully deleted). Never writes (D7). */
+  /**
+   * The item, or null when it was never created (or is fully deleted). Never
+   * writes to a missing item (D7); on first load, migrates an existing one.
+   */
   meta(): ItemMeta | null {
-    if (this.metaCache === undefined) this.metaCache = store.readMeta(this.sql);
+    if (this.metaCache === undefined) {
+      const meta = store.readMeta(this.sql);
+      this.metaCache = meta;
+      // An item from an older schema (its index row lacks the excerpt) re-pushes on wake.
+      if (meta && store.migrate(this.sql, !meta.deletingAt, Date.now())) this.queued();
+    }
     return this.metaCache;
   }
 
   /**
    * Persists `next`. When an indexed field changed, bumps metaVersion and queues
-   * an index push (only while the item is live).
+   * an index push (only while the item is live). Otherwise (a body or data
+   * edit, which moves updatedAt and maybe the excerpt) marks the index dirty
+   * for a throttled push.
    */
   private saveMeta(prev: ItemMeta, next: ItemMeta, now: number): ItemMeta {
     const indexedChanged = INDEXED_FIELDS.some((f) => JSON.stringify(prev[f]) !== JSON.stringify(next[f]));
-    if (indexedChanged) {
-      next = { ...next, metaVersion: prev.metaVersion + 1 };
-      if (!next.deletingAt) store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(next)), now + INDEX_RETRY_MS);
-    }
+    if (indexedChanged) next = { ...next, metaVersion: prev.metaVersion + 1 };
     store.writeMeta(this.sql, next);
     this.metaCache = next;
+    if (next.deletingAt) return next;
+    if (indexedChanged) this.queueIndexRow(next, now);
+    else this.markIndexDirty(now);
     return next;
+  }
+
+  /** The excerpt of the body at `textRev` (the current body), cached per revision. */
+  private excerpt(textRev: number): string {
+    if (this.excerptCache?.textRev !== textRev) this.excerptCache = { textRev, excerpt: excerpt(this.text()) };
+    return this.excerptCache.excerpt;
+  }
+
+  /** Queues `meta` (already persisted, or about to be) as the row to push; it has everything a dirty mark would add. */
+  private queueIndexRow(meta: ItemMeta, now: number): void {
+    store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta, this.excerpt(meta.textRev))), now + INDEX_RETRY_MS);
+    store.deleteOutbox(this.sql, "index_body");
+  }
+
+  /**
+   * After a body or data edit: queue a fresh index row, due INDEX_EDIT_PUSH_MS
+   * after the last push attempt (now, if that was long enough ago). A no-op
+   * while one is queued, so a keystroke costs one SQL statement. Sync (D2).
+   */
+  private markIndexDirty(now: number): void {
+    if (store.markOutbox(this.sql, "index_body", Math.max(now, this.indexPushedAt + this.indexEditPushMs))) this.queued();
+  }
+
+  /** ItemDO is pushing the queued row: the throttle counts from here. */
+  indexPushing(now: number): void {
+    this.indexPushedAt = now;
+  }
+
+  /**
+   * The alarm, when an `index_body` mark is due: bump metaVersion (IndexDO only
+   * takes newer rows) and queue the current row, with the excerpt and updatedAt.
+   */
+  buildIndexRow(now: number): void {
+    const meta = this.meta();
+    if (!meta) return;
+    if (meta.deletingAt) {
+      store.deleteOutbox(this.sql, "index_body");
+      return;
+    }
+    const next = { ...meta, metaVersion: meta.metaVersion + 1 };
+    this.queueIndexRow(next, now);
+    store.writeMeta(this.sql, next);
+    this.metaCache = next;
   }
 
   private touched(meta: ItemMeta, by: Attribution, now: number): ItemMeta {
@@ -155,13 +225,14 @@ export class Item {
       store.writeMeta(this.sql, meta);
       store.writeChunks(this.sql, "yjs_snapshot_chunks", snapshot, this.limits.chunkBytes);
       store.writeChunks(this.sql, "data_chunks", utf8(dataJson), this.limits.chunkBytes);
-      store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta)), now + INDEX_RETRY_MS);
+      store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta, excerpt(body))), now + INDEX_RETRY_MS);
     });
     this.metaCache = meta;
     this.ydoc?.destroy();
     this.ydoc = null;
     this.dataCache = null;
     this.lastHistory = null;
+    this.excerptCache = null;
     return ok(meta);
   }
 
@@ -207,6 +278,7 @@ export class Item {
     this.storage.transactionSync(() => {
       store.writeMeta(this.sql, next);
       store.deleteOutbox(this.sql, "index");
+      store.deleteOutbox(this.sql, "index_body");
       store.putOutbox(this.sql, "delete", JSON.stringify({ deletingAt: next.deletingAt }), now);
     });
     this.metaCache = next;

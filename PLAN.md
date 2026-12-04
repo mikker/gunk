@@ -206,7 +206,7 @@ outbox(kind PK, payload, attempts, next_at)          -- index sync and delete st
 
 ### 3.2 `IndexDO`
 ```sql
-items(id PK, slug UNIQUE, title, tags_json, link_access, pinned, expires_at,
+items(id PK, slug UNIQUE, title, excerpt, tags_json, link_access, pinned, expires_at,
       has_index_html, file_count, total_bytes, created_by, created_at, updated_at, meta_version)
 tombstones(id PK, deleted_at)
 tokens(id PK, name, token_hash UNIQUE, actor, scope /* admin|rw|ro */, created_at, last_used_at)
@@ -214,6 +214,7 @@ tokens(id PK, name, token_hash UNIQUE, actor, scope /* admin|rw|ro */, created_a
 
 **Index sync**
 - `ItemDO` pushes an index row through its outbox **only when indexed fields change**.
+- Body and data edits don't change indexed fields, but they move `updatedAt` and the body `excerpt` (its first 600 chars, for the dashboard cards). They mark the row dirty, and the alarm pushes a fresh one at most once per 5 s while the item is edited, so the last edit always lands.
 - `IndexDO` ignores a push whose `meta_version` is not newer than the one it has. It also ignores pushes for tombstoned IDs, so a late sync can't revive a deleted item.
 
 **Token checks**

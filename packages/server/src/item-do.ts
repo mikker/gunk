@@ -70,7 +70,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.hub = new SocketHub(ctx, this.limits);
-    this.item = new Item(ctx.storage, this.limits, this.hub);
+    this.item = new Item(ctx.storage, this.limits, this.hub, () => this.scheduleAlarm());
     this.hub.item = this.item;
   }
 
@@ -451,10 +451,12 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
       meta = this.startDeletion();
     }
     this.hub.expireCaps(now);
-    for (const row of store.dueOutbox(this.ctx.storage.sql, now)) {
-      if (row.kind === "index") await this.pushIndexNow();
-      else if (await this.runDeletion(row)) return; // storage is gone; nothing left to schedule
-    }
+    const due = store.dueOutbox(this.ctx.storage.sql, now);
+    // A body or data edit marked the index dirty: build the fresh row, then push it with any queued one.
+    if (due.some((r) => r.kind === "index_body")) this.item.buildIndexRow(now);
+    if (due.some((r) => r.kind !== "delete")) await this.pushIndexNow();
+    const deletion = due.find((r) => r.kind === "delete");
+    if (deletion && (await this.runDeletion(deletion))) return; // storage is gone; nothing left to schedule
     if (this.item.meta()) this.scheduleAlarm();
   }
 
@@ -487,6 +489,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   private async pushIndexNow(): Promise<void> {
     const row = this.item.meta() ? store.getOutbox(this.ctx.storage.sql, "index") : null;
     if (!row) return;
+    this.item.indexPushing(Date.now());
     this.scheduleAlarm(); // the retry, at row.nextAt, in case we don't get to finish
     try {
       await this.index().upsert(JSON.parse(row.payload) as IndexRow);

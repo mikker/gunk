@@ -545,6 +545,128 @@ describe("index outbox", () => {
   });
 });
 
+describe("index excerpt", () => {
+  /** Polls the recorded index row until `ok` holds. */
+  async function rowWhen(id: string, ok: (r: IndexRow) => boolean, ms = 3000): Promise<IndexRow> {
+    const end = Date.now() + ms;
+    for (;;) {
+      const r = await index().row(id);
+      if (r && ok(r)) return r;
+      if (Date.now() > end) throw new Error(`timed out; row is ${JSON.stringify(r)}`);
+      await new Promise((res) => setTimeout(res, 20));
+    }
+  }
+  const outbox = (stub: Stub) =>
+    inDO(stub, (_i, state) => state.storage.sql.exec<{ kind: string }>("SELECT kind FROM outbox ORDER BY kind").toArray().map((r) => r.kind));
+
+  test("the row carries the body's opening, from create and on meta pushes", async () => {
+    const body = "\n# Plan\n\n" + "Some words here. ".repeat(60) + "\nmore";
+    const { id, stub } = await newItem({ body });
+    const row = (await index().row(id))!;
+    expect(row.excerpt.startsWith("# Plan\n\nSome words here.")).toBe(true);
+    expect(row.excerpt.length).toBeLessThanOrEqual(600);
+    expect(row.excerpt).toMatch(/(Some|words|here\.)$/); // cut at a space, not mid-word
+    value(await stub.patchMeta(owner, { title: "Renamed" }));
+    expect(await index().row(id)).toMatchObject({ title: "Renamed", excerpt: row.excerpt, metaVersion: 2 });
+
+    const empty = await newItem();
+    expect((await index().row(empty.id))!.excerpt).toBe("");
+  });
+
+  test("body edits push the excerpt and updatedAt, throttled, and the last edit lands", async () => {
+    const { id, stub } = await newItem({ body: "v0" });
+    await inDO(stub, (i) => {
+      i.item.indexEditPushMs = 300;
+    });
+    // Edits right after create's push wait out the interval: nothing yet.
+    value(await stub.putText(owner, { text: "v1", ifRev: 0 }));
+    expect(await index().row(id)).toMatchObject({ excerpt: "v0", metaVersion: 1 });
+    expect(await outbox(stub)).toEqual(["index_body"]);
+
+    // A burst of edits for ~1.2 s: at most one push per 300 ms.
+    const t0 = Date.now();
+    let n = 1;
+    while (Date.now() - t0 < 1200) {
+      n += 1;
+      value(await stub.patchText(owner, { oldText: `v${n - 1}`, newText: `v${n}` }));
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    const last = await rowWhen(id, (r) => r.excerpt === `v${n}`, 2000);
+    const meta = value(await stub.getMeta(owner));
+    expect(last.updatedAt).toBe(meta.updatedAt);
+    expect(last.metaVersion).toBe(meta.metaVersion);
+    const pushes = last.metaVersion - 1;
+    expect(pushes).toBeGreaterThanOrEqual(3);
+    expect(pushes).toBeLessThanOrEqual(6); // ~1.5 s / 300 ms, plus slack
+    expect(n).toBeGreaterThan(pushes * 3);
+    expect(await outbox(stub)).toEqual([]);
+  });
+
+  test("an edit after a quiet spell pushes at once; _yjs and data edits count", async () => {
+    const { id, stub } = await newItem({ body: "start" });
+    await inDO(stub, (i) => {
+      i.item.indexEditPushMs = 200;
+    });
+    await new Promise((r) => setTimeout(r, 250));
+    const sock = await connect(stub, id, owner, "yjs");
+    const doc = yClient(sock);
+    await until(() => bodyText(doc).toString() === "start");
+    bodyText(doc).insert(0, "# Typed\n\n");
+    await rowWhen(id, (r) => r.excerpt === "# Typed\n\nstart", 1000);
+
+    const before = (await index().row(id))!;
+    await new Promise((r) => setTimeout(r, 250));
+    value(await stub.writeData(owner, { op: { op: "set", path: "/a", value: 1 } }));
+    const after = await rowWhen(id, (r) => r.metaVersion > before.metaVersion, 1000);
+    expect(after.updatedAt > before.updatedAt).toBe(true);
+    expect(after.excerpt).toBe("# Typed\n\nstart");
+    sock.ws.close();
+  });
+
+  test("a failed push retries with the latest excerpt", async () => {
+    const { id, stub } = await newItem({ body: "a" });
+    await inDO(stub, (i) => {
+      i.item.indexEditPushMs = 100;
+    });
+    await index().setFailing(true);
+    value(await stub.putText(owner, { text: "b", ifRev: 0 }));
+    await new Promise((r) => setTimeout(r, 200)); // the push is tried, and fails
+    value(await stub.putText(owner, { text: "c", ifRev: 1 }));
+    await index().setFailing(false);
+    await rowWhen(id, (r) => r.excerpt === "c", 3000);
+  });
+
+  test("an item from before excerpts re-pushes its row on the next wake", async () => {
+    const { id, stub } = await newItem({ body: "old body" });
+    // Make it look like schema 1: the body moved on, nothing queued, and the index has the old row.
+    await inDO(stub, (i, state) => {
+      value(i.item.putText(owner.by, "new body", 0));
+      state.storage.sql.exec("DELETE FROM outbox");
+      state.storage.sql.exec("UPDATE schema_info SET version = 1");
+    });
+    await inDO(stub, (_i, state) => state.storage.deleteAlarm());
+    await evictDurableObject(stub);
+    expect(await index().row(id)).toMatchObject({ excerpt: "old body", metaVersion: 1 });
+
+    value(await stub.getMeta(owner)); // wakes it
+    await runDurableObjectAlarm(stub); // unless it already fired on its own (then it may still be running)
+    expect(await rowWhen(id, (r) => r.metaVersion === 2)).toMatchObject({ excerpt: "new body" });
+    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(2);
+    expect(await outbox(stub)).toEqual([]);
+  });
+
+  test("a deleted item drops a pending edit push", async () => {
+    const { id, stub } = await newItem({ body: "a" });
+    value(await stub.putText(owner, { text: "b", ifRev: 0 }));
+    expect(await outbox(stub)).toEqual(["index_body"]);
+    await index().setFailing(true); // hold the deletion at the tombstone step
+    value(await stub.delete(owner));
+    expect(await outbox(stub)).toEqual(["delete"]);
+    await index().setFailing(false);
+    expect(await index().row(id)).not.toMatchObject({ excerpt: "b" });
+  });
+});
+
 describe("deletion and expiry", () => {
   test("delete: 410 everywhere, sockets 4004, then the alarm clears R2, tombstones, deleteAll; no revival", async () => {
     const { id, stub } = await newItem({ body: "bye" });
