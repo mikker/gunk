@@ -23,6 +23,7 @@ type Row = Partial<IndexRow> & Pick<IndexRow, "id" | "title">;
 
 const row = (r: Row): IndexRow => ({
   slug: null,
+  excerpt: "",
   tags: [],
   linkAccess: "none",
   pinned: false,
@@ -38,15 +39,15 @@ const row = (r: Row): IndexRow => ({
 });
 
 export const ROWS: IndexRow[] = [
-  row({ id: NOTE_ID, title: "Launch plan for 0.2", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
-  row({ id: SITE_ID, title: "Gunk landing page", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
+  row({ id: NOTE_ID, title: "Launch plan for 0.2", excerpt: "# Launch plan for 0.2\n\nThe goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.\n\n## This week\n\n- Cut the release on Tuesday, after the smoke test\n- Write the changelog with `gunk text`\n- Move the old links over, then rotate them\n- [ ] Ask Ana for a second look at the onboarding", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
+  row({ id: SITE_ID, title: "Gunk landing page", excerpt: "# Gunk landing page\n\nA one-page site for the launch, pushed with `gunk push ./site`. **Open app** shows it.\n\n## Files\n\n- `index.html`: the page\n- `style.css`: warm paper, one orange", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8standup", title: "Standup poll", tags: ["team"], linkAccess: "read", pinned: true, hasIndexHtml: true, fileCount: 3, updatedAt: ago(40 * MIN) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", excerpt: "- [x] *The Dispossessed*, Ursula K. Le Guin\n- [ ] *A Pattern Language*\n- [ ] *Seeing Like a State*\n- [ ] Re-read *Gödel, Escher, Bach* (the dialogues only)", tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", excerpt: "**Context:** Ana runs ops at Brickwise, 14 people, all on Notion today.\n\n> We don't need another wiki. We need somewhere the agents can put things that we can actually find again.\n\n- Shares most docs with one client at a time\n- Wants links that expire on their own", tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8metric", title: "Q3 metrics dashboard", tags: ["metrics", "team"], linkAccess: "read", hasIndexHtml: true, fileCount: 6, updatedAt: ago(2 * DAY), createdBy: "token:codex" }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8gifts0", title: "Gift ideas", updatedAt: ago(5 * DAY) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8incid0", title: "Incident 2026-11-28: R2 timeouts", tags: ["ops"], linkAccess: "write", fileCount: 2, updatedAt: ago(5 * DAY + 4 * HOUR) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8scratc", title: "Agent scratchpad", tags: ["agents"], expiresAt: ahead(2 * HOUR), updatedAt: ago(12 * MIN), createdBy: "token:codex" }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8gifts0", title: "Gift ideas", excerpt: "Mum: the blue teapot from the market. Jonas: a bike light?", updatedAt: ago(5 * DAY) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8incid0", title: "Incident 2026-11-28: R2 timeouts", excerpt: "## Summary\n\nFrom 14:02 to 14:41 UTC about 3% of file uploads failed with a timeout from R2. No data was lost; the CLI retried most of them.\n\n## Timeline\n\n- 14:02 first alert\n- 14:10 confirmed on the R2 status page", tags: ["ops"], linkAccess: "write", fileCount: 2, updatedAt: ago(5 * DAY + 4 * HOUR) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8scratc", title: "Agent scratchpad", excerpt: "Run 41: the flaky e2e test is the TTL one; it waits 50 ms and the alarm sometimes takes 80.", tags: ["agents"], expiresAt: ahead(2 * HOUR), updatedAt: ago(12 * MIN), createdBy: "token:codex" }),
 ];
 
 const token = (id: string, kind: string) => `${id.slice(0, 10)}.${kind}x7Qm2Lp9Vt4Kc`;
