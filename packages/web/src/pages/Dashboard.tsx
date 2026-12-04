@@ -1,4 +1,5 @@
-// The dashboard (PLAN §6.2): search, filters, New Note, and per-item controls.
+// The dashboard (PLAN §6.2): search, filters, New Note, and the items as cards
+// with a preview of their body and a menu of per-item actions.
 
 import type { IndexRow, LinkAccess } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -8,8 +9,9 @@ import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { linkClick, navigate } from "../lib/router";
 import { Icon, Logo } from "../ui/icons";
-import { Button, confirmDialog, Segmented, Select, toast, toastError } from "../ui/kit";
+import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
 import { AccessBadge } from "./AccessBadge";
+import { Excerpt } from "./Excerpt";
 
 type AccessFilter = "any" | LinkAccess;
 type Lifecycle = "all" | "pinned" | "expiring";
@@ -86,24 +88,13 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
   };
 
   return (
-    <div class="page">
-      <header class="topbar">
+    <div class="dash">
+      <header class="dash-bar">
         <a class="brand" href="/_/" onClick={(e) => linkClick(e, "/")}>
           <Logo />
           <span>Gunk</span>
         </a>
         <div class="spacer" />
-        <Button variant="primary" icon="plus" onClick={newNote} disabled={creating}>
-          New note
-        </Button>
-        <Button variant="ghost" icon="logout" title="Log out" aria-label="Log out" onClick={logout} />
-      </header>
-      {location.protocol === "http:" && (
-        <p class="notice">
-          This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Gunk.
-        </p>
-      )}
-      <div class="filters">
         <label class="search">
           <Icon name="search" />
           <input
@@ -114,61 +105,78 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onInput={(e) => setQ(e.currentTarget.value)}
           />
         </label>
-        <Select label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
-        <Segmented
-          label="Link access"
-          value={access}
-          onChange={setAccess}
-          options={[
-            { value: "any", label: "Any" },
-            { value: "none", label: "Private" },
-            { value: "read", label: "View" },
-            { value: "write", label: "Edit" },
-          ]}
-        />
-        <Segmented
-          label="Lifecycle"
-          value={life}
-          onChange={setLife}
-          options={[
-            { value: "all", label: "All" },
-            { value: "pinned", label: "Pinned" },
-            { value: "expiring", label: "Expiring" },
-          ]}
-        />
-      </div>
+        <Button variant="primary" icon="plus" onClick={newNote} disabled={creating} aria-label="New note">
+          <span class="label">New note</span>
+        </Button>
+        <Button variant="ghost" icon="logout" title="Log out" aria-label="Log out" onClick={logout} />
+      </header>
+      {location.protocol === "http:" && (
+        <p class="notice">
+          This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Gunk.
+        </p>
+      )}
+      <main class="dash-main">
+        <div class="filters">
+          <Segmented
+            pills
+            label="Lifecycle"
+            value={life}
+            onChange={setLife}
+            options={[
+              { value: "all", label: "All" },
+              { value: "pinned", label: "Pinned" },
+              { value: "expiring", label: "Expiring" },
+            ]}
+          />
+          <div class="spacer" />
+          <Select
+            pill
+            on={access !== "any"}
+            label="Link access"
+            value={access}
+            onChange={setAccess}
+            options={[
+              { value: "any", label: "Any access" },
+              { value: "none", label: "Private" },
+              { value: "read", label: "View link" },
+              { value: "write", label: "Edit link" },
+            ]}
+          />
+          <Select pill on={!!tag} label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
+        </div>
 
-      {visible === null ? (
-        <p class="loading">Loading…</p>
-      ) : visible.length === 0 ? (
-        <div class="empty">
-          <Logo size={40} />
-          <p>{filtered ? "Nothing matches." : "No gunk yet. Make a note, or push something with the CLI."}</p>
-          {filtered ? (
-            <Button onClick={clearFilters}>Clear filters</Button>
-          ) : (
-            <Button variant="primary" icon="plus" onClick={newNote}>
-              New note
-            </Button>
-          )}
-        </div>
-      ) : (
-        <ul class="items">
-          {visible.map((it) => (
-            <Row key={it.id} item={it} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} onTag={setTag} />
-          ))}
-        </ul>
-      )}
-      {cursor && (
-        <div class="more">
-          <Button onClick={() => load(cursor)}>Load more</Button>
-        </div>
-      )}
+        {visible === null ? (
+          <p class="loading">Loading…</p>
+        ) : visible.length === 0 ? (
+          <div class="empty">
+            <Logo size={40} />
+            <p>{filtered ? "Nothing matches." : "No gunk yet. Make a note, or push something with the CLI."}</p>
+            {filtered ? (
+              <Button onClick={clearFilters}>Clear filters</Button>
+            ) : (
+              <Button variant="primary" icon="plus" onClick={newNote}>
+                New note
+              </Button>
+            )}
+          </div>
+        ) : (
+          <ul class="cards">
+            {visible.map((it) => (
+              <Card key={it.id} item={it} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} onTag={setTag} />
+            ))}
+          </ul>
+        )}
+        {cursor && (
+          <div class="more">
+            <Button onClick={() => load(cursor)}>Load more</Button>
+          </div>
+        )}
+      </main>
     </div>
   );
 }
 
-function Row({ item, onChange, onDeleted, onTag }: {
+function Card({ item, onChange, onDeleted, onTag }: {
   item: IndexRow;
   onChange: (p: Partial<IndexRow>) => void;
   onDeleted: () => void;
@@ -231,69 +239,61 @@ function Row({ item, onChange, onDeleted, onTag }: {
     }
   };
 
+  const [menu, setMenu] = useState(false);
+  const title = item.title || "Untitled";
+
   return (
-    <li class="item-row">
-      <a class="item-main" href={href} onPointerEnter={() => void loadItemPage()} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
-        <span class="item-title">{item.title || "Untitled"}</span>
-        <span class="item-sub">
-          {item.tags.map((t) => (
-            <button
-              type="button"
-              class="tag"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onTag(t);
-              }}
-            >
-              #{t}
-            </button>
-          ))}
+    <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage()}>
+      <div class="card-top">
+        <Icon name={item.hasIndexHtml ? "app" : "doc"} size={18} />
+        <span class="spacer" />
+        <span class="card-badges">
           <AccessBadge access={item.linkAccess} />
           {item.pinned && (
-            <span class="pinned">
+            <span class="badge" title="Pinned">
               <Icon name="pin" size={12} />
               Pinned
             </span>
           )}
-          <span>{relativeTime(item.updatedAt)}</span>
-          {item.fileCount > 0 && <span>{item.fileCount === 1 ? "1 file" : `${item.fileCount} files`}</span>}
           {item.expiresAt && (
-            <span class="expiry" title={`Expires ${new Date(item.expiresAt).toLocaleString()}`}>
+            <span class="badge expiry" title={`Expires ${new Date(item.expiresAt).toLocaleString()}`}>
               <Icon name="hourglass" size={12} />
               {shortUntil(item.expiresAt)}
             </span>
           )}
         </span>
-      </a>
-      <div class="item-actions">
-        <Button
-          variant="ghost"
-          icon="pin"
-          title={item.pinned ? "Unpin" : "Pin"}
-          aria-label={item.pinned ? "Unpin" : "Pin"}
-          aria-pressed={item.pinned}
-          onClick={togglePin}
+        <Menu
+          label={`Actions for ${title}`}
+          onOpenChange={setMenu}
+          items={[
+            { label: item.pinned ? "Unpin" : "Pin", icon: "pin", onSelect: togglePin },
+            { label: "Copy view link", icon: "link", disabled: item.linkAccess === "none", onSelect: () => void copyLink("view") },
+            { label: "Copy edit link", icon: "pencil", disabled: item.linkAccess !== "write", onSelect: () => void copyLink("edit") },
+            { label: "Open page", icon: "external", onSelect: () => void open() },
+            { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove() },
+          ]}
         />
-        <Button
-          variant="ghost"
-          icon="link"
-          title="Copy view link"
-          aria-label="Copy view link"
-          disabled={item.linkAccess === "none"}
-          onClick={() => copyLink("view")}
-        />
-        <Button
-          variant="ghost"
-          icon="pencil"
-          title="Copy edit link"
-          aria-label="Copy edit link"
-          disabled={item.linkAccess !== "write"}
-          onClick={() => copyLink("edit")}
-        />
-        <Button variant="ghost" icon="external" title="Open page" aria-label="Open page" onClick={open} />
-        <Button variant="ghost" icon="trash" title="Delete" aria-label="Delete" class="danger-hover" onClick={remove} />
       </div>
+      <h2 class="card-title">
+        <a class="card-link" href={href} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
+          {title}
+        </a>
+      </h2>
+      <p class="card-meta">Updated {relativeTime(item.updatedAt)}</p>
+      {item.excerpt ? (
+        <Excerpt md={item.excerpt} title={item.title} />
+      ) : (
+        <p class="card-empty">{item.hasIndexHtml ? (item.fileCount === 1 ? "1 file" : `${item.fileCount} files`) : "Empty"}</p>
+      )}
+      {item.tags.length > 0 && (
+        <div class="card-tags">
+          {item.tags.map((t) => (
+            <button type="button" class="tag" onClick={() => onTag(t)}>
+              #{t}
+            </button>
+          ))}
+        </div>
+      )}
     </li>
   );
 }

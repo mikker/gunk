@@ -52,14 +52,72 @@ export function Popover({ open, onClose, children, align = "right", class: cls }
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: {
+export type MenuItem = { label: string; icon: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean };
+
+/** A "…" button and its menu of actions. Closes on outside click, Escape and a pick; arrows move between items. */
+export function Menu({ label, items, onOpenChange }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void }) {
+  const [open, setOpenState] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    onOpenChange?.(v);
+  };
+  useEffect(() => {
+    if (!open) return;
+    wrap.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
+    const down = (e: PointerEvent) => wrap.current?.contains(e.target as Node) || setOpen(false);
+    document.addEventListener("pointerdown", down);
+    return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && open) {
+      e.stopPropagation();
+      setOpen(false);
+      wrap.current?.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const all = [...(wrap.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
+    if (!all.length) return;
+    e.preventDefault();
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+  };
+  return (
+    <span class="menu-wrap" ref={wrap} onKeyDown={onKey}>
+      <Button variant="ghost" icon="more" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <div class="menu" role="menu" aria-label={label}>
+          {items.map((it) => (
+            <button
+              type="button"
+              role="menuitem"
+              class={it.danger ? "danger" : ""}
+              disabled={it.disabled}
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+            >
+              <Icon name={it.icon} />
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label, pills }: {
   value: T;
   options: { value: T; label: string; title?: string }[];
   onChange: (v: T) => void;
   label: string;
+  /** Rounded tabs, as the dashboard's filters. */
+  pills?: boolean;
 }) {
   return (
-    <div class="segmented" role="radiogroup" aria-label={label}>
+    <div class={pills ? "segmented pills" : "segmented"} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           type="button"
@@ -78,14 +136,17 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 }
 
 /** A native select with a chevron that follows the theme. */
-export function Select<T extends string>({ value, options, onChange, label }: {
+export function Select<T extends string>({ value, options, onChange, label, pill, on }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   label: string;
+  /** Rounded, as the dashboard's filters; `on` while it filters. */
+  pill?: boolean;
+  on?: boolean;
 }) {
   return (
-    <span class="select">
+    <span class={pill ? `select pill${on ? " on" : ""}` : "select"}>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value as T)}>
         {options.map((o) => (
           <option value={o.value}>{o.label}</option>

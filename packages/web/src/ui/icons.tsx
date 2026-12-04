@@ -48,6 +48,20 @@ const paths: Record<string, JSX.Element> = {
   sliders: <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4" />,
   logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10" />,
   rotate: <path d="M20 12a8 8 0 1 1-2.3-5.7L20 8M20 3v5h-5" />,
+  doc: (
+    <>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </>
+  ),
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3" />,
+  panel: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M14 4v16" />
+    </>
+  ),
+  crumb: <path d="M10 7l5 5-5 5" />,
   app: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
