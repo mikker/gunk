@@ -1,5 +1,5 @@
 // A smoke test of the trusted web UI at /_/: log in through the form, create a
-// note, type in the editor, and see the text arrive through the REST API.
+// note, type its title and body, and see both arrive through the REST API.
 
 import { expect, test } from "@playwright/test";
 import { SECRETS } from "../lib/server";
@@ -21,13 +21,19 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
   await expect(page).toHaveURL(/\/_\/items\/[^/]+$/);
   const id = new URL(page.url()).pathname.split("/").pop()!;
 
+  // A new note opens with its title selected: type over it, and Enter moves on to the body.
   const editor = page.locator(".cm-content");
   await expect(editor).toBeVisible();
-  await editor.click();
+  await expect(page.getByLabel("Title")).toBeFocused();
+  await page.keyboard.type("Typed title");
+  await page.keyboard.press("Enter");
   const typed = `Typed in the browser ${Date.now()}`;
   await page.keyboard.type(typed);
 
   await expect.poll(() => api().text(id), { timeout: 10_000 }).toContain(typed);
+  await expect
+    .poll(async () => (await api().json<{ item: { title: string } }>("GET", `/api/items/${id}?body=0&data=0`)).item.title)
+    .toBe("Typed title");
   // and the other way: a REST patch shows up in the editor
   await api().json("POST", `/api/items/${id}/text/patch`, { oldText: "Typed in", newText: "Typed into" });
   await expect(editor).toContainText("Typed into the browser");

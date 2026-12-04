@@ -72,8 +72,9 @@ test("drop and paste images into the editor: uploaded, linked, previewed", async
   expect(paths).toContain("media/red-dot-2.png");
   expect(paths.some((p) => /^media\/paste-\d{8}-\d{6}\.png$/.test(p))).toBe(true);
 
-  // The Files button counts them, and the preview loads the images.
+  // The Files button counts them, and the preview (hidden until asked for) loads the images.
   await expect(page.getByRole("button", { name: "Files (3)" })).toBeVisible();
+  await page.getByRole("button", { name: "Preview" }).click();
   const img = page.locator(".prose img[src*='/media/red-dot.png']");
   await expect(img).toHaveCount(1);
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(2);

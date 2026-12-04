@@ -62,3 +62,15 @@ export function hueIndex(s: string, n: number): number {
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
   return Math.abs(h) % n;
 }
+
+/** The line under a document's title: "Created just now", "Updated 3 minutes ago by codex". */
+export function docStamp(
+  m: { createdAt: string; updatedAt: string; createdBy: { actor: string }; updatedBy: { actor: string } },
+  now: number = Date.now(),
+): string {
+  // Untouched since it was made (a minute's grace for the first save).
+  const created = Date.parse(m.updatedAt) - Date.parse(m.createdAt) < 60_000;
+  const actor = (created ? m.createdBy : m.updatedBy).actor;
+  const by = actor === "owner" ? "" : ` by ${actorName(actor)}`;
+  return `${created ? "Created" : "Updated"} ${relativeTime(created ? m.createdAt : m.updatedAt, now)}${by}`;
+}

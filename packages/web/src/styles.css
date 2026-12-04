@@ -383,21 +383,26 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   .card { height: 240px; }
 }
 
-/* Item page: two columns of text; the preview sits on a faint tint. */
-.item-page { height: 100vh; display: flex; flex-direction: column; }
-.item-bar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; flex: none; }
-.title-input {
-  field-sizing: content;
-  min-width: 6ch;
-  max-width: 40vw;
-  height: 32px;
-  border-color: transparent;
-  background: transparent;
-  font-weight: var(--bold);
-  padding: 0 8px;
+/* Item page: a thin bar of breadcrumbs and quiet icons over one calm,
+   centred document column (after Linear's documents). The preview and data
+   pane is optional, beside it on a faint tint. */
+.item-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.item-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 10px 0 14px;
+  flex: none;
+  border-bottom: 1px solid var(--card-border);
 }
-.title-input:hover { background: var(--hover); }
-.title-input:focus { background: var(--sunk); }
+.crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--faint); }
+.crumb { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px; border-radius: var(--radius); color: var(--muted); text-decoration: none; white-space: nowrap; }
+a.crumb:hover { background: var(--hover); color: var(--text); }
+.crumb-here { min-width: 0; color: var(--text); }
+.crumb-here .icon { color: var(--muted); }
+.crumb-title { overflow: hidden; text-overflow: ellipsis; }
+.item-bar > .dot { margin: 0 4px; }
 .bar-actions { display: flex; align-items: center; gap: 2px; position: relative; }
 .anchor { display: inline-flex; }
 
@@ -419,10 +424,34 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 }
 .avatar.more { background: var(--sunk); color: var(--muted); }
 
-.item-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.item-body.with-drawer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; }
-.pane-editor { min-height: 0; overflow: hidden; }
-.editor { height: 100%; transition: background-color 0.15s; }
+.item-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.item-body.with-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.item-body.with-drawer { grid-template-columns: minmax(0, 1fr) 340px; }
+.item-body.with-side.with-drawer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; }
+
+/* The document: icon, title, stamp, body, in one centred column. */
+.doc-scroll { min-height: 0; overflow: auto; }
+.doc { max-width: calc(var(--measure) + 96px); margin: 0 auto; padding: 64px 48px 0; }
+.doc-icon { display: flex; color: var(--muted); margin-bottom: 18px; }
+.doc-title {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font-size: 32px;
+  line-height: 1.25;
+  font-weight: var(--bold);
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+.doc-title:focus, .doc-title:focus-visible { outline: none; }
+.doc-title::placeholder { color: var(--faint); }
+.doc-stamp { margin: 8px 0 36px; color: var(--muted); }
+.editor { transition: background-color 0.15s; border-radius: var(--radius-lg); }
 /* Files dragged over the editor; the drop cursor marks where they'll go. */
 .editor.drop-target { background: color-mix(in srgb, var(--accent-fill) 10%, transparent); }
 .upload-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); white-space: nowrap; }
@@ -433,13 +462,23 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .tabs button { height: auto; padding: 4px 8px; }
 .pane-scroll { flex: 1; overflow: auto; }
 
-.drawer { overflow: auto; padding: 12px 16px 40px; background: var(--bg); }
+.drawer { overflow: auto; padding: 12px 16px 40px; background: var(--bg); border-left: 1px solid var(--card-border); }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 
 @media (max-width: 860px) {
-  .item-body, .item-body.with-drawer { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-  .drawer { position: fixed; inset: 56px 0 0 auto; width: min(360px, 100vw); outline: 1px solid var(--border); z-index: 5; }
+  .item-body, .item-body.with-drawer { grid-template-columns: minmax(0, 1fr); }
+  .item-body.with-side, .item-body.with-side.with-drawer { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+  .drawer { position: fixed; inset: 48px 0 0 auto; width: min(360px, 100vw); border-left: 1px solid var(--border); z-index: 5; }
   .peers { display: none; }
+}
+@media (max-width: 640px) {
+  .item-bar { padding: 0 4px 0 6px; gap: 2px; }
+  .crumb-home, .crumb-here .icon, .open-app .label { display: none; }
+  .bar-actions .btn-ghost:not(.btn-icon) { padding: 0 6px; }
+  .doc { padding: 32px 20px 0; }
+  .doc-icon { margin-bottom: 12px; }
+  .doc-title { font-size: 26px; }
+  .doc-stamp { margin-bottom: 24px; }
 }
 
 /* Preview: reads like the editor, headings keep their # marks. */

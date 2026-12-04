@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatBytes, hueIndex, initials, relativeTime, shortUntil } from "./format";
+import { docStamp, formatBytes, hueIndex, initials, relativeTime, shortUntil } from "./format";
 
 test("formatBytes", () => {
   expect(formatBytes(512)).toBe("512 B");
@@ -31,4 +31,14 @@ test("initials", () => {
 test("hueIndex is stable and in range", () => {
   expect(hueIndex("owner", 8)).toBe(hueIndex("owner", 8));
   for (const s of ["a", "token:x", "guest:1234"]) expect(hueIndex(s, 8)).toBeLessThan(8);
+});
+
+test("docStamp", () => {
+  const t0 = Date.parse("2026-12-01T10:00:00Z");
+  const at = (ms: number) => new Date(t0 + ms).toISOString();
+  const owner = { actor: "owner" };
+  expect(docStamp({ createdAt: at(0), updatedAt: at(5_000), createdBy: owner, updatedBy: owner }, t0 + 10_000)).toBe("Created just now");
+  expect(docStamp({ createdAt: at(0), updatedAt: at(0), createdBy: { actor: "token:codex" }, updatedBy: owner }, t0 + 2 * 3_600_000)).toBe("Created 2 hours ago by codex");
+  expect(docStamp({ createdAt: at(0), updatedAt: at(3_600_000), createdBy: owner, updatedBy: { actor: "guest:3fa2" } }, t0 + 3_780_000)).toBe("Updated 3 minutes ago by Guest 3fa2");
+  expect(docStamp({ createdAt: at(0), updatedAt: at(3_600_000), createdBy: owner, updatedBy: owner }, t0 + 3_780_000)).toBe("Updated 3 minutes ago");
 });

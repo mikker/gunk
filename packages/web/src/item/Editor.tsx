@@ -4,7 +4,7 @@
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { defineLanguageFacet, HighlightStyle, Language, syntaxHighlighting } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
+import { Decoration, type DecorationSet, drawSelection, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { GFM, parser } from "@lezer/markdown";
 import { useEffect, useRef } from "preact/hooks";
@@ -19,10 +19,13 @@ import { mediaUploads, type UploadProgress } from "./uploads";
 // the HTML, CSS and JavaScript modes for embedded code, tripling the bundle.
 const markdown = new Language(defineLanguageFacet({ commentTokens: { block: { open: "<!--", close: "-->" } } }), parser.configure(GFM), [], "markdown");
 
-// Headings are the body size in bold, as in the preview; colours come from
-// styles.css tokens, which inherit into the shadow root.
+// Headings step up a little, as in a document; their # marks stay, in grey.
+// Colours come from styles.css tokens, which inherit into the shadow root.
 const highlight = HighlightStyle.define([
-  { tag: [t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], fontWeight: "var(--bold)" },
+  { tag: t.heading1, fontWeight: "var(--bold)", fontSize: "1.5em" },
+  { tag: t.heading2, fontWeight: "var(--bold)", fontSize: "1.25em" },
+  { tag: t.heading3, fontWeight: "var(--bold)", fontSize: "1.1em" },
+  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "var(--bold)" },
   { tag: t.strong, fontWeight: "var(--bold)" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
@@ -31,16 +34,47 @@ const highlight = HighlightStyle.define([
   { tag: [t.processingInstruction, t.meta, t.quote, t.contentSeparator], color: "var(--muted)" },
 ]);
 
+// A calm writing surface: no gutters or borders, and no scroller of its own.
+// The document column (.doc-scroll) scrolls, title and all.
 const theme = EditorView.theme({
   // Inside the shadow root: these stand in for styles.css.
-  "&": { height: "100%", fontSize: "var(--doc-size)", backgroundColor: "transparent", color: "var(--text)" },
+  "&": { fontSize: "var(--doc-size)", backgroundColor: "transparent", color: "var(--text)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--font)", lineHeight: "var(--doc-leading)", padding: "24px 0 40vh" },
-  ".cm-content": { maxWidth: "var(--measure)", margin: "0 auto", padding: "0 28px", caretColor: "var(--accent)" },
+  ".cm-scroller": { fontFamily: "var(--font)", lineHeight: "var(--doc-leading)", overflow: "visible", padding: "0 0 40vh" },
+  ".cm-content": { padding: "0", caretColor: "var(--accent)" },
+  ".cm-line": { padding: "0" },
+  ".cm-line.cm-gap": { lineHeight: "0.9" },
   ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--selection) !important" },
   ".cm-placeholder": { color: "var(--muted)" },
 });
+
+// Blank lines between paragraphs at half height, so the Markdown source reads
+// with a document's paragraph spacing rather than a full empty line.
+const gapLine = Decoration.line({ class: "cm-gap" });
+function gaps(view: EditorView): DecorationSet {
+  const marks = [];
+  for (const { from, to } of view.visibleRanges) {
+    for (let pos = from; pos <= to; ) {
+      const line = view.state.doc.lineAt(pos);
+      if (!line.text.trim() && line.number > 1) marks.push(gapLine.range(line.from));
+      pos = line.to + 1;
+    }
+  }
+  return Decoration.set(marks);
+}
+const blankLines = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = gaps(view);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged) this.decorations = gaps(u.view);
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
 
 // The editor lives in a shadow root. CodeMirror injects its styles at runtime; in
 // a document that means a <style> element, which the trusted CSP (no inline
@@ -49,16 +83,17 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
   root.replaceChildren();
   const parent = document.createElement("div");
-  parent.style.height = "100%"; // CSSOM, which CSP allows
   root.appendChild(parent);
   return { parent, root };
 }
 
-export function Editor({ session, files, onUploaded, onProgress }: {
+export function Editor({ session, files, onUploaded, onProgress, focusRef }: {
   session: ItemSession;
   files: readonly FileEntry[];
   onUploaded: () => void;
   onProgress: (p: UploadProgress | null) => void;
+  /** Set to a function that puts the caret at the start of the body (Enter in the title). */
+  focusRef?: { current: (() => void) | null };
 }) {
   const host = useRef<HTMLDivElement>(null);
   // The view lives as long as the session; these change under it.
@@ -88,6 +123,7 @@ export function Editor({ session, files, onUploaded, onProgress }: {
           EditorView.lineWrapping,
           markdown,
           syntaxHighlighting(highlight),
+          blankLines,
           placeholder("Write something…"),
           theme,
           yCollab(session.text, null, { undoManager: undo }),
@@ -98,7 +134,13 @@ export function Editor({ session, files, onUploaded, onProgress }: {
       }),
     });
     const detach = uploads.attach(view, host.current);
+    if (focusRef)
+      focusRef.current = () => {
+        view.focus();
+        view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+      };
     return () => {
+      if (focusRef) focusRef.current = null;
       detach();
       view.destroy();
       undo.destroy();

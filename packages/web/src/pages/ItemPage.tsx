@@ -1,10 +1,11 @@
-// The item page (PLAN §6.3): editor, live preview, data, files, share, history.
+// The item page (PLAN §6.3): a document (title, stamp, editor) under a thin bar
+// of breadcrumbs and actions; the preview and data pane, files, share, history.
 
 import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
-import { shortUntil } from "../lib/format";
+import { docStamp, shortUntil } from "../lib/format";
 import { linkClick } from "../lib/router";
 import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
@@ -16,13 +17,30 @@ import { Preview } from "../item/Preview";
 import { type BodyStatus, ItemSession } from "../item/session";
 import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
-import { Icon } from "../ui/icons";
+import { Icon, Logo } from "../ui/icons";
 import { Button, Popover, toastError } from "../ui/kit";
 import { Missing } from "./Missing";
 
 type Pane = "preview" | "data";
 type Drawer = "files" | "history" | null;
 type Pop = "share" | "details" | null;
+
+// The side pane (Preview, Data) starts hidden; showing it sticks, per browser.
+const SIDE_KEY = "gunk.sidePane";
+function readSide(): boolean {
+  try {
+    return localStorage.getItem(SIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function writeSide(open: boolean): void {
+  try {
+    localStorage.setItem(SIDE_KEY, open ? "1" : "0");
+  } catch {
+    // Storage blocked: it holds for this page only.
+  }
+}
 
 export function ItemPage({ id }: { id: string }) {
   // Set by New note: start with the title selected.
@@ -38,6 +56,12 @@ export function ItemPage({ id }: { id: string }) {
   const [root, setRoot] = useState<string | null>(null);
   const [status, setStatus] = useState<BodyStatus>("connecting");
   const [pane, setPane] = useState<Pane>("preview");
+  const [sideOpen, setSideOpen] = useState(() => readSide());
+  const setSide = (open: boolean) => {
+    setSideOpen(open);
+    writeSide(open);
+  };
+  const focusBody = useRef<(() => void) | null>(null);
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [pop, setPop] = useState<Pop>(null);
   const [uploading, setUploading] = useState<UploadProgress | null>(null);
@@ -101,14 +125,24 @@ export function ItemPage({ id }: { id: string }) {
     if (accessChanged) void session?.cap.refresh().catch(() => {});
   };
 
+  const title = meta ? meta.title || "Untitled" : "…";
+  const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
+
   return (
     <div class="item-page">
       <header class="item-bar">
-        <a class="btn btn-ghost btn-icon" href="/_/" onClick={(e) => linkClick(e, "/")} title="All items" aria-label="All items">
-          <Icon name="back" />
-        </a>
-        {meta ? <TitleInput meta={meta} onChange={setMeta} fresh={fresh} /> : <span class="title-input muted">…</span>}
-        <span class={`dot ${status}`} title={status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…"} />
+        <nav class="crumbs" aria-label="Breadcrumbs">
+          <a class="crumb" href="/_/" onClick={(e) => linkClick(e, "/")}>
+            <Logo size={15} />
+            <span class="crumb-home">Gunk</span>
+          </a>
+          <Icon name="crumb" size={14} />
+          <span class="crumb crumb-here" aria-current="page">
+            <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={15} />
+            <span class="crumb-title">{title}</span>
+          </span>
+        </nav>
+        <span class={`dot ${status}`} title={statusLabel} aria-label={statusLabel} role="status" />
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
         {session && <Peers session={session} sock={session.json} />}
@@ -134,12 +168,11 @@ export function ItemPage({ id }: { id: string }) {
                 variant="ghost"
                 icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
                 class={meta.linkAccess === "none" ? "" : "is-on"}
-                title={meta.linkAccess === "none" ? "Private" : meta.linkAccess === "read" ? "Anyone with the link can view" : "Anyone with the edit link can edit"}
+                title={meta.linkAccess === "none" ? "Share. Private now" : meta.linkAccess === "read" ? "Share. Anyone with the link can view" : "Share. Anyone with the edit link can edit"}
+                aria-label="Share"
                 onClick={() => setPop(pop === "share" ? null : "share")}
                 aria-expanded={pop === "share"}
-              >
-                Share
-              </Button>
+              />
             </span>
             <Popover open={pop === "share"} onClose={() => setPop(null)}>
               <SharePanel meta={meta} onChange={onMeta} />
@@ -162,30 +195,55 @@ export function ItemPage({ id }: { id: string }) {
               aria-label="History"
               onClick={() => setDrawer(drawer === "history" ? null : "history")}
             />
+            <Button
+              variant="ghost"
+              icon="panel"
+              class={sideOpen ? "is-on" : ""}
+              title={sideOpen ? "Hide preview" : "Show preview"}
+              aria-label="Preview"
+              aria-pressed={sideOpen}
+              onClick={() => setSide(!sideOpen)}
+            />
             {meta.hasIndexHtml && root && (
-              <a class="btn btn-primary" href={root} target="_blank" rel="noopener">
-                <Icon name="app" /> Open app
+              <a class="btn btn-ghost is-on open-app" href={root} target="_blank" rel="noopener" title="Open app">
+                <Icon name="app" />
+                <span class="label">Open app</span>
               </a>
             )}
           </div>
         )}
       </header>
 
-      <div class={`item-body${drawer ? " with-drawer" : ""}`}>
-        <section class="pane-editor">{session ? <Editor session={session} files={files} onUploaded={reload} onProgress={setUploading} /> : <p class="loading">Loading…</p>}</section>
-        <section class="pane-side">
-          <div class="tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
-              Preview
-            </button>
-            <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
-              Data
-            </button>
-          </div>
-          <div class="pane-scroll">
-            {session && (pane === "preview" ? <Preview session={session} root={root} /> : <DataPanel sock={session.json} />)}
-          </div>
+      <div class={`item-body${sideOpen ? " with-side" : ""}${drawer ? " with-drawer" : ""}`}>
+        <section class="doc-scroll">
+          <article class="doc">
+            <div class="doc-icon">
+              <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={28} />
+            </div>
+            {meta ? <TitleInput meta={meta} onChange={setMeta} fresh={fresh} onDone={() => focusBody.current?.()} /> : <div class="doc-title muted">…</div>}
+            <p class="doc-stamp">{meta ? docStamp(meta) : "\u00a0"}</p>
+            {session ? (
+              <Editor session={session} files={files} onUploaded={reload} onProgress={setUploading} focusRef={focusBody} />
+            ) : (
+              <p class="loading">Loading…</p>
+            )}
+          </article>
         </section>
+        {sideOpen && (
+          <section class="pane-side">
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
+                Preview
+              </button>
+              <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
+                Data
+              </button>
+            </div>
+            <div class="pane-scroll">
+              {session && (pane === "preview" ? <Preview session={session} root={root} /> : <DataPanel sock={session.json} />)}
+            </div>
+          </section>
+        )}
         {drawer && (
           <aside class="drawer" aria-label={drawer === "files" ? "Files" : "History"}>
             <div class="drawer-head">
@@ -213,13 +271,27 @@ function UploadStatus({ p }: { p: UploadProgress }) {
   );
 }
 
-function TitleInput({ meta, onChange, fresh }: { meta: OwnerItemMeta; onChange: (m: OwnerItemMeta) => void; fresh: boolean }) {
+/** The title, typed inline at the top of the document. Enter saves and moves on to the body; Escape puts it back. */
+function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; onChange: (m: OwnerItemMeta) => void; fresh: boolean; onDone: () => void }) {
   const [title, setTitle] = useState(meta.title);
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Grows with the text: CSSOM, not a style attribute (the trusted CSP forbids those).
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  };
   useEffect(() => {
-    if (fresh) ref.current?.select();
+    if (fresh) {
+      ref.current?.focus();
+      ref.current?.select();
+    }
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
   }, []);
   useEffect(() => setTitle(meta.title), [meta.title]);
+  useLayoutEffect(fit, [title]);
   const save = async () => {
     const t = title.trim() || "Untitled";
     if (t === meta.title) return setTitle(t);
@@ -231,19 +303,31 @@ function TitleInput({ meta, onChange, fresh }: { meta: OwnerItemMeta; onChange: 
     }
   };
   return (
-    <input
+    <textarea
       ref={ref}
-      class="title-input"
+      class="doc-title"
+      rows={1}
       value={title}
+      placeholder="Untitled"
       aria-label="Title"
       maxLength={200}
-      onInput={(e) => setTitle(e.currentTarget.value)}
+      spellcheck={false}
+      onInput={(e) => setTitle(e.currentTarget.value.replace(/\s*\n\s*/g, " "))}
       onBlur={save}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        const el = e.currentTarget;
+        if (e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          el.blur();
+          onDone();
+        }
+        if (e.key === "ArrowDown" && el.selectionStart === el.value.length) {
+          e.preventDefault();
+          onDone();
+        }
         if (e.key === "Escape") {
           setTitle(meta.title);
-          e.currentTarget.blur();
+          el.blur();
         }
       }}
     />
