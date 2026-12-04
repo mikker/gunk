@@ -898,8 +898,12 @@ describe("review: access", () => {
   test("an owner-capability socket is closed when its capability expires", async () => {
     const { id, stub } = await newItem();
     const m = value(await stub.getMeta(owner));
+    // Capabilities expire on a whole second: round up, so one never expires
+    // sooner than asked (rounding down, a "1 s" capability could expire at once,
+    // before the alarm is out of the way, and close the socket early).
     const openCap = async (expiresInMs: number) => {
-      const cap = await signCapability(key, { i: id, r: "write", v: m.accessVersion, e: Math.floor((Date.now() + expiresInMs) / 1000) });
+      const e = Math.ceil((Date.now() + expiresInMs) / 1000);
+      const cap = await signCapability(key, { i: id, r: "write", v: m.accessVersion, e });
       const req = new Request(`https://gunk.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
       const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion), target: { kind: "ws" } }));
       expect(res.status).toBe(101);
@@ -908,22 +912,21 @@ describe("review: access", () => {
       const messages: string[] = [];
       ws.addEventListener("message", (e) => messages.push(e.data as string));
       ws.accept();
-      return { ws, closed, messages };
+      return { ws, closed, messages, expiresAt: e * 1000 };
     };
     // Lazily, on the next message (with the alarm out of the way).
     const a = await openCap(1000);
     const far = await openCap(3_600_000);
     await inDO(stub, (_i, state) => state.storage.deleteAlarm());
-    await sleep(2100);
+    await sleep(a.expiresAt - Date.now() + 100);
     a.ws.send(JSON.stringify({ type: "presence", state: {} }));
     expect(await a.closed).toBe(CLOSE.forbidden);
 
     // And by the alarm, with no message.
     const b = await openCap(1000);
     const alarmAt = await inDO(stub, (_i, state) => state.storage.getAlarm());
-    expect(alarmAt).not.toBeNull();
-    expect(alarmAt!).toBeLessThanOrEqual(Date.now() + 1000);
-    await sleep(2100);
+    expect(alarmAt).toBe(b.expiresAt);
+    await sleep(b.expiresAt - Date.now() + 100);
     await runDurableObjectAlarm(stub); // unless it already fired on its own
     expect(await b.closed).toBe(CLOSE.forbidden);
     far.ws.send(JSON.stringify({ type: "presence", state: { still: true } }));
