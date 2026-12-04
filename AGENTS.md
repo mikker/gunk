@@ -141,7 +141,7 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   use our own plugin with colour classes, not y-codemirror.next's
   inline-styled one. `connect-src 'self'` covers same-origin `ws:`/`wss:`.
 - **Bundle:** the item page (CodeMirror, Yjs) is a lazy chunk; login and the
-  dashboard load about 15 KB gzipped. Don't add `@codemirror/lang-markdown`:
+  dashboard load about 17 KB of JS gzipped. Don't add `@codemirror/lang-markdown`:
   it pulls in the HTML, CSS and JS modes; we build the language from
   `@lezer/markdown`.
 - Tests are pure-module `bun test`s (`src/**/*.test.ts`); exercise the UI
