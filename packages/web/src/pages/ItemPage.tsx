@@ -168,7 +168,7 @@ export function ItemPage({ id }: { id: string }) {
                 variant="ghost"
                 icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
                 class={meta.linkAccess === "none" ? "" : "is-on"}
-                title={meta.linkAccess === "none" ? "Share. Private now" : meta.linkAccess === "read" ? "Share. Anyone with the link can view" : "Share. Anyone with the edit link can edit"}
+                title={meta.linkAccess === "none" ? "Share: private" : meta.linkAccess === "read" ? "Share: anyone with the link can view" : "Share: anyone with the edit link can edit"}
                 aria-label="Share"
                 onClick={() => setPop(pop === "share" ? null : "share")}
                 aria-expanded={pop === "share"}

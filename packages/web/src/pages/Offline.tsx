@@ -7,7 +7,6 @@ export function Offline({ onRetry }: { onRetry: () => void }) {
     <main class="empty-page">
       <Logo size={48} />
       <h1>You're offline</h1>
-      <p class="muted">Gunk needs the server for your items.</p>
       <Button onClick={onRetry}>Try again</Button>
     </main>
   );
