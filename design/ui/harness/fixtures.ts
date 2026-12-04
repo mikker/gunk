@@ -38,17 +38,6 @@ const row = (r: Row): IndexRow => ({
   ...r,
 });
 
-export const ROWS: IndexRow[] = [
-  row({ id: NOTE_ID, title: "Launch plan for 0.2", excerpt: "# Launch plan for 0.2\n\nThe goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.\n\n## This week\n\n- Cut the release on Tuesday, after the smoke test\n- Write the changelog with `gunk text`\n- Move the old links over, then rotate them\n- [ ] Ask Ana for a second look at the onboarding", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
-  row({ id: SITE_ID, title: "Gunk landing page", excerpt: "# Gunk landing page\n\nA one-page site for the launch, pushed with `gunk push ./site`. **Open app** shows it.\n\n## Files\n\n- `index.html`: the page\n- `style.css`: warm paper, one orange", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8standup", title: "Standup poll", tags: ["team"], linkAccess: "read", pinned: true, hasIndexHtml: true, fileCount: 3, updatedAt: ago(40 * MIN) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", excerpt: "- [x] *The Dispossessed*, Ursula K. Le Guin\n- [ ] *A Pattern Language*\n- [ ] *Seeing Like a State*\n- [ ] Re-read *Gödel, Escher, Bach* (the dialogues only)", tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", excerpt: "**Context:** Ana runs ops at Brickwise, 14 people, all on Notion today.\n\n> We don't need another wiki. We need somewhere the agents can put things that we can actually find again.\n\n- Shares most docs with one client at a time\n- Wants links that expire on their own", tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8metric", title: "Q3 metrics dashboard", tags: ["metrics", "team"], linkAccess: "read", hasIndexHtml: true, fileCount: 6, updatedAt: ago(2 * DAY), createdBy: "token:codex" }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8gifts0", title: "Gift ideas", excerpt: "Mum: the blue teapot from the market. Jonas: a bike light?", updatedAt: ago(5 * DAY) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8incid0", title: "Incident 2026-11-28: R2 timeouts", excerpt: "## Summary\n\nFrom 14:02 to 14:41 UTC about 3% of file uploads failed with a timeout from R2. No data was lost; the CLI retried most of them.\n\n## Timeline\n\n- 14:02 first alert\n- 14:10 confirmed on the R2 status page", tags: ["ops"], linkAccess: "write", fileCount: 2, updatedAt: ago(5 * DAY + 4 * HOUR) }),
-  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8scratc", title: "Agent scratchpad", excerpt: "Run 41: the flaky e2e test is the TTL one; it waits 50 ms and the alarm sometimes takes 80.", tags: ["agents"], expiresAt: ahead(2 * HOUR), updatedAt: ago(12 * MIN), createdBy: "token:codex" }),
-];
 
 const token = (id: string, kind: string) => `${id.slice(0, 10)}.${kind}x7Qm2Lp9Vt4Kc`;
 
@@ -88,9 +77,7 @@ export function withAccess(m: OwnerItemMeta, linkAccess: LinkAccess): OwnerItemM
   };
 }
 
-export const NOTE_BODY = `# Launch plan for 0.2
-
-The goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.
+export const NOTE_BODY = `The goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.
 
 ## This week
 
@@ -118,9 +105,7 @@ bun run deploy:cloudflare --dry-run
 2. Who owns the status page?
 `;
 
-export const SITE_BODY = `# Gunk landing page
-
-A one-page site for the launch, pushed with \`gunk push ./site\`. **Open app** shows it.
+export const SITE_BODY = `A one-page site for the launch, pushed with \`gunk push ./site\`. **Open app** shows it.
 
 ## Files
 
@@ -137,6 +122,70 @@ A one-page site for the launch, pushed with \`gunk push ./site\`. **Open app** s
 `;
 
 export const SITE_DATA: Json = { visits: [12, 19, 15, 31, 44, 38, 52], published: false };
+
+/** As the index cuts a body: its opening, at most 600 chars. */
+const cut = (md: string) => md.slice(0, 600);
+
+const STANDUP = `A tiny poll for the morning standup. Everyone votes on **what to talk about first**; the top three win.
+
+- Votes reset at midnight
+- Results live in \`data.votes\``;
+
+const READING = `## Now
+
+- *The Mythical Man-Month*, Fred Brooks
+- *A Pattern Language*, Christopher Alexander
+
+## Next
+
+- [ ] *Thinking in Systems*, Donella Meadows
+- [ ] *The Design of Everyday Things*
+- [x] *Working in Public*, Nadia Eghbal`;
+
+const INTERVIEW = `Ana runs ops at Brickwise, 14 people, mostly remote. They share **everything** as Google Docs today and lose track of what's current.
+
+> "I don't need another wiki. I need a place where the agent's output lands and I can fix it."
+
+## Pains
+
+- Agent reports end up in Slack threads
+- Nobody knows which version is the real one`;
+
+const GIFTS = `- Mum: the blue teapot from the market
+- Jonas: climbing chalk bag
+  - the one with the zip pocket
+- Ida: *anything* with otters`;
+
+const INCIDENT = `# Incident 2026-11-28: R2 timeouts
+
+From 14:02 to 14:31 UTC uploads over 5 MB failed with a 504. Reads were fine.
+
+## Timeline
+
+1. 14:02 first alerts from the upload probe
+2. 14:09 traced to the multipart path
+3. 14:31 retry with backoff deployed`;
+
+const SCRATCH = `Working notes for the excerpt task.
+
+\`\`\`
+bun run typecheck && bun run test
+\`\`\`
+
+- [x] add the field
+- [ ] fill it in the index`;
+
+export const ROWS: IndexRow[] = [
+  row({ id: NOTE_ID, title: "Launch plan for 0.2", excerpt: cut(NOTE_BODY), tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
+  row({ id: SITE_ID, title: "Gunk landing page", excerpt: cut(SITE_BODY), tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8standup", title: "Standup poll", excerpt: STANDUP, tags: ["team"], linkAccess: "read", pinned: true, hasIndexHtml: true, fileCount: 3, updatedAt: ago(40 * MIN) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", excerpt: READING, tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", excerpt: INTERVIEW, tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8metric", title: "Q3 metrics dashboard", tags: ["metrics", "team"], linkAccess: "read", hasIndexHtml: true, fileCount: 6, updatedAt: ago(2 * DAY), createdBy: "token:codex" }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8gifts0", title: "Gift ideas", excerpt: GIFTS, updatedAt: ago(5 * DAY) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8incid0", title: "Incident 2026-11-28: R2 timeouts", excerpt: INCIDENT, tags: ["ops"], linkAccess: "write", fileCount: 2, updatedAt: ago(5 * DAY + 4 * HOUR) }),
+  row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8scratc", title: "Agent scratchpad", excerpt: SCRATCH, tags: ["agents"], expiresAt: ahead(2 * HOUR), updatedAt: ago(12 * MIN), createdBy: "token:codex" }),
+];
 
 export const OTHER_BODY = `# Notes
 

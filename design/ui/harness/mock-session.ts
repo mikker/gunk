@@ -83,7 +83,8 @@ export class ItemSession {
 
   constructor(readonly id: string) {
     this.cap = new FakeCap(id);
-    this.text.insert(0, id === NOTE_ID ? NOTE_BODY : id === SITE_ID ? SITE_BODY : OTHER_BODY);
+    // A note made in the harness (New note, page=item-new) starts empty.
+    if (!id.includes("C8new")) this.text.insert(0, id === NOTE_ID ? NOTE_BODY : id === SITE_ID ? SITE_BODY : OTHER_BODY);
   }
 
   onGone(_f: () => void): () => void {

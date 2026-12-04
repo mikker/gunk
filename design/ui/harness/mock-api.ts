@@ -73,7 +73,7 @@ export const Api = {
   },
   create(input: { title: string }) {
     const id = `01JDX4Q8M7ZK2V9R3T6W1YB5C8new${rows.length}`;
-    const r: IndexRow = { ...ROWS[5]!, id, title: input.title, excerpt: "", tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    const r: IndexRow = { ...ROWS[5]!, id, title: input.title, excerpt: "", tags: [], linkAccess: "none", hasIndexHtml: false, fileCount: 0, totalBytes: 0, createdBy: "owner", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     rows.unshift(r);
     const m = save(metaFor(r));
     return tick({ item: m, viewUrl: null, editUrl: null });

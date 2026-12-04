@@ -3,13 +3,13 @@
 //
 //   /?page=<page>&scheme=<light|dark>
 //
-// page: login, dashboard, item, item-share, item-files, item-history,
-// item-data, item-details, site, site-files, dialog, missing. Each renders
+// page: login, dashboard, item, item-new, item-preview, item-share, item-files,
+// item-history, item-data, item-details, site, site-files, dialog, missing. Each renders
 // fully on load; when it has, <html data-ready> is set. Clicking around works
 // too (links route in-app).
 
 import { render } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import "../../../packages/web/src/styles.css";
 import { matchPath, useLocation } from "../../../packages/web/src/lib/router";
 import { ItemPage } from "../../../packages/web/src/pages/ItemPage";
@@ -19,6 +19,7 @@ import { Missing } from "../../../packages/web/src/pages/Missing";
 import { ConfirmHost, confirmDialog, ToastHost } from "../../../packages/web/src/ui/kit";
 import "./harness.css";
 import { NOTE_ID, SITE_ID } from "./fixtures";
+import { Api } from "./mock-api";
 
 const root = document.documentElement;
 const first = new URLSearchParams(location.search);
@@ -57,9 +58,15 @@ const SETUP: Record<string, () => Promise<unknown>> = {
   },
   "item-history": () => when('.bar-actions button[aria-label="History"]', (b) => b.click()),
   "item-details": () => when('.bar-actions button[aria-label="Expiry and tags"]', (b) => b.click()),
-  "item-data": () => when('.tabs button:nth-child(2)', (b) => b.click()),
+  "item-preview": () => when('.bar-actions button[aria-label="Preview"]', (b) => b.click()),
+  "item-data": async () => {
+    await when('.bar-actions button[aria-label="Preview"]', (b) => b.click());
+    await when(".tabs button:nth-child(2)", (b) => b.click());
+  },
+  // A note just made with New note: the title selected, the body empty.
+  "item-new": () => when(".cm-content", () => {}),
   dialog: async () => {
-    await when(".item-row", () => {});
+    await when(".card", () => {});
     void confirmDialog({
       title: 'Delete "Gift ideas"?',
       body: "This deletes its body, data and files for good. Its links stop working.",
@@ -68,6 +75,18 @@ const SETUP: Record<string, () => Promise<unknown>> = {
     });
   },
 };
+
+/** page=item-new: what New note opens, a fresh "Untitled" with ?new. */
+function NewItem() {
+  const [id, setId] = useState<string | null>(null);
+  useEffect(() => {
+    void Api.create({ title: "Untitled" }).then(({ item }) => {
+      history.replaceState(null, "", `${location.pathname}${location.search}&new`);
+      setId(item.id);
+    });
+  }, []);
+  return id ? <ItemPage id={id} /> : null;
+}
 
 function Harness() {
   const { path, search } = useLocation();
@@ -89,6 +108,7 @@ function Harness() {
   if (route.name !== "dashboard") return <Missing />;
   if (page === "login") return <Login onLogin={() => {}} host="gunk.work" />;
   if (page === "missing") return <Missing what="item" />;
+  if (page === "item-new") return <NewItem />;
   if (page.startsWith("site")) return <ItemPage id={SITE_ID} />;
   if (page.startsWith("item")) return <ItemPage id={NOTE_ID} />;
   return <Dashboard onLogout={() => {}} />;

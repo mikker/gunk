@@ -19,8 +19,9 @@ packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts   # PORT=5
 
 `/?page=<page>&scheme=<light|dark>`
 
-- `page`: `login`, `dashboard`, `item`, `item-share`, `item-files`,
-  `item-history`, `item-data`, `item-details`, `site` (a bundled website:
+- `page`: `login`, `dashboard`, `item`, `item-new` (just made: title
+  selected, body empty), `item-preview` (the side pane shown), `item-share`,
+  `item-files`, `item-history`, `item-data`, `item-details`, `site` (a bundled website:
   Open app shows it), `site-files`, `dialog`, `missing`
 - `scheme`: forces the colour scheme (`<html data-scheme>`); left out, it
   follows the system
@@ -29,5 +30,6 @@ packages/web/node_modules/.bin/vite --config design/ui/vite.config.ts   # PORT=5
 Every page renders fully on load; `<html data-ready>` is set once it has.
 Links work too: click into an item and back.
 
-`bun design/ui/shoot.ts [outDir] [pages] [schemes]` screenshots frames with
-Playwright's Chromium (comma-separated lists).
+`bun design/ui/shoot.ts [outDir] [pages] [schemes] [width]` screenshots
+frames with Playwright's Chromium (comma-separated lists; width defaults to
+1440, and under 600 gets a phone's height).

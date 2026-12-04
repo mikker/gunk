@@ -119,3 +119,31 @@ is Tailwind's red-600 / red-400.
 font, Flux's zinc greys, ink-plex's purple as the one accent (the logo
 flat, without its highlight), and Delete in the confirm dialog as the text
 colour inverted rather than red. No web fonts ship.
+
+## Linear's Documents (round 6)
+
+The user asked for the look of Linear's Documents (stills and a screen
+recording of a new document). What it does, and what Gunk takes:
+
+- **Index.** White cards in a grid on a soft grey canvas, fixed height, a
+  hairline and a very soft shadow, about 10px corners. Each card: a small doc
+  icon, the title in medium weight (two lines, then an ellipsis), a muted
+  "Updated just now", then a small rendered preview of the body (headings,
+  paragraphs, bullets) that fades out toward the bottom edge. Above them,
+  pill-shaped filter tabs, the chosen one filled grey.
+- **Document.** A thin top bar of breadcrumbs ("My documents › New
+  document") and quiet icons on the right. Below, one centred column: a doc
+  icon, a large bold title typed inline, "Created just now" in muted text,
+  then the body in a proportional font with generous line height. No chrome
+  around the text. A new document opens with its title focused.
+
+Gunk keeps its zinc greys and the one purple. The canvas is `zinc-100`
+(`zinc-900` in dark) with cards in the page colour; previews come from
+`IndexRow.excerpt` through a small reader (`lib/excerpt.ts`) that makes
+nodes, never HTML. The filters are pills (lifecycle) and pill-shaped selects
+(link access, tag); the per-card actions sit in a "…" menu that shows on
+hover. The item page's title is a textarea at the top of the document
+column; Enter moves on to the body. The editor grows with its text inside
+the column's scroll, headings step up in size, and blank lines between
+paragraphs are drawn at half height so the Markdown reads like a document.
+The preview and data pane is hidden until the bar's panel button shows it.
