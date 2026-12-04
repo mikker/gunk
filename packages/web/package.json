@@ -7,7 +7,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/sw/tsconfig.json",
     "test": "bun test src",
     "icons": "bun scripts/icons.ts"
   },

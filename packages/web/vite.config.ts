@@ -1,10 +1,58 @@
 // Builds the trusted UI into the server's static assets (packages/server/public/_/),
 // served at /_/ under the strict CSP (PLAN §4.5): no inline scripts or styles, nothing
 // from a CDN. That is why the module-preload polyfill (an inline helper) is off.
-import { defineConfig } from "vite";
+//
+// The service worker (src/sw/sw.ts) is a second entry, written to sw.js (no
+// hash: its URL is its identity). swBuild() fills in its version and precache list.
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { defineConfig, type Plugin } from "vite";
+
+const BASE = "/_/";
+const SW_FILE = "sw.js";
+// The minifier may requote the marker string with ' " or `.
+const SW_MARKER = /(["'`])__GUNK_SW_BUILD__\1/;
+const PUBLIC_DIR = join(import.meta.dirname, "public");
+
+/**
+ * Replaces the marker in sw.js with `{ version, files }`: every file this build
+ * writes (and public/'s), and a hash of their contents. Any change to the UI
+ * changes the version, so browsers pick up the new worker and drop the old cache.
+ */
+function swBuild(): Plugin {
+  return {
+    name: "gunk-sw-build",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const sw = bundle[SW_FILE];
+      if (!sw || sw.type !== "chunk") this.error(`no ${SW_FILE} chunk in the bundle`);
+      const files = new Map<string, string | Uint8Array>();
+      for (const [name, out] of Object.entries(bundle)) {
+        if (name === SW_FILE || name.endsWith(".map")) continue;
+        files.set(name, out.type === "chunk" ? out.code : out.source);
+      }
+      for (const e of readdirSync(PUBLIC_DIR, { recursive: true, withFileTypes: true })) {
+        if (!e.isFile()) continue;
+        const path = join(e.parentPath, e.name);
+        files.set(relative(PUBLIC_DIR, path).split(sep).join("/"), readFileSync(path));
+      }
+      const hash = createHash("sha256");
+      for (const name of [...files.keys()].sort()) hash.update(name).update("\0").update(files.get(name)!).update("\0");
+      const version = hash.digest("hex").slice(0, 16);
+      const list = [...files.keys()].sort().map((name) => BASE + name);
+      // A classic worker script: it can't import a chunk it shares with the app.
+      if (sw.imports.length > 0) this.error(`${SW_FILE} imports ${sw.imports.join(", ")}; keep src/sw/ out of the app bundle`);
+      if (!SW_MARKER.test(sw.code)) this.error(`${SW_FILE} lost its build marker`);
+      sw.code = sw.code.replace(SW_MARKER, () => JSON.stringify({ version, files: list }));
+    },
+  };
+}
 
 export default defineConfig({
-  base: "/_/",
+  base: BASE,
+  plugins: [swBuild()],
   build: {
     outDir: "../server/public/_",
     emptyOutDir: true,
@@ -12,5 +60,11 @@ export default defineConfig({
     assetsInlineLimit: 0,
     target: "es2022",
     chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      input: { index: join(import.meta.dirname, "index.html"), sw: join(import.meta.dirname, "src/sw/sw.ts") },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === "sw" ? SW_FILE : "assets/[name]-[hash].js"),
+      },
+    },
   },
 });
