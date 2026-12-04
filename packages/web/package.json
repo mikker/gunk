@@ -3,12 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Trusted dashboard UI served at /_/ (PLAN §6). Builds into packages/server/public/_/.",
+  "description": "Trusted dashboard UI served at /_/ (PLAN \u00a76). Builds into packages/server/public/_/.",
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test src"
+    "test": "bun test src",
+    "icons": "bun scripts/icons.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -28,6 +29,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "@playwright/test": "^1.65.2"
   }
 }
