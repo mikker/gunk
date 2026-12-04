@@ -2,7 +2,8 @@
 //
 // - Artifact responses (/c/…, /s/…): the full sandbox set on EVERY response,
 //   whatever the content type, including errors, redirects and preflights.
-// - Trusted UI (/_/…): a strict CSP, no framing.
+// - Trusted UI (/_/…): a strict CSP, no framing. Its installable-app files
+//   (the service worker, the manifest, the hashed bundles) get the caching below.
 // - Everything private (the API, sessions): Cache-Control: private, no-store.
 
 export const ARTIFACT_CSP =
@@ -19,8 +20,10 @@ export const ARTIFACT_HEADERS: Readonly<Record<string, string>> = {
   "Cache-Control": "private, no-store",
 };
 
+// manifest-src and worker-src only spell out what default-src 'self' already
+// allows: the web app manifest and the service worker at /_/sw.js.
 export const UI_CSP =
-  "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'";
 
 export const UI_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy": UI_CSP,
@@ -30,6 +33,35 @@ export const UI_HEADERS: Readonly<Record<string, string>> = {
 };
 
 export const PRIVATE_CACHE = "private, no-store";
+
+/** The web UI's service worker (packages/web/src/sw/). Its scope is /_/, the default for its path. */
+export const UI_SERVICE_WORKER = "/_/sw.js";
+
+/**
+ * Extra headers for a successful /_/ asset, by path:
+ * - /_/assets/*: named by content hash, so cached for good.
+ * - /_/sw.js: always revalidated, so a deploy reaches browsers at once.
+ * - *.webmanifest: its registered type (ASSETS may not know the extension), revalidated.
+ * Everything else keeps ASSETS' own Cache-Control (revalidate with the ETag).
+ */
+export function uiAssetHeaders(pathname: string): Record<string, string> {
+  if (pathname.startsWith("/_/assets/")) return { "Cache-Control": "public, max-age=31536000, immutable" };
+  if (pathname === UI_SERVICE_WORKER) return { "Cache-Control": "no-cache" };
+  if (pathname.endsWith(".webmanifest")) return { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" };
+  return {};
+}
+
+/**
+ * True for a request fetching a service worker script (Service-Worker: script,
+ * or Sec-Fetch-Dest: serviceworker) for anything but the UI's own worker. Such a
+ * request is refused, so no artifact file (/c/…/sw.js) or API response can ever
+ * become a worker on this origin, whoever tries to register it.
+ */
+export function isForeignServiceWorkerFetch(request: Request, pathname: string): boolean {
+  const sw =
+    request.headers.get("Service-Worker") === "script" || request.headers.get("Sec-Fetch-Dest") === "serviceworker";
+  return sw && pathname !== UI_SERVICE_WORKER;
+}
 
 /**
  * Returns a response carrying `headers` (overwriting same-named ones). Responses

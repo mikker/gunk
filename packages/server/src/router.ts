@@ -3,7 +3,8 @@
 //
 // Header policy, applied here on the way out:
 //   /c, /s     the artifact sandbox set on every response (errors, redirects, preflights too)
-//   /_/…       the trusted UI CSP
+//   /_/…       the trusted UI CSP (and uiAssetHeaders: caching for the installable app)
+//   a service worker script fetch for anything but /_/sw.js: 403
 //   /_sdk.js   public, long cache
 //   /install.sh, /cli/…   public CLI releases (cli-release.ts)
 //   the rest   Cache-Control: private, no-store
@@ -15,7 +16,15 @@ import { serveCliFile, serveInstallScript } from "./cli-release";
 import { type Ctx, makeCtx } from "./context";
 import type { Env } from "./env";
 import { handleMcp } from "./mcp";
-import { isArtifactPath, UI_HEADERS, withArtifactHeaders, withHeaders, withPrivateCache } from "./headers";
+import {
+  isArtifactPath,
+  isForeignServiceWorkerFetch,
+  uiAssetHeaders,
+  UI_HEADERS,
+  withArtifactHeaders,
+  withHeaders,
+  withPrivateCache,
+} from "./headers";
 import { sdkResponse } from "./sdk";
 
 export async function handle(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -24,6 +33,7 @@ export async function handle(request: Request, env: Env, exec: ExecutionContext)
   const artifact = isArtifactPath(url.pathname);
   let res: Response;
   try {
+    if (isForeignServiceWorkerFetch(request, url.pathname)) throw new GunkError("forbidden", "not a service worker");
     const route = matchRoute(request.method, url.pathname);
     res = await respond(route, makeCtx(request, env, exec));
   } catch (e) {
@@ -92,6 +102,7 @@ async function serveUi(c: Ctx): Promise<Response> {
   let res = await fetchAsset(c, path.endsWith("/") ? path + "index.html" : path);
   const last = path.split("/").pop() ?? "";
   if (res.status === 404 && !last.includes(".")) res = await fetchAsset(c, "/_/index.html");
+  else if (res.status === 200) res = withHeaders(res, uiAssetHeaders(path));
   return withHeaders(res, UI_HEADERS);
 }
 

@@ -147,6 +147,58 @@ test("/_/ asks ASSETS for index.html by name; extensionless misses fall back to 
   ]);
 });
 
+test("/_/ PWA files: hashed bundles cached for good, the worker and manifest revalidated", async () => {
+  const { env } = makeEnv();
+  const files: Record<string, string> = {
+    "/_/assets/index-abc123.js": "js",
+    "/_/sw.js": "sw",
+    "/_/manifest.webmanifest": "{}",
+    "/_/icons/icon-192.png": "png",
+  };
+  env.ASSETS = {
+    fetch: async (req: Request) => {
+      const body = files[new URL(req.url).pathname];
+      return body === undefined
+        ? new Response("nope", { status: 404 })
+        : new Response(body, { headers: { "Cache-Control": "public, max-age=0, must-revalidate", "Content-Type": "application/octet-stream" } });
+    },
+  } as unknown as Fetcher;
+  const head = async (path: string) => {
+    const r = await call(env, path);
+    expect(r.headers.get("content-security-policy")).toContain("worker-src 'self'");
+    return [r.status, r.headers.get("cache-control"), r.headers.get("content-type")];
+  };
+  expect(await head("/_/assets/index-abc123.js")).toEqual([200, "public, max-age=31536000, immutable", "application/octet-stream"]);
+  expect(await head("/_/sw.js")).toEqual([200, "no-cache", "application/octet-stream"]);
+  expect(await head("/_/manifest.webmanifest")).toEqual([200, "no-cache", "application/manifest+json"]);
+  expect(await head("/_/icons/icon-192.png")).toEqual([200, "public, max-age=0, must-revalidate", "application/octet-stream"]);
+  // A miss isn't cached for good.
+  expect(String((await head("/_/assets/missing-1.js"))[1])).not.toContain("immutable");
+});
+
+test("the trusted CSP names the manifest and worker sources and nothing wider", async () => {
+  const csp = (await call(makeEnv().env, "/_/")).headers.get("content-security-policy") ?? "";
+  expect(csp).toContain("manifest-src 'self'");
+  expect(csp).toContain("worker-src 'self'");
+  expect(csp).not.toMatch(/\*|unsafe|https?:|blob: [^d]/);
+});
+
+test("only /_/sw.js may be fetched as a service worker script", async () => {
+  const { env } = makeEnv();
+  const cap = await signCapability(key, { i: await mintId(key), r: "read", v: 0, e: 4e9 });
+  const asWorker = (path: string, h: Record<string, string>) => call(env, path, { headers: h });
+  const headers: Record<string, string>[] = [{ "Service-Worker": "script" }, { "Sec-Fetch-Dest": "serviceworker" }];
+  for (const h of headers) {
+    expect((await asWorker("/_/sw.js", h)).status).toBe(200);
+    expect((await asWorker("/_/assets/index-abc.js", h)).status).toBe(403);
+    expect((await asWorker("/_sdk.js", h)).status).toBe(403);
+    expect((await asWorker("/api/session", h)).status).toBe(403);
+    const art = await asWorker(`/c/${cap}/sw.js`, h);
+    expect(art.status).toBe(403);
+    expect(art.headers.get("content-security-policy")).toStartWith("sandbox");
+  }
+});
+
 test("API needs credentials", async () => {
   const { env } = makeEnv();
   expect((await call(env, "/api/items")).status).toBe(401);
