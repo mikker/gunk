@@ -175,7 +175,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .error { color: var(--danger); margin: 0; }
 
 /* Dashboard: a bar, pill filters, and a grid of cards on the grey canvas. */
-.dash { min-height: 100vh; background: var(--canvas); }
+.dash { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: var(--canvas); }
 .dash-bar {
   display: flex;
   align-items: center;
