@@ -422,3 +422,18 @@ iframe.file-preview { width: 100%; height: 50vh; border: 0; background: var(--bg
   background: var(--bg);
 }
 .banner a { font-weight: var(--bold); }
+
+/* Installed app (PWA). index.html sets viewport-fit=cover, so keep clear of
+   notches and the home indicator: the insets pad the body (they're 0 in a
+   browser tab), and what's fixed or viewport-tall makes room for them. */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.banner, .drawer { margin-top: env(safe-area-inset-top); }
+.toasts { margin-bottom: env(safe-area-inset-bottom); }
+@media (display-mode: standalone) {
+  /* No rubber-banding the top bar away from the status bar. */
+  html, body { overscroll-behavior: none; }
+  .item-page { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .login { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+}

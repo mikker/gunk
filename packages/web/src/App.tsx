@@ -1,14 +1,16 @@
 import { useEffect, useState } from "preact/hooks";
-import { Api, setUnauthorizedHandler } from "./lib/api";
+import { Api, ApiError, setUnauthorizedHandler } from "./lib/api";
 import { type ItemPageType, itemPageLoaded, loadItemPage } from "./lib/lazy";
 import { matchPath, navigate, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
 import { Dashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
+import { Offline } from "./pages/Offline";
 import { ConfirmHost, ToastHost } from "./ui/kit";
 
-type Auth = "unknown" | "in" | "out";
+// "offline": the session check never reached the server (the installed app, opened offline).
+type Auth = "unknown" | "in" | "out" | "offline";
 
 function LazyItemPage({ id }: { id: string }) {
   const [Page, setPage] = useState<ItemPageType | null>(() => itemPageLoaded);
@@ -26,12 +28,21 @@ export function App() {
   // and ask for a login in another tab rather than unmounting the page.
   const [expired, setExpired] = useState(false);
 
+  const checkSession = () =>
+    void Api.session()
+      .then((s) => setAuth(s.authenticated ? "in" : "out"))
+      .catch((e: unknown) => setAuth(e instanceof ApiError ? "out" : "offline"));
+
   useEffect(() => {
     setUnauthorizedHandler(() => (hasUnsaved() ? setExpired(true) : setAuth("out")));
-    Api.session()
-      .then((s) => setAuth(s.authenticated ? "in" : "out"))
-      .catch(() => setAuth("out"));
+    checkSession();
   }, []);
+
+  useEffect(() => {
+    if (auth !== "offline") return;
+    addEventListener("online", checkSession);
+    return () => removeEventListener("online", checkSession);
+  }, [auth]);
 
   // Back from logging in elsewhere: drop the banner once the session is good again.
   useEffect(() => {
@@ -53,6 +64,7 @@ export function App() {
 
   let page;
   if (route.name === "login") page = <Login onLogin={() => setAuth("in")} />;
+  else if (auth === "offline") page = <Offline onRetry={checkSession} />;
   else if (auth !== "in") page = <div class="loading">Loading…</div>;
   else if (route.name === "dashboard") page = <Dashboard onLogout={() => setAuth("out")} />;
   else if (route.name === "item") page = <LazyItemPage key={route.id} id={route.id} />;
