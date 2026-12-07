@@ -1,23 +1,48 @@
 #!/usr/bin/env bun
-// Boots the server (wrangler dev by default, `--celld` for celld dev), checks a
-// few stable routes, and stops it. Exit code 0 means it booted and answered.
+// Boots the server (wrangler dev by default, `--workerd` for workerd serve,
+// `--celld` for celld dev), checks a few stable routes, and stops it. Exit
+// code 0 means it booted and answered.
 //
 //   bun run smoke            # wrangler dev
+//   bun run smoke --workerd  # workerd serve --experimental (wrangler's workerd, or $WORKERD)
 //   bun run smoke --celld    # celld dev (needs celld on PATH)
 
-const celld = process.argv.includes("--celld");
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseDevVars, serveArgs, WORKERD_READY, workerdBin, workerdEnv, writeWorkerdProject } from "./workerd";
+
+const runtime = process.argv.includes("--celld") ? "celld" : process.argv.includes("--workerd") ? "workerd" : "wrangler";
+const celld = runtime === "celld";
 const port = 18000 + Math.floor(Math.random() * 1000);
-const cmd = celld
-  ? ["celld", "dev", ".", "--port", String(port), "--no-watch"]
-  : ["wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", `.wrangler/smoke-${port}`];
-const ready = celld ? /ready\s+http/ : /Ready on/;
 
 // Secrets come from .dev.vars; use the example's dev values when there is none.
 const devVars = `${import.meta.dir}/../.dev.vars`;
 const tempVars = !(await Bun.file(devVars).exists());
 if (tempVars) await Bun.write(devVars, Bun.file(`${import.meta.dir}/../.dev.vars.example`));
 
-const proc = Bun.spawn(cmd, { cwd: `${import.meta.dir}/..`, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+// workerd reads no .dev.vars: its project (temp folder) gets them as `vars`.
+const workerdDir = runtime === "workerd" ? await mkdtemp(join(tmpdir(), "gunk-smoke-")) : null;
+const cmd =
+  runtime === "celld"
+    ? ["celld", "dev", ".", "--port", String(port), "--no-watch"]
+    : workerdDir
+      ? [
+          workerdBin(),
+          ...serveArgs(await writeWorkerdProject(workerdDir, { vars: parseDevVars(await Bun.file(devVars).text()) }), {
+            listen: `127.0.0.1:${port}`,
+            dataDir: join(workerdDir, "state"),
+          }),
+        ]
+      : ["wrangler", "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", `.wrangler/smoke-${port}`];
+const ready = runtime === "workerd" ? WORKERD_READY : celld ? /ready\s+http/ : /Ready on/;
+
+const proc = Bun.spawn(cmd, {
+  cwd: workerdDir ?? `${import.meta.dir}/..`,
+  stdout: "pipe",
+  stderr: "pipe",
+  env: { ...process.env, NO_COLOR: "1", ...workerdEnv() },
+});
 let output = "";
 
 async function waitReady(stream: ReadableStream<Uint8Array>): Promise<void> {
@@ -71,7 +96,8 @@ try {
 } finally {
   proc.kill();
   await proc.exited;
-  if (!celld) await Bun.$`rm -rf ${import.meta.dir}/../.wrangler/smoke-${port}`.quiet();
+  if (runtime === "wrangler") await Bun.$`rm -rf ${import.meta.dir}/../.wrangler/smoke-${port}`.quiet();
+  if (workerdDir) await Bun.$`rm -rf ${workerdDir}`.quiet();
   if (tempVars) await Bun.$`rm -f ${devVars}`.quiet();
 }
 /** /_/ serves the built web UI (packages/web) under the trusted CSP, with its assets, and app routes fall back to it. */
@@ -152,5 +178,5 @@ async function mcp(vars: string, step: (label: string, ok: boolean, detail?: str
   step("MCP tools/list", list.status === 200 && tools.length === 7, `-> ${list.status}, ${tools.length} tools`);
 }
 
-console.log(failed ? "smoke: FAILED" : `smoke: ${celld ? "celld" : "wrangler"} dev boots and routes`);
+console.log(failed ? "smoke: FAILED" : `smoke: ${runtime === "workerd" ? "workerd serve" : `${runtime} dev`} boots and routes`);
 process.exit(failed ? 1 : 0);

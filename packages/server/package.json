@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "bun run build:web && wrangler dev",
+    "dev:workerd": "bun run build:web && bun scripts/dev-workerd.ts",
     "dev:celld": "bun run build:web && celld dev .",
     "deploy": "bun ../../scripts/deploy-cloudflare.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test src --path-ignore-patterns='**/*.workers.test.ts' && bun run test:workers",
     "smoke": "bun run build:web && bun scripts/smoke.ts",
+    "smoke:workerd": "bun run build:web && bun scripts/smoke.ts --workerd",
     "smoke:celld": "bun run build:web && bun scripts/smoke.ts --celld",
     "test:workers": "bun run build:web && vitest run",
     "build:web": "bun run --cwd ../web build"

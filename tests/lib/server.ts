@@ -14,6 +14,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { serveArgs, WORKERD_READY, workerdBin, workerdEnv, writeWorkerdProject } from "../../packages/server/scripts/workerd";
 
 export const SECRETS = {
   OWNER_PASSWORD: "e2e-owner-password",
@@ -33,11 +34,19 @@ export async function useServer(): Promise<Server> {
   return startServer();
 }
 
+/** The runtime under test: GUNK_E2E_RUNTIME, `wrangler` (the default), `workerd` or `celld`. */
+export function runtime(): "wrangler" | "workerd" | "celld" {
+  const r = process.env.GUNK_E2E_RUNTIME;
+  return r === "workerd" || r === "celld" ? r : "wrangler";
+}
+
 /**
- * Boots `wrangler dev`, or `celld dev` with GUNK_E2E_RUNTIME=celld (needs
- * celld on PATH). celld keeps state beside its config and wants the code
- * inside the project, so it gets a temp copy of wrangler.jsonc beside a
- * symlink to src/ (and the assets, which must be a real folder).
+ * Boots `wrangler dev`; with GUNK_E2E_RUNTIME=workerd, `workerd serve
+ * --experimental` (wrangler's own workerd, or $WORKERD); with
+ * GUNK_E2E_RUNTIME=celld, `celld dev` (needs celld on PATH). workerd and celld
+ * want the code inside the project, so they get a temp copy of wrangler.jsonc
+ * beside a symlink to src/ (and the assets, which must be a real folder).
+ * workerd has no .dev.vars: the secrets go into the copy's `vars`.
  *
  * `state` (wrangler only) is the --persist-to folder, e.g. one a test filled
  * first with `wrangler r2 object put --local --persist-to`; it isn't removed.
@@ -49,11 +58,15 @@ export async function startServer(opts: { state?: string } = {}): Promise<Server
   const vars = Object.entries(SECRETS).map(([k, v]) => `${k}=${v}\n`).join("");
   const bin = join(serverDir, "node_modules/.bin");
   const env = { ...process.env, NO_COLOR: "1", CI: "1", PATH: `${bin}:${process.env.PATH ?? ""}` };
-  const celld = process.env.GUNK_E2E_RUNTIME === "celld";
+  const kind = runtime();
   const assets = join(work, "public");
   await buildWeb(join(assets, "_"));
   let proc: ChildProcess;
-  if (celld) {
+  if (kind === "workerd") {
+    const config = await writeWorkerdProject(work, { vars: SECRETS, serverDir });
+    const args = serveArgs(config, { listen: `127.0.0.1:${port}`, dataDir: opts.state ?? join(work, "state") });
+    proc = spawn(workerdBin(serverDir), args, { cwd: work, stdio: ["ignore", "pipe", "pipe"], env: { ...env, ...workerdEnv(serverDir) } });
+  } else if (kind === "celld") {
     const config = (await readFile(join(serverDir, "wrangler.jsonc"), "utf8"))
       .replace(/^\s*"\$schema".*$/m, "");
     await symlink(join(serverDir, "src"), join(work, "src"));
@@ -69,7 +82,7 @@ export async function startServer(opts: { state?: string } = {}): Promise<Server
       { cwd: serverDir, stdio: ["ignore", "pipe", "pipe"], env },
     );
   }
-  const ready = celld ? /ready\s+http/ : /Ready on/;
+  const ready = kind === "workerd" ? WORKERD_READY : kind === "celld" ? /ready\s+http/ : /Ready on/;
   let output = "";
   try {
     await new Promise<void>((resolve, reject) => {

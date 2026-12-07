@@ -4,13 +4,13 @@
 // moves it to the newer one.
 //
 // Its own server, not run.ts's: the releases go into the R2 state before the
-// server starts (wrangler only; celld dev keeps R2 elsewhere, so it's skipped there).
+// server starts (wrangler only; celld and workerd keep R2 elsewhere, so it's skipped there).
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Server, startServer } from "../lib/server";
+import { runtime, type Server, startServer } from "../lib/server";
 
 const repo = join(import.meta.dir, "../..");
 const OLD = "0.0.1-e2e.1";
@@ -18,7 +18,7 @@ const NEW = "0.0.1-e2e.2";
 const host = { linux: "linux", darwin: "darwin" }[process.platform as string];
 const arch = { x64: "x64", arm64: "arm64" }[process.arch as string];
 const platform = host && arch ? `${host}-${arch}` : null;
-const skip = process.env.GUNK_E2E_RUNTIME === "celld" || !platform;
+const skip = runtime() !== "wrangler" || !platform;
 
 let work: string;
 let server: Server | null = null;

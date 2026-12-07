@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // `bun run e2e`: boots one server (with its own build of the web UI), and runs both suites
 // against it: the protocol tests (bun test) and the browser tests (Playwright,
-// Chromium). GUNK_E2E_RUNTIME=celld runs them on `celld dev` instead.
+// Chromium). GUNK_E2E_RUNTIME=workerd runs them on `workerd serve`, =celld on
+// `celld dev`, instead.
 //
 //   bun run e2e                     # everything
 //   bun run e2e -- --protocol       # only the bun tests
@@ -10,7 +11,7 @@
 //   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
-import { startServer } from "./lib/server";
+import { runtime, startServer } from "./lib/server";
 
 const here = import.meta.dir;
 const args = process.argv.slice(2);
@@ -44,7 +45,7 @@ try {
   process.exit(1);
 }
 const env = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base };
-console.log(`e2e: server at ${env.GUNK_E2E_URL}${process.env.GUNK_E2E_RUNTIME === "celld" ? " (celld)" : ""}`);
+console.log(`e2e: server at ${env.GUNK_E2E_URL}${runtime() === "wrangler" ? "" : ` (${runtime()})`}`);
 
 let failed = false;
 try {
