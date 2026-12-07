@@ -1,5 +1,6 @@
-// The dashboard (PLAN §6.2): search, filters, New Note, and the items as cards
-// with a preview of their body and a menu of per-item actions.
+// The dashboard (PLAN §6.2): search, filters, New Note (and new items from
+// templates), and the items as cards with a preview of their body and a menu of
+// per-item actions.
 
 import type { IndexRow, LinkAccess } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -8,6 +9,7 @@ import { copyText } from "../lib/clipboard";
 import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { linkClick, navigate } from "../lib/router";
+import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
 import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
 import { AccessBadge } from "./AccessBadge";
@@ -71,6 +73,35 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     }
   };
 
+  /**
+   * A new item from a template: the app opens in a new tab (opened now, so it isn't blocked as a popup), and this
+   * tab goes to the item.
+   */
+  const newFromTemplate = async (name: string) => {
+    const tab = window.open("about:blank", "_blank");
+    setCreating(true);
+    try {
+      const item = await createFromTemplate(name);
+      if (tab) {
+        const { url } = await Api.open(item.id, "write");
+        tab.opener = null;
+        tab.location.href = url;
+      }
+      navigate(`/items/${item.id}`);
+    } catch (e) {
+      tab?.close();
+      toastError(e);
+      setCreating(false);
+    }
+  };
+
+  const fromTemplate = TEMPLATES.map((t) => ({
+    label: `New ${t.title.toLowerCase()}`,
+    icon: "canvas" as const,
+    hint: t.description,
+    onSelect: () => void newFromTemplate(t.name),
+  }));
+
   const logout = async () => {
     await Api.logout().catch(() => {});
     onLogout();
@@ -105,9 +136,19 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onInput={(e) => setQ(e.currentTarget.value)}
           />
         </label>
-        <Button variant="primary" icon="plus" onClick={newNote} disabled={creating} aria-label="New note">
-          <span class="label">New note</span>
-        </Button>
+        <span class="split">
+          <Button variant="primary" icon="plus" onClick={newNote} disabled={creating} aria-label="New note">
+            <span class="label">New note</span>
+          </Button>
+          <Menu
+            label="New from a template"
+            icon="chevron"
+            variant="primary"
+            disabled={creating}
+            items={fromTemplate}
+            onPointerEnter={() => TEMPLATES.forEach((t) => preloadTemplate(t.name))}
+          />
+        </span>
         <Button variant="ghost" icon="logout" title="Log out" aria-label="Log out" onClick={logout} />
       </header>
       {location.protocol === "http:" && (
@@ -154,9 +195,16 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             {filtered ? (
               <Button onClick={clearFilters}>Clear filters</Button>
             ) : (
-              <Button variant="primary" icon="plus" onClick={newNote}>
-                New note
-              </Button>
+              <div class="empty-actions">
+                <Button variant="primary" icon="plus" onClick={newNote}>
+                  New note
+                </Button>
+                {TEMPLATES.map((t) => (
+                  <Button icon="canvas" title={t.description} onClick={() => void newFromTemplate(t.name)} disabled={creating}>
+                    New {t.title.toLowerCase()}
+                  </Button>
+                ))}
+              </div>
             )}
           </div>
         ) : (

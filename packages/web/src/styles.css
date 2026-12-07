@@ -363,6 +363,15 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .menu button:disabled { opacity: 0.4; cursor: default; }
 .menu button.danger:hover, .menu button.danger:focus-visible, .menu button.danger:hover .icon { color: var(--danger); }
 
+/* New note, and a chevron beside it for the templates: one button in two halves. */
+.split { position: relative; display: inline-flex; }
+.split > .btn-primary { border-radius: var(--radius) 0 0 var(--radius); }
+.split .menu-wrap { margin-right: 0; }
+.split .menu-wrap > .btn { width: 26px; padding: 0; justify-content: center; border-radius: 0 var(--radius) var(--radius) 0;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--accent-text) 30%, transparent); }
+.split .menu { min-width: 200px; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
 .empty, .empty-page { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 80px 20px; color: var(--muted); text-align: center; }
 .empty p, .empty-page p { margin: 0; }
 .empty-page h1 { color: var(--text); }
@@ -374,6 +383,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
   .dash-bar .search { flex: 1 1 auto; }
   .dash-bar .btn-primary { width: var(--control); padding: 0; justify-content: center; }
   .dash-bar .btn-primary .label { display: none; }
+  .dash-bar .split .menu-wrap > .btn { width: 26px; }
   .dash-main { padding: 14px 12px 60px; }
   /* One row of pills that scrolls sideways. */
   .filters { gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px 16px; }

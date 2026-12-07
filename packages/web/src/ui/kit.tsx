@@ -52,10 +52,21 @@ export function Popover({ open, onClose, children, align = "right", class: cls }
   );
 }
 
-export type MenuItem = { label: string; icon: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean };
+export type MenuItem = { label: string; icon: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean; hint?: string };
 
-/** A "…" button and its menu of actions. Closes on outside click, Escape and a pick; arrows move between items. */
-export function Menu({ label, items, onOpenChange }: { label: string; items: MenuItem[]; onOpenChange?: (open: boolean) => void }) {
+/**
+ * A "…" button (or `icon`) and its menu of actions. Closes on outside click, Escape and a pick; arrows move between
+ * items.
+ */
+export function Menu({ label, items, onOpenChange, icon = "more", variant = "ghost", disabled, onPointerEnter }: {
+  label: string;
+  items: MenuItem[];
+  onOpenChange?: (open: boolean) => void;
+  icon?: IconName;
+  variant?: "primary" | "ghost";
+  disabled?: boolean;
+  onPointerEnter?: () => void;
+}) {
   const [open, setOpenState] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const setOpen = (v: boolean) => {
@@ -84,7 +95,17 @@ export function Menu({ label, items, onOpenChange }: { label: string; items: Men
   };
   return (
     <span class="menu-wrap" ref={wrap} onKeyDown={onKey}>
-      <Button variant="ghost" icon="more" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
+      <Button
+        variant={variant}
+        icon={icon}
+        title={label}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onPointerEnter={onPointerEnter}
+        onClick={() => setOpen(!open)}
+      />
       {open && (
         <div class="menu" role="menu" aria-label={label}>
           {items.map((it) => (
@@ -93,6 +114,7 @@ export function Menu({ label, items, onOpenChange }: { label: string; items: Men
               role="menuitem"
               class={it.danger ? "danger" : ""}
               disabled={it.disabled}
+              title={it.hint}
               onClick={() => {
                 setOpen(false);
                 it.onSelect();

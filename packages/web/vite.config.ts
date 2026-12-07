@@ -50,9 +50,27 @@ function swBuild(): Plugin {
   };
 }
 
+const TEMPLATES_DIR = join(import.meta.dirname, "../templates") + sep;
+
+/**
+ * @gunk/templates imports its apps as text (`with { type: "text" }`, which Bun
+ * reads and Rolldown doesn't): resolved here as Vite's `?raw`. The chunk that
+ * imports them loads only when a template is used.
+ */
+function templateText(): Plugin {
+  return {
+    name: "gunk-template-text",
+    enforce: "pre",
+    async resolveId(source, importer) {
+      if (!importer?.startsWith(TEMPLATES_DIR) || !source.startsWith(".") || !source.endsWith(".html")) return null;
+      return this.resolve(`${source}?raw`, importer, { skipSelf: true });
+    },
+  };
+}
+
 export default defineConfig({
   base: BASE,
-  plugins: [swBuild()],
+  plugins: [templateText(), swBuild()],
   build: {
     outDir: "../server/public/_",
     emptyOutDir: true,

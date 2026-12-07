@@ -72,7 +72,7 @@ export const Api = {
     q.set("limit", String(p.limit ?? 50));
     return api<{ items: IndexRow[]; cursor: string | null }>(`/api/items?${q}`);
   },
-  create: (input: { title: string; body?: string; tags?: string[] }) =>
+  create: (input: { title: string; body?: string; tags?: string[]; data?: Json }) =>
     api<{ item: OwnerItemMeta; viewUrl: string | null; editUrl: string | null }>("/api/items", { method: "POST", json: input }),
   get: (id: string, opts: { body?: boolean; data?: boolean } = {}) =>
     api<ItemSnapshot>(`${item(id)}?body=${opts.body ? 1 : 0}&data=${opts.data ? 1 : 0}`),

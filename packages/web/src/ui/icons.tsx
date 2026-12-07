@@ -62,6 +62,12 @@ const paths: Record<string, JSX.Element> = {
     </>
   ),
   crumb: <path d="M10 7l5 5-5 5" />,
+  canvas: (
+    <>
+      <rect x="3" y="3" width="11" height="11" rx="2" />
+      <circle cx="16.5" cy="16.5" r="4.5" />
+    </>
+  ),
   app: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
