@@ -34,6 +34,20 @@ function makeEnv() {
       return tokens.get(hash) ?? null;
     },
     async touchToken() {},
+    async principal(uid) {
+      if (uid !== "usr_owner") return null;
+      const user = { id: uid, email: null, name: "Owner", role: "admin", status: "active", hasPassword: false, identities: [], createdAt: "", lastLoginAt: null } as const;
+      return { user: { ...user, identities: [] }, teams: {}, sessionVersion: 0 };
+    },
+    async updateUser() {
+      return { ok: false, error: { code: "not_implemented", message: "fake" } };
+    },
+    async listTeams() {
+      return [];
+    },
+    async getSettings() {
+      return { orgName: "", signup: "invite", allowedGithubOrgs: [], allowedEmailDomains: [], defaultOrgAccess: "none", membersCreateTeams: false };
+    },
   };
   const env = {
     SIGNING_KEY,
@@ -233,7 +247,16 @@ test("login, who-am-I and logout", async () => {
   expect(setCookie).toContain("Secure");
   const cookie = setCookie.split(";")[0]!;
   const me = await call(env, "/api/session", { headers: { Cookie: cookie, "Sec-Fetch-Site": "same-origin" } });
-  expect(await me.json()).toEqual({ authenticated: true, actor: "owner", scope: "admin", via: "session" });
+  // A legacy password session is usr_owner's (PLAN-AUTH §2.5).
+  expect(await me.json()).toEqual({
+    authenticated: true,
+    actor: "user:usr_owner",
+    user: expect.objectContaining({ id: "usr_owner", name: "Owner", role: "admin" }),
+    teams: [],
+    admin: true,
+    scope: "admin",
+    via: "session",
+  });
   const out = await call(env, "/api/session", { method: "DELETE" });
   expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
 });
@@ -380,7 +403,7 @@ test("an ro token can read but not write", async () => {
     expect([method, path, r.status]).toEqual([method, path, 403]);
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("read_only");
   }
-  expect((await call(env, "/api/tokens", { headers: auth })).status).toBe(403);
+  expect((await call(env, "/api/tokens", { method: "POST", headers: auth, body: '{"name":"x"}' })).status).toBe(403);
 });
 
 test("an ro token can open a read capability, never a write one", async () => {

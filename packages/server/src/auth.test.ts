@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { type ApiTokenRecord, hashApiToken, LIMITS, mintApiToken } from "@gunk/shared";
 import {
   attribution,
-  BOOTSTRAP_ACTOR,
   clientIp,
   createLoginGate,
   createRateLimiter,
@@ -208,11 +207,11 @@ test("bearer: bootstrap is admin, unknown is null, known tokens are cached for 6
   const waits: Promise<unknown>[] = [];
   const deps = { bootstrapToken: "gk_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };
 
-  expect(await v.verify("gk_dev_boot", deps)).toEqual({ scope: "admin", actor: BOOTSTRAP_ACTOR, via: "bootstrap" });
+  expect(await v.verify("gk_dev_boot", deps)).toEqual({ via: "bootstrap" });
   expect(await v.verify("nope", deps)).toBeNull();
   expect(calls.verify).toBe(0);
 
-  expect(await v.verify(token, deps)).toEqual({ scope: "ro", actor: "token:ci", via: "token", tokenId: "tok_1" });
+  expect(await v.verify(token, deps)).toEqual({ via: "token", record: rec });
   await v.verify(token, deps);
   expect(calls.verify).toBe(1);
   expect(calls.touch.length).toBe(1);
@@ -240,4 +239,27 @@ test("bearer: unknown tokens are cached too", async () => {
   expect(await v.verify(token, deps)).toBeNull();
   expect(await v.verify(token, deps)).toBeNull();
   expect(calls.verify).toBe(1);
+});
+
+test("bearer: a cached token stops working at its expiry", async () => {
+  let t = Date.parse("2026-06-01T00:00:00Z");
+  const v = createTokenVerifier(() => t);
+  const token = mintApiToken();
+  const rec: ApiTokenRecord = {
+    id: "tok_2",
+    name: "soon",
+    scope: "rw",
+    actor: "user:usr_owner",
+    userId: "usr_owner",
+    teamId: null,
+    createdBy: "usr_owner",
+    createdAt: "",
+    expiresAt: new Date(t + 1000).toISOString(),
+    lastUsedAt: null,
+  };
+  const { index } = fakeIndex(new Map([[await hashApiToken(token), rec]]));
+  const deps = { bootstrapToken: "", index: () => index, waitUntil: () => {} };
+  expect(await v.verify(token, deps)).not.toBeNull();
+  t += 1000;
+  expect(await v.verify(token, deps)).toBeNull();
 });

@@ -1,0 +1,194 @@
+// Who an /api or /mcp request acts as (PLAN-AUTH §2.1, A4). The Worker reads
+// the credential (bearer token, BOOTSTRAP_TOKEN, session cookie), resolves the
+// user and their teams from IndexDO, and caches that per isolate for
+// LIMITS.principalCacheMs. /c/ and /s/ never come here.
+
+import {
+  type Attribution,
+  GunkError,
+  type Grant,
+  type IndexDORpc,
+  LEGACY_OWNER_ID,
+  LEGACY_OWNER_NAME,
+  LIMITS,
+  parseBearer,
+  type Principal,
+  type PrincipalRecord,
+  type TokenScope,
+  userActor,
+  type Viewer,
+} from "@gunk/shared";
+import { attribution, BOOTSTRAP_ACTOR, type BearerMatch, readSession, sameOriginProblem } from "./auth";
+import { type Ctx, indexStub } from "./context";
+
+// ---------------------------------------------------------------------------
+// The cache
+
+export type PrincipalCache = {
+  /** The user's record, from cache when fresh (hits only), else from IndexDO. null = unknown or disabled. */
+  get(uid: string, index: () => Pick<IndexDORpc, "principal">, opts?: { fresh?: boolean }): Promise<PrincipalRecord | null>;
+  /** Drops a user (after a change made here); other isolates catch up within principalCacheMs. */
+  forget(uid: string): void;
+};
+
+export function createPrincipalCache(now: () => number = Date.now): PrincipalCache {
+  const cache = new Map<string, { record: PrincipalRecord; at: number }>();
+  return {
+    async get(uid, index, opts = {}) {
+      const t = now();
+      const hit = cache.get(uid);
+      if (hit && !opts.fresh && t - hit.at < LIMITS.principalCacheMs) return hit.record;
+      const record = await index().principal(uid);
+      if (cache.size > 1000) cache.clear();
+      if (record) cache.set(uid, { record, at: t });
+      else cache.delete(uid);
+      return record;
+    },
+    forget(uid) {
+      cache.delete(uid);
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Authentication
+
+/** An authenticated request: the principal, and what its writes record. */
+export type Authed = { p: Principal; by: Attribution };
+
+/**
+ * Bearer token first; else the session cookie, with the same-origin checks.
+ * Throws unauthorized (401) or forbidden (cross-site cookie use).
+ */
+export async function authenticate(c: Ctx): Promise<Authed> {
+  const bearer = parseBearer(c.request.headers.get("Authorization"));
+  if (bearer) {
+    const m = await c.state.tokens.verify(bearer, {
+      bootstrapToken: c.env.BOOTSTRAP_TOKEN,
+      index: () => indexStub(c.env),
+      waitUntil: (pr) => c.exec.waitUntil(pr),
+    });
+    const a = m ? await fromBearer(c, m) : null;
+    if (!a) throw new GunkError("unauthorized", "invalid token");
+    return a;
+  }
+  const s = await readSession(c.request, await c.key());
+  if (s) {
+    const problem = sameOriginProblem(c.request, c.origin);
+    if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
+    const record = await sessionRecord(c, s.u, s.v);
+    if (record) {
+      const p: Principal = {
+        uid: record.user.id,
+        name: record.user.name,
+        admin: record.user.role === "admin",
+        teams: record.teams,
+        scope: record.user.role === "admin" ? "admin" : "rw",
+        via: "session",
+      };
+      return { p, by: named(attribution(userActor(p.uid!), c.request, "web"), p.name) };
+    }
+  }
+  throw new GunkError("unauthorized", "authentication required");
+}
+
+/**
+ * The user behind a session, if the cookie's version is current. A mismatch
+ * against a cached record is re-checked once against IndexDO: the cookie may
+ * be newer than the cache (signed after a password change elsewhere).
+ */
+async function sessionRecord(c: Ctx, uid: string, version: number): Promise<PrincipalRecord | null> {
+  const index = () => indexStub(c.env);
+  let record = await c.state.principals.get(uid, index);
+  if (record && record.sessionVersion !== version) record = await c.state.principals.get(uid, index, { fresh: true });
+  return record && record.sessionVersion === version ? record : null;
+}
+
+async function fromBearer(c: Ctx, m: BearerMatch): Promise<Authed | null> {
+  const index = () => indexStub(c.env);
+  if (m.via === "bootstrap") {
+    // Break glass (A7): an admin as usr_owner even if that user was demoted or disabled.
+    const owner = await c.state.principals.get(LEGACY_OWNER_ID, index);
+    const p: Principal = {
+      uid: LEGACY_OWNER_ID,
+      name: owner?.user.name ?? LEGACY_OWNER_NAME,
+      admin: true,
+      teams: owner?.teams ?? {},
+      scope: "admin",
+      via: "bootstrap",
+    };
+    return { p, by: attribution(BOOTSTRAP_ACTOR, c.request) };
+  }
+  const r = m.record;
+  if (r.teamId !== null) {
+    // A team service token acts in its team only, never as a person (A11).
+    const scope: TokenScope = r.scope === "admin" ? "rw" : r.scope;
+    const p: Principal = { uid: null, name: r.name, admin: false, teams: { [r.teamId]: "member" }, scope, via: "token", tokenId: r.id };
+    return { p, by: attribution(r.actor, c.request) };
+  }
+  const record = r.userId ? await c.state.principals.get(r.userId, index) : null;
+  if (!record) return null; // unknown or disabled user: every token of theirs stops (within principalCacheMs)
+  const admin = record.user.role === "admin";
+  const p: Principal = {
+    uid: record.user.id,
+    name: record.user.name,
+    admin,
+    teams: record.teams,
+    // Admin scope works only while the user is an admin (§2.1).
+    scope: r.scope === "admin" && !admin ? "rw" : r.scope,
+    via: "token",
+    tokenId: r.id,
+  };
+  // Tokens from before PLAN-AUTH keep their actor (token:<name>); a name only goes with a person's actor.
+  const by = attribution(r.actor, c.request);
+  return { p, by: r.actor === userActor(record.user.id) ? named(by, p.name) : by };
+}
+
+function named(by: Attribution, name: string): Attribution {
+  return { ...by, name };
+}
+
+/**
+ * The user of the request's session cookie, without the same-origin checks:
+ * only for top-level navigations that carry their own CSRF proof (the OAuth
+ * callback's signed state). null when there is no valid, current session.
+ */
+export async function sessionUserId(c: Ctx): Promise<string | null> {
+  const s = await readSession(c.request, await c.key());
+  if (!s) return null;
+  return (await sessionRecord(c, s.u, s.v))?.user.id ?? null;
+}
+
+/** authenticate(), or null instead of a 401. Cross-site cookie use still throws. */
+export async function maybeAuthenticate(c: Ctx): Promise<Authed | null> {
+  try {
+    return await authenticate(c);
+  } catch (e) {
+    if (e instanceof GunkError && e.code === "unauthorized") return null;
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// What the rest of the Worker hands on
+
+/** The Grant an ItemDO call carries for this principal. */
+export function grantOf(p: Principal): Grant {
+  return { kind: "user", uid: p.uid, admin: p.admin, teams: p.teams, scope: p.scope };
+}
+
+/** The Viewer IndexDO.list filters by: from the principal, never from the client. */
+export function viewerOf(p: Principal): Viewer {
+  return { uid: p.uid, admin: p.admin, teams: p.teams };
+}
+
+/** Throws forbidden unless the principal is an admin (with admin scope). */
+export function requireAdmin(p: Principal): void {
+  if (!p.admin || p.scope !== "admin") throw new GunkError("forbidden", "only an admin can do this");
+}
+
+/** Throws forbidden unless the principal is a person (not a team service token). */
+export function requireUser(p: Principal): string {
+  if (p.uid === null) throw new GunkError("forbidden", "a team token can't do this");
+  return p.uid;
+}

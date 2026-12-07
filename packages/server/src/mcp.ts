@@ -19,7 +19,7 @@
 // errors are JSON-RPC errors.
 
 import { errorResponse, parseBearer, type TokenScope, GunkError } from "@gunk/shared";
-import { authenticate } from "./api";
+import { authenticate } from "./principals";
 import { type Ctx, json } from "./context";
 import { callTool, INSTRUCTIONS, isTool, listTools } from "./mcp-tools";
 
@@ -133,7 +133,7 @@ async function bearerScope(c: Ctx): Promise<TokenScope | Response> {
     errorResponse("unauthorized", message, { headers: { "WWW-Authenticate": 'Bearer realm="gunk"' } });
   if (!parseBearer(c.request.headers.get("Authorization"))) return unauthorized("a bearer API token is required");
   try {
-    return (await authenticate(c)).scope;
+    return (await authenticate(c)).p.scope;
   } catch (e) {
     if (e instanceof GunkError) return e.code === "unauthorized" ? unauthorized(e.message) : errorResponse(e.code, e.message);
     throw e;

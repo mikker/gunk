@@ -16,6 +16,7 @@ import {
   type HttpMethod,
   type ItemDORpc,
   type PublicItemMeta,
+  userActor,
   setItemFetchContext,
   GunkError,
   verifyCapability,
@@ -76,7 +77,8 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
       throw new GunkError("not_found", "Not found.");
     }
     const { i: id, r: role, v: accessVersion, u: uid } = v.payload;
-    return { id, caller: { grant: { kind: "cap", uid, role, accessVersion }, by: attribution("owner", c.request, "web") } };
+    // The cap's opener writes as themself; ItemDO fills in their name from its people table.
+    return { id, caller: { grant: { kind: "cap", uid, role, accessVersion }, by: attribution(userActor(uid), c.request, "web") } };
   }
   if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "Not found.");
   const actor = await guestActor(c.env.SIGNING_KEY, auth.id, c.request);

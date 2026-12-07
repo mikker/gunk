@@ -13,6 +13,8 @@ import {
 } from "@gunk/shared";
 import {
   createLoginGate,
+  createRateLimiter,
+  type RateLimiter,
   createTokenVerifier,
   LOGIN_GLOBAL_PER_MINUTE,
   LOGIN_SLOW_MS,
@@ -23,7 +25,9 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
+import type { IndexDO } from "./index-do";
 import { envLimits, maxJsonBodyBytes } from "./limits";
+import { createPrincipalCache, type PrincipalCache } from "./principals";
 
 export type Ctx = {
   request: Request;
@@ -40,7 +44,16 @@ export type Ctx = {
   limits: Limits;
 };
 
-export type IsolateState = { tokens: TokenVerifier; logins: LoginGate };
+export type IsolateState = {
+  tokens: TokenVerifier;
+  logins: LoginGate;
+  principals: PrincipalCache;
+  /** POST /api/auth/device per client IP (DEVICE_STARTS_PER_MINUTE). */
+  devices: RateLimiter;
+};
+
+/** Device-flow starts per client IP per minute. */
+export const DEVICE_STARTS_PER_MINUTE = 10;
 
 let isolate: IsolateState | null = null;
 
@@ -54,6 +67,8 @@ export function isolateState(): IsolateState {
       windowMs: 60_000,
       slowMs: LOGIN_SLOW_MS,
     }),
+    principals: createPrincipalCache(),
+    devices: createRateLimiter(DEVICE_STARTS_PER_MINUTE, 60_000),
   };
   return isolate;
 }
@@ -81,8 +96,11 @@ export function itemStub(env: Env, id: string): ItemDORpc {
   return env.ITEMS.get(env.ITEMS.idFromName(id)) as unknown as ItemDORpc;
 }
 
-export function indexStub(env: Env): IndexDORpc & { tokenHashOf?(id: string): Promise<string | null> } {
-  return env.INDEX.get(env.INDEX.idFromName(INDEX_DO_NAME)) as unknown as IndexDORpc;
+/** IndexDO's helpers beyond the frozen IndexDORpc (lookups for the Worker's permission checks). */
+export type IndexExtras = Pick<IndexDO, "getToken" | "getInvite" | "passwordHashOf">;
+
+export function indexStub(env: Env): IndexDORpc & IndexExtras {
+  return env.INDEX.get(env.INDEX.idFromName(INDEX_DO_NAME)) as unknown as IndexDORpc & IndexExtras;
 }
 
 /** A private JSON response. */

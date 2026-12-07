@@ -1,6 +1,7 @@
-// Authentication (PLAN §4.1, §4.2): bearer API tokens, the owner session
-// cookie, same-origin checks for cookie-authenticated /api, login rate limiting,
-// and guest attribution for link-token visitors.
+// Authentication helpers (PLAN §4.1, §4.2, PLAN-AUTH §2): bearer API tokens,
+// the session cookie, same-origin checks for cookie-authenticated /api, login
+// rate limiting, and guest attribution for link-token visitors. principals.ts
+// turns what these find into a Principal.
 //
 // Capabilities and link tokens are checked in artifact.ts with the helpers in
 // @gunk/shared; item-local access (accessVersion, link-token secrets) is
@@ -18,11 +19,11 @@ import {
   parseBearer,
   readCookie,
   SESSION_COOKIE,
+  type SessionPayload,
   sha256,
   sha256b64url,
   type SigningKey,
   timingSafeEqual,
-  type TokenScope,
   verifySession,
 } from "@gunk/shared";
 
@@ -42,18 +43,9 @@ export function signingKey(secret: string): Promise<SigningKey> {
 }
 
 // ---------------------------------------------------------------------------
-// Principals
+// Attribution
 
-/** Who an /api request acts as. */
-export type Principal = {
-  scope: TokenScope;
-  by: Attribution;
-  via: "session" | "bootstrap" | "token";
-  /** The API token record ID, for via "token". */
-  tokenId?: string;
-};
-
-/** Actor of the BOOTSTRAP_TOKEN. Token names can't take it (IndexDO reserves "bootstrap"). */
+/** Actor of the BOOTSTRAP_TOKEN (PLAN-AUTH §2.5: unchanged). Token names can't take it (IndexDO reserves "bootstrap"). */
 export const BOOTSTRAP_ACTOR = "token:bootstrap";
 
 /**
@@ -87,12 +79,15 @@ type CacheEntry = { record: ApiTokenRecord | null; at: number };
 /** What the bearer check needs from IndexDO. */
 export type TokenIndex = Pick<IndexDORpc, "verifyToken" | "touchToken">;
 
+/** What a bearer token is: BOOTSTRAP_TOKEN, or an API token's record. principals.ts turns it into a Principal. */
+export type BearerMatch = { via: "bootstrap" } | { via: "token"; record: ApiTokenRecord };
+
 export type TokenVerifier = {
-  /** Resolves a bearer token to a principal, or null. */
+  /** Resolves a bearer token, or null when it is unknown or expired. */
   verify(
     token: string,
     deps: { bootstrapToken: string; index: () => TokenIndex; waitUntil: (p: Promise<unknown>) => void },
-  ): Promise<{ scope: TokenScope; actor: string; via: "bootstrap" | "token"; tokenId?: string } | null>;
+  ): Promise<BearerMatch | null>;
   /** Drops a token from this isolate's cache (after deletion). Other isolates expire within tokenCacheMs. */
   forget(tokenId: string): void;
 };
@@ -110,7 +105,7 @@ export function createTokenVerifier(now: () => number = Date.now): TokenVerifier
   return {
     async verify(token, { bootstrapToken, index, waitUntil }) {
       if (bootstrapToken && (await sameSecret(token, bootstrapToken))) {
-        return { scope: "admin", actor: BOOTSTRAP_ACTOR, via: "bootstrap" };
+        return { via: "bootstrap" };
       }
       if (!token.startsWith(API_TOKEN_PREFIX) || !isApiTokenShape(token)) return null;
       const hash = await hashApiToken(token);
@@ -126,6 +121,8 @@ export function createTokenVerifier(now: () => number = Date.now): TokenVerifier
       }
       const record = entry.record;
       if (!record) return null;
+      // A cached record may outlive the token's expiry by up to tokenCacheMs: check it here too.
+      if (record.expiresAt !== null && Date.parse(record.expiresAt) <= t) return null;
       hashOf.set(record.id, hash);
 
       const last = touched.get(record.id) ?? (record.lastUsedAt ? Date.parse(record.lastUsedAt) : 0);
@@ -137,7 +134,7 @@ export function createTokenVerifier(now: () => number = Date.now): TokenVerifier
             .catch(() => touched.delete(record.id)),
         );
       }
-      return { scope: record.scope, actor: record.actor, via: "token", tokenId: record.id };
+      return { via: "token", record };
     },
     forget(tokenId) {
       const hash = hashOf.get(tokenId);
@@ -159,9 +156,9 @@ export { parseBearer };
 // ---------------------------------------------------------------------------
 // Session cookie
 
-/** True when the request carries a valid, unexpired owner session cookie. */
-export async function hasSession(request: Request, key: SigningKey, nowMs: number = Date.now()): Promise<boolean> {
-  return (await verifySession(key, readCookie(request.headers.get("Cookie"), SESSION_COOKIE), nowMs)) !== null;
+/** The payload of the request's valid, unexpired session cookie, else null. */
+export function readSession(request: Request, key: SigningKey, nowMs: number = Date.now()): Promise<SessionPayload | null> {
+  return verifySession(key, readCookie(request.headers.get("Cookie"), SESSION_COOKIE), nowMs);
 }
 
 /**

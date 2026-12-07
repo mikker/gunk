@@ -282,11 +282,14 @@ describe("API tokens", () => {
       const r = await call(path, { method, headers: ro, ...(body ? { body } : {}) });
       expect([method, path, r.status]).toEqual([method, path, 403]);
     }
-    expect((await call("/api/tokens", { headers: ro })).status).toBe(403);
+    // Any token lists its user's own tokens (PLAN-AUTH §4.1); only admin scope lists every one.
+    expect((await call("/api/tokens", { headers: ro })).status).toBe(200);
+    expect((await call("/api/tokens?all=1", { headers: ro })).status).toBe(403);
 
     const rw = await call("/api/tokens", { method: "POST", headers: admin, body: JSON.stringify({ name: "writer", scope: "rw" }) });
     const rwAuth = { Authorization: `Bearer ${((await rw.json()) as { token: string }).token}` };
-    expect((await call("/api/tokens", { headers: rwAuth })).status).toBe(403);
+    expect((await call("/api/tokens?all=1", { headers: rwAuth })).status).toBe(403);
+    expect((await call("/api/tokens", { method: "POST", headers: rwAuth, body: JSON.stringify({ name: "esc", scope: "admin" }) })).status).toBe(403);
     expect((await call("/api/items", { method: "POST", headers: rwAuth, body: "{}" })).status).toBe(201);
 
     const list = (await (await call("/api/tokens", { headers: admin })).json()) as { tokens: { name: string }[] };

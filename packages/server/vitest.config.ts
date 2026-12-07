@@ -18,6 +18,17 @@ export const TEST_SECRETS = {
   SIGNING_KEY: "test-signing-key-0123456789abcdef",
 };
 
+/**
+ * GitHub OAuth for the `worker` project, pointed at hosts the tests answer
+ * themselves (api-auth.workers.test.ts swaps globalThis.fetch for a fake GitHub).
+ */
+export const GITHUB_ENV = {
+  GITHUB_CLIENT_ID: "test-client-id",
+  GITHUB_CLIENT_SECRET: "test-client-secret",
+  GITHUB_BASE_URL: "https://github.test",
+  GITHUB_API_URL: "https://api.github.test",
+};
+
 /** Storage limit overrides for the `limits` project: tiny files, a raised body. */
 export const LIMIT_ENV = {
   MAX_FILE_BYTES: "1KB",
@@ -35,7 +46,7 @@ export default defineConfig({
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             ...(fake ? { main: "./src/testing/test-worker.ts" } : {}),
-            miniflare: { bindings: TEST_SECRETS },
+            miniflare: { bindings: { ...TEST_SECRETS, ...GITHUB_ENV } },
           }),
         ],
         test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts"] },
