@@ -10,8 +10,11 @@
 //   POST   /api/auth/device            { clientName, scope? } -> { deviceCode, userCode, verificationUrl, interval, expiresIn }
 //   POST   /api/auth/device/token      { deviceCode } -> { token, user } once; else 400 with details.reason
 //                                      "authorization_pending" | "slow_down" | "denied" | "expired"
-//   POST   /api/auth/device/approve    { userCode, approve? } -> { device }; without `approve`, just the device (for the page)
-//   PATCH  /api/me                     { name?, email?, password?: { current?, next } } -> { user }
+//   POST   /api/auth/device/approve    { userCode, approve? } -> { device }; without `approve`, just the device (for the page).
+//                                      Cookie sessions only: a token can't mint more tokens.
+//   PATCH  /api/me                     { name?, email?, currentPassword?, password?: { current?, next } } -> { user }
+//                                      email and password: cookie sessions only; a new email needs
+//                                      currentPassword when the user has a password
 //   DELETE /api/me/identities/:provider -> { unlinked: true }
 //   GET    /api/auth/github[/callback] oauth.ts
 //
@@ -205,13 +208,14 @@ export async function register(c: Ctx): Promise<Response> {
   const index = indexStub(c.env);
   const redeemed = await c.state.logins.attempt(clientIp(c.request), async () => {
     const peek = unwrap(await index.peekInvite(id, secretHash));
-    const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
-    if (peek.invite.kind === "reset") return unwrap(await index.redeemInvite({ id, secretHash, passwordHash, now }));
+    if (peek.invite.kind === "reset") return unwrap(await index.redeemInvite({ id, secretHash, passwordHash: await hashPassword(password), now }));
+    // Check the cheap fields before spending PBKDF2 on the password.
     if (typeof b.name !== "string" || !b.name.trim()) throw new GunkError("bad_request", "name is required");
     if (b.email !== undefined && typeof b.email !== "string") throw new GunkError("bad_request", "email must be a string");
     const email = typeof b.email === "string" && b.email.trim() ? normalizeEmail(b.email) : peek.invite.email;
     if (!email) throw new GunkError("bad_request", "email is required");
+    const passwordHash = await hashPassword(password);
     return unwrap(
       await index.redeemInvite({ id, secretHash, user: { email, name: b.name, role: peek.invite.role, passwordHash }, now }),
     );
@@ -272,7 +276,15 @@ export async function deviceToken(c: Ctx): Promise<Response> {
   }
 }
 
+/** Throws forbidden unless the request came with a browser session (not a bearer token). */
+function requireCookieSession(a: Authed, what: string): void {
+  if (a.p.via !== "session" && a.p.via !== "legacy_password") throw new GunkError("forbidden", `${what} needs a browser session, not a token`);
+}
+
 export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
+  // A token approving a device would mint a token from a token (an ro one could even
+  // mint an rw one): only a signed-in browser may, as PLAN-AUTH §2.6 has it.
+  requireCookieSession(a, "approving a device");
   const uid = requireUser(a.p);
   const b = await readJsonObject(c.request);
   const userCode = typeof b.userCode === "string" ? normalizeUserCode(b.userCode) : null;
@@ -281,7 +293,7 @@ export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
   if (b.approve === undefined) return json({ device: unwrap(await index.peekDevice(userCode)) });
   if (typeof b.approve !== "boolean") throw new GunkError("bad_request", "approve must be a boolean");
   if (a.p.scope === "ro") throw new GunkError("read_only", "this token is read-only");
-  const decision = b.approve ? { approve: true as const, uid, admin: a.p.admin } : { approve: false as const };
+  const decision = b.approve ? { approve: true as const, uid, admin: a.p.admin && a.p.scope === "admin" } : { approve: false as const };
   return json({ device: unwrap(await index.approveDevice(userCode, decision)) });
 }
 
@@ -297,33 +309,45 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
     if (typeof b.name !== "string") throw new GunkError("bad_request", "name must be a string");
     patch.name = b.name;
   }
+  const current = await c.state.principals.get(uid, () => index, { fresh: true });
+  if (!current) throw new GunkError("unauthorized", "authentication required");
   if (b.email !== undefined) {
     if (b.email !== null && typeof b.email !== "string") throw new GunkError("bad_request", "email must be a string or null");
-    patch.email = b.email === null || !b.email.trim() ? null : normalizeEmail(b.email);
+    const email = b.email === null || !b.email.trim() ? null : normalizeEmail(b.email);
+    // Sending the email unchanged (the profile form does) is not a change.
+    if (email !== current.user.email) patch.email = email;
+  }
+  let pw: { current?: unknown; next: string } | null = null;
+  if (b.password !== undefined) {
+    const v = b.password as { current?: unknown; next?: unknown } | null;
+    if (typeof v !== "object" || v === null || typeof v.next !== "string") throw new GunkError("bad_request", "password must be { current?, next }");
+    const problem = passwordProblem(v.next);
+    if (problem) throw new GunkError("bad_request", problem);
+    pw = { current: v.current, next: v.next };
+  }
+  // Email and password are how an account is recovered and signed in to: a token
+  // (which may have leaked, or be a script's) can't change them, only the browser.
+  if (patch.email !== undefined) requireCookieSession(a, "changing your email");
+  if (pw) requireCookieSession(a, "changing your password");
+
+  // The current password, checked once (rate-limited) for whatever needs it.
+  const stored = patch.email !== undefined || pw ? await index.passwordHashOf(uid) : null;
+  if (stored !== null) {
+    const given = pw ? pw.current : b.currentPassword;
+    if (typeof given !== "string" || !given) throw new GunkError("forbidden", "the current password is required");
+    const right = await c.state.logins.attempt(clientIp(c.request), async () => (await verifyPassword(given, stored)).ok);
+    if (right === null) return rateLimited();
+    if (!right) throw new GunkError("forbidden", "the current password is wrong");
   }
   if (patch.name !== undefined || patch.email !== undefined) unwrap(await index.updateUser(uid, patch));
 
   const headers: Record<string, string> = {};
-  if (b.password !== undefined) {
-    const pw = b.password as { current?: unknown; next?: unknown } | null;
-    if (typeof pw !== "object" || pw === null || typeof pw.next !== "string") throw new GunkError("bad_request", "password must be { current?, next }");
-    const problem = passwordProblem(pw.next);
-    if (problem) throw new GunkError("bad_request", problem);
-    const stored = await index.passwordHashOf(uid);
-    if (stored !== null) {
-      const right = await c.state.logins.attempt(clientIp(c.request), async () =>
-        typeof pw.current === "string" ? (await verifyPassword(pw.current, stored)).ok : false,
-      );
-      if (right === null) return rateLimited();
-      if (!right) throw new GunkError("forbidden", "the current password is wrong");
-    }
+  if (pw) {
     unwrap(await index.setPassword(uid, await hashPassword(pw.next)));
     c.state.principals.forget(uid);
     // Every other session is logged out; keep this one.
-    if (a.p.via === "session") {
-      const record = await c.state.principals.get(uid, () => index, { fresh: true });
-      if (record) headers["Set-Cookie"] = await sessionCookie(c, record);
-    }
+    const record = await c.state.principals.get(uid, () => index, { fresh: true });
+    if (record) headers["Set-Cookie"] = await sessionCookie(c, record);
   }
   c.state.principals.forget(uid);
   const record = await c.state.principals.get(uid, () => index, { fresh: true });

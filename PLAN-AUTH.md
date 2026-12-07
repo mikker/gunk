@@ -284,7 +284,10 @@ Configured by env (§6). Absent `GITHUB_CLIENT_ID`, the button isn't shown and t
      1. `mode=link`: attach `(github, id)` to the session user (`conflict` if linked elsewhere).
      2. An identity `(github, id)` exists → that user.
      3. `inv` present → redeem the invite (§2.4) as a new user, link the identity.
-     4. A verified GitHub email equals an existing active user's email → link and log in.
+     4. A verified GitHub email equals an existing active user's email, **and that
+        user's email is verified here** (`users.email_verified`: set by an email-locked
+        invite or by GitHub, cleared when the email changes) → link and log in. An email
+        someone only typed in never attracts another person's GitHub account.
      5. `signup = allowlist` and (an allowed org matched, or a verified email's domain
         is in `allowed_email_domains`) → create a `member`, link, log in (JIT provisioning).
      6. Else → redirect to `/_/login?error=not_invited`.
@@ -399,7 +402,7 @@ so private items don't leak their existence to members).
 
 | # | Rule | Role |
 |---|---|---|
-| U1 | `g.admin` (admin override) | owner |
+| U1 | `g.admin` (admin override; only with admin scope: an admin's rw/ro token is a member) | owner |
 | U2 | `g.uid !== null && g.uid === m.ownerId` | owner |
 | U3 | `m.teamId` and `g.teams[m.teamId] === "owner"` and (`m.ownerId === null` or `m.teamAccess !== "none"`) | owner |
 | U4 | `m.teamId` and `g.teams[m.teamId]` and `m.teamAccess === "write"` | edit |
@@ -523,7 +526,8 @@ POST   /api/auth/device/approve            cookie  { userCode, approve: boolean 
 
 GET    /api/session                        (exists) now { authenticated, user?, teams?, admin?, scope?, via? }
 DELETE /api/session                        (exists) ?all=1 bumps session_version
-PATCH  /api/me                             { name?, email?, password?: { current?, next } }
+PATCH  /api/me                             { name?, email?, currentPassword?, password?: { current?, next } }
+                                           email and password: cookie only; a new email needs currentPassword if set
 DELETE /api/me/identities/:provider        unlink (refused if it's the only way in)
 
 GET    /api/users                          members: [{ id, name, email, role, status }]

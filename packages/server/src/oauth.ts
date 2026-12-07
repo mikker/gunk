@@ -172,6 +172,8 @@ async function resolveUser(
   const link = async (uid: string) => {
     const r = await index.linkIdentity({ ...identity, userId: uid });
     if (!r.ok) throw new OAuthFailure(r.error.code === "conflict" ? "conflict" : "github");
+    // GitHub vouches for these addresses: the user's email, if among them, is verified now.
+    await index.markEmailVerified(uid, gh.emails);
     c.state.principals.forget(uid);
     return uid;
   };
@@ -206,9 +208,11 @@ async function resolveUser(
       return r.value.user.id;
     }
   }
-  // 4. A verified email of an existing user: link it.
+  // 4. A verified email of an existing user whose email is verified too: link it. An
+  // email a user only typed in (PATCH /api/me, an open invite) never attracts a
+  // GitHub account, or anyone could claim a colleague's address before they sign in.
   for (const email of gh.emails) {
-    const found = await index.loginLookup(email);
+    const found = await index.verifiedEmailUser(email);
     if (found) {
       if (found.status !== "active") throw new OAuthFailure("disabled");
       return link(found.uid);

@@ -74,7 +74,7 @@ import { deleteFile, putFile } from "./files";
 import { withPrivateCache } from "./headers";
 import { maxJsonBodyBytes } from "./limits";
 import { githubCallback, githubStart } from "./oauth";
-import { authenticate, type Authed, grantOf, viewerOf } from "./principals";
+import { actsAsAdmin, authenticate, type Authed, grantOf, viewerOf } from "./principals";
 
 export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   switch (route.name) {
@@ -104,7 +104,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   const a = await authenticate(c);
   const { p } = a;
   // ro tokens may only read; POST …/open is a read when it mints a read capability (openItem checks
-  // the role), and so is a device-approval page load (deviceApprove checks).
+  // the role). Device approval refuses every token (deviceApprove), with its own message.
   const reads =
     c.request.method === "GET" || c.request.method === "HEAD" || route.name === "item.open" || route.name === "auth.device_approve";
   if (!reads && p.scope === "ro") throw new GunkError("read_only", "this token is read-only");
@@ -255,15 +255,15 @@ async function createAccess(
   let teamId: string | null = null;
   let ownerId: string | null = p.uid;
   if (p.uid === null) {
-    // A team service token: its one team.
+    // A team service token: its one team, while it is live (checked fresh, not from the token cache).
     teamId = Object.keys(p.teams)[0]!;
-    if (typeof teamRef === "string") {
-      const team = await liveTeam(c, teamRef);
-      if (team.id !== teamId) throw new GunkError("forbidden", "a team token creates items in its own team only");
-    }
+    const team = await liveTeam(c, typeof teamRef === "string" && teamRef !== "" ? teamRef : teamId);
+    if (team.id !== teamId) throw new GunkError("forbidden", "a team token creates items in its own team only");
+    // Its items are team-owned: with no team access nobody but an admin could reach them.
+    if (teamAccess === "none") throw new GunkError("bad_request", 'a team token\'s items need teamAccess "read" or "write"');
   } else if (typeof teamRef === "string" && teamRef !== "") {
     const team = await liveTeam(c, teamRef);
-    if (!p.teams[team.id] && !p.admin) throw new GunkError("forbidden", "you're not a member of that team");
+    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you're not a member of that team");
     teamId = team.id;
   }
   if (teamId === null) {
@@ -295,7 +295,7 @@ async function listItems(c: Ctx, a: Authed): Promise<Response> {
     if (scope !== "visible" && scope !== "mine" && scope !== "team" && scope !== "org" && scope !== "all") {
       throw new GunkError("bad_request", "scope must be visible, mine, team, org or all");
     }
-    if (scope === "all" && !a.p.admin) throw new GunkError("forbidden", "only admins can list every item");
+    if (scope === "all" && !actsAsAdmin(a.p)) throw new GunkError("forbidden", "only admins can list every item");
     query.scope = scope;
   }
   const team = q.get("team");
@@ -337,7 +337,7 @@ async function shareItem(c: Ctx, item: ItemDORpc, caller: Caller, a: Authed): Pr
   else if (teamRef !== undefined) {
     if (typeof teamRef !== "string") throw new GunkError("bad_request", "team must be a team ID or slug, or null");
     const team = await liveTeam(c, teamRef);
-    if (!p.teams[team.id] && !p.admin) throw new GunkError("forbidden", "you can only move items into teams you belong to");
+    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you can only move items into teams you belong to");
     input.teamId = team.id;
   }
   if (b.ownerId === null) input.ownerId = null;
@@ -405,7 +405,7 @@ async function openItem(c: Ctx, id: string, caller: Caller, a: Authed): Promise<
   const opened = unwrap(await item.openCapability(caller, role));
   // A cap whose role came from team or org access lives at most memberCapMaxTtlMs (PLAN-AUTH §3.3):
   // membership changes don't fence caps. Only the owner's and admins' may live longer.
-  if (ttlMs > LIMITS.memberCapMaxTtlMs && !p.admin) {
+  if (ttlMs > LIMITS.memberCapMaxTtlMs && !actsAsAdmin(p)) {
     const meta = unwrap(await item.getMeta(caller));
     if (meta.ownerId !== p.uid) ttlMs = LIMITS.memberCapMaxTtlMs;
   }

@@ -149,7 +149,10 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
         if (typeof b.archived !== "boolean") throw new GunkError("bad_request", "archived must be a boolean");
         patch.archived = b.archived;
       }
-      return json({ team: unwrap(await index.updateTeam(team.id, patch)) });
+      const updated = unwrap(await index.updateTeam(team.id, patch));
+      // Archiving stops the team's service tokens: at once here, within principalCacheMs elsewhere.
+      if (patch.archived !== undefined) c.state.teams.forget(team.id);
+      return json({ team: updated });
     }
     case "team.member": {
       const team = await teamFor(c, route.team);

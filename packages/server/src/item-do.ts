@@ -218,6 +218,13 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, OWNER_WRITE);
     if (!c.ok) return c;
+    // Handing a person's item to someone else is theirs (or an admin's) to do: a team
+    // owner manages a member's team-shared item (U3) but can't take it over.
+    const owner = c.value.meta.ownerId;
+    if (input.ownerId !== undefined && input.ownerId !== owner && owner !== null) {
+      const g = caller.grant;
+      if (g.kind !== "user" || !(g.admin || g.uid === owner)) return err("forbidden", "only the item's owner or an admin can change its owner");
+    }
     const r = this.item.share(this.by(caller), input, Date.now());
     if (!r.ok) return r;
     const { meta, accessChanged } = r.value;

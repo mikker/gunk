@@ -9,6 +9,9 @@
 //      device_codes, settings; items gain owner_id, team_id, team_access,
 //      org_access; tokens are rebuilt per owner (user or team); usr_owner is
 //      seeded as an admin, and the settings get their defaults.
+//   3  users.email_verified: 1 only for an email an invite locked or GitHub
+//      verified (oauth.ts auto-links by email only to those). Backfilled from
+//      used email-locked invites and GitHub identities with the same email.
 //
 // Every step sniffs before it acts, so migrate() is idempotent and cheap to run
 // on every wake. The version is kept in `schema_info` (workerd refuses
@@ -16,7 +19,7 @@
 
 import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
-export const INDEX_SCHEMA_VERSION = 2;
+export const INDEX_SCHEMA_VERSION = 3;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
@@ -204,6 +207,18 @@ export function migrate(sql: SqlStorage, atomically: (fn: () => void) => void): 
       new Date().toISOString(),
     );
     for (const [k, v] of Object.entries(SETTINGS_DEFAULTS)) run(sql, "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", k, v);
+
+    // 3: verified emails. Existing users count as verified only where an
+    // email-locked invite or a linked GitHub identity vouches for the address.
+    if (!/\bemail_verified\b/.test(tableSql(sql, "users"))) {
+      run(sql, "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0");
+      run(
+        sql,
+        `UPDATE users SET email_verified = 1 WHERE email IS NOT NULL AND (
+           EXISTS (SELECT 1 FROM invites i WHERE i.kind = 'join' AND i.used_by = users.id AND i.email = users.email)
+           OR EXISTS (SELECT 1 FROM identities d WHERE d.provider = 'github' AND d.user_id = users.id AND lower(d.email) = users.email))`,
+      );
+    }
 
     if (indexSchemaVersion(sql) !== INDEX_SCHEMA_VERSION) {
       run(sql, "DELETE FROM schema_info");

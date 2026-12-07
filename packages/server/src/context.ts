@@ -27,7 +27,7 @@ import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
 import type { IndexDO } from "./index-do";
 import { envLimits, maxJsonBodyBytes } from "./limits";
-import { createPrincipalCache, type PrincipalCache } from "./principals";
+import { createPrincipalCache, createTeamCache, type PrincipalCache, type TeamCache } from "./principals";
 
 export type Ctx = {
   request: Request;
@@ -48,6 +48,8 @@ export type IsolateState = {
   tokens: TokenVerifier;
   logins: LoginGate;
   principals: PrincipalCache;
+  /** Team liveness for team service tokens. */
+  teams: TeamCache;
   /** POST /api/auth/device per client IP (DEVICE_STARTS_PER_MINUTE). */
   devices: RateLimiter;
 };
@@ -68,6 +70,7 @@ export function isolateState(): IsolateState {
       slowMs: LOGIN_SLOW_MS,
     }),
     principals: createPrincipalCache(),
+    teams: createTeamCache(),
     devices: createRateLimiter(DEVICE_STARTS_PER_MINUTE, 60_000),
   };
   return isolate;
@@ -97,7 +100,7 @@ export function itemStub(env: Env, id: string): ItemDORpc {
 }
 
 /** IndexDO's helpers beyond the frozen IndexDORpc (lookups for the Worker's permission checks). */
-export type IndexExtras = Pick<IndexDO, "getToken" | "getInvite" | "passwordHashOf">;
+export type IndexExtras = Pick<IndexDO, "getToken" | "getInvite" | "passwordHashOf" | "verifiedEmailUser" | "markEmailVerified" | "teamLive">;
 
 export function indexStub(env: Env): IndexDORpc & IndexExtras {
   return env.INDEX.get(env.INDEX.idFromName(INDEX_DO_NAME)) as unknown as IndexDORpc & IndexExtras;

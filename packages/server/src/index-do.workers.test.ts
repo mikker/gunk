@@ -63,7 +63,7 @@ describe("migration from a v1 database", () => {
       const ix = new IndexDO(state, env); // what the next wake runs
       new IndexDO(state, env); // and again: a no-op
 
-      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(2);
+      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(3);
       // The token is now the legacy owner's, with its actor unchanged.
       expect(await ix.verifyToken(hash)).toMatchObject({
         id: "tok_old",
@@ -102,6 +102,48 @@ describe("migration from a v1 database", () => {
       const { ownerId: _o, teamId: _t, teamAccess: _a, orgAccess: _g, ...old } = row("old", 2);
       expect(await ix.upsert(old as IndexRow)).toEqual({ applied: true });
       expect((await ix.list({}, ownerView)).items[0]).toMatchObject({ ownerId: LEGACY_OWNER_ID, title: "t2" });
+    });
+  });
+});
+
+describe("migration from a v2 database: verified emails", () => {
+  it("adds email_verified, backfilled from email-locked invites and GitHub identities only", async () => {
+    const stub = fresh();
+    const ids = await runInDurableObject(stub, async (ix: IndexDO, state) => {
+      const sql = state.storage.sql;
+      const locked = value(await ix.createUser({ email: "locked@x.io", name: "Locked", role: "member", passwordHash: null }));
+      const gh = value(await ix.createUser({ email: "gh@x.io", name: "GH", role: "member", passwordHash: null }));
+      const typed = value(await ix.createUser({ email: "typed@x.io", name: "Typed", role: "member", passwordHash: null }));
+      value(await ix.linkIdentity({ provider: "github", subject: "77", userId: gh.id, login: "gh", email: "GH@x.io" }));
+      const at = new Date().toISOString();
+      sql.exec(
+        `INSERT INTO invites(id, secret_hash, kind, email, role, created_by, created_at, expires_at, used_at, used_by)
+         VALUES ('inv_a', 'h1', 'join', 'locked@x.io', 'member', 'usr_owner', ?1, ?1, ?1, ?2),
+                ('inv_b', 'h2', 'join', NULL, 'member', 'usr_owner', ?1, ?1, ?1, ?3)`,
+        at,
+        locked.id,
+        typed.id,
+      );
+      // Back to v2: no email_verified column.
+      sql.exec("ALTER TABLE users DROP COLUMN email_verified");
+      sql.exec("UPDATE schema_info SET version = 2");
+      return { locked: locked.id, gh: gh.id, typed: typed.id };
+    });
+    await runInDurableObject(stub, async (_i: IndexDO, state) => {
+      const ix = new IndexDO(state, env);
+      new IndexDO(state, env); // idempotent
+      const sql = state.storage.sql;
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(3);
+      const flag = (id: string) => sql.exec<{ v: number }>("SELECT email_verified AS v FROM users WHERE id = ?", id).one().v;
+      expect([flag(ids.locked), flag(ids.gh), flag(ids.typed)]).toEqual([1, 1, 0]);
+      expect((await ix.verifiedEmailUser("locked@x.io"))?.uid).toBe(ids.locked);
+      expect(await ix.verifiedEmailUser("typed@x.io")).toBeNull();
+      // A changed email is unverified again; GitHub can vouch for it.
+      value(await ix.updateUser(ids.locked, { email: "moved@x.io" }));
+      expect(flag(ids.locked)).toBe(0);
+      expect(await ix.markEmailVerified(ids.locked, ["other@x.io"])).toBe(false);
+      expect(await ix.markEmailVerified(ids.locked, ["MOVED@x.io"])).toBe(true);
+      expect(flag(ids.locked)).toBe(1);
     });
   });
 });

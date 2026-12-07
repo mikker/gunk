@@ -414,6 +414,22 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     return dir.loginLookup(this.sql, email);
   }
 
+  /** Not in IndexDORpc: the user whose verified email this is (GitHub auto-link, oauth.ts). */
+  async verifiedEmailUser(email: string): Promise<{ uid: string; status: UserStatus } | null> {
+    return dir.verifiedEmailUser(this.sql, email);
+  }
+
+  /** Not in IndexDORpc: marks the user's email verified when GitHub verified it (one of `emails`). */
+  async markEmailVerified(uid: string, emails: string[]): Promise<boolean> {
+    return this.tx(() => dir.markEmailVerified(this.sql, uid, emails));
+  }
+
+  /** Not in IndexDORpc: whether a team exists and isn't archived (team service tokens). */
+  async teamLive(teamId: string): Promise<boolean> {
+    const t = dir.teamRow(this.sql, teamId);
+    return !!t && t.id === teamId && !t.archived_at;
+  }
+
   /** Not in IndexDORpc: the stored hash, to check the current password before a change. */
   async passwordHashOf(uid: string): Promise<string | null> {
     return dir.passwordHashOf(this.sql, uid);

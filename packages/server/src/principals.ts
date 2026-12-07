@@ -50,6 +50,31 @@ export function createPrincipalCache(now: () => number = Date.now): PrincipalCac
   };
 }
 
+/** Whether a team is live (exists, not archived), cached per isolate like principals. */
+export type TeamCache = {
+  live(teamId: string, index: () => { teamLive(teamId: string): Promise<boolean> }): Promise<boolean>;
+  /** Drops a team (after archiving or restoring it here); other isolates catch up within principalCacheMs. */
+  forget(teamId: string): void;
+};
+
+export function createTeamCache(now: () => number = Date.now): TeamCache {
+  const cache = new Map<string, { live: boolean; at: number }>();
+  return {
+    async live(teamId, index) {
+      const t = now();
+      const hit = cache.get(teamId);
+      if (hit && t - hit.at < LIMITS.principalCacheMs) return hit.live;
+      const live = await index().teamLive(teamId);
+      if (cache.size > 1000) cache.clear();
+      cache.set(teamId, { live, at: t });
+      return live;
+    },
+    forget(teamId) {
+      cache.delete(teamId);
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Authentication
 
@@ -93,14 +118,15 @@ export async function authenticate(c: Ctx): Promise<Authed> {
 }
 
 /**
- * The user behind a session, if the cookie's version is current. A mismatch
- * against a cached record is re-checked once against IndexDO: the cookie may
- * be newer than the cache (signed after a password change elsewhere).
+ * The user behind a session, if the cookie's version is current. A cookie
+ * newer than the cached record is re-checked once against IndexDO (signed
+ * after a password change elsewhere); an older one is just refused, so a
+ * revoked cookie doesn't send every request to IndexDO.
  */
 async function sessionRecord(c: Ctx, uid: string, version: number): Promise<PrincipalRecord | null> {
   const index = () => indexStub(c.env);
   let record = await c.state.principals.get(uid, index);
-  if (record && record.sessionVersion !== version) record = await c.state.principals.get(uid, index, { fresh: true });
+  if (record && version > record.sessionVersion) record = await c.state.principals.get(uid, index, { fresh: true });
   return record && record.sessionVersion === version ? record : null;
 }
 
@@ -121,7 +147,9 @@ async function fromBearer(c: Ctx, m: BearerMatch): Promise<Authed | null> {
   }
   const r = m.record;
   if (r.teamId !== null) {
-    // A team service token acts in its team only, never as a person (A11).
+    // A team service token acts in its team only, never as a person (A11), and
+    // only while the team is live: archiving it stops its tokens (within principalCacheMs).
+    if (!(await c.state.teams.live(r.teamId, index))) return null;
     const scope: TokenScope = r.scope === "admin" ? "rw" : r.scope;
     const p: Principal = { uid: null, name: r.name, admin: false, teams: { [r.teamId]: "member" }, scope, via: "token", tokenId: r.id };
     return { p, by: attribution(r.actor, c.request) };
@@ -172,19 +200,27 @@ export async function maybeAuthenticate(c: Ctx): Promise<Authed | null> {
 // ---------------------------------------------------------------------------
 // What the rest of the Worker hands on
 
+/**
+ * Whether the principal may use admin powers now: an admin with admin scope.
+ * An admin's rw or ro token acts as a plain member (no override of item access).
+ */
+export function actsAsAdmin(p: Principal): boolean {
+  return p.admin && p.scope === "admin";
+}
+
 /** The Grant an ItemDO call carries for this principal. */
 export function grantOf(p: Principal): Grant {
-  return { kind: "user", uid: p.uid, admin: p.admin, teams: p.teams, scope: p.scope };
+  return { kind: "user", uid: p.uid, admin: actsAsAdmin(p), teams: p.teams, scope: p.scope };
 }
 
 /** The Viewer IndexDO.list filters by: from the principal, never from the client. */
 export function viewerOf(p: Principal): Viewer {
-  return { uid: p.uid, admin: p.admin, teams: p.teams };
+  return { uid: p.uid, admin: actsAsAdmin(p), teams: p.teams };
 }
 
 /** Throws forbidden unless the principal is an admin (with admin scope). */
 export function requireAdmin(p: Principal): void {
-  if (!p.admin || p.scope !== "admin") throw new GunkError("forbidden", "only an admin can do this");
+  if (!actsAsAdmin(p)) throw new GunkError("forbidden", "only an admin can do this");
 }
 
 /** Throws forbidden unless the principal is a person (not a team service token). */

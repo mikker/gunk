@@ -82,6 +82,8 @@ type UserRow = {
   status: string;
   password_hash: string | null;
   session_version: number;
+  /** 1 when an email-locked invite or GitHub vouched for `email`; reset when it changes. */
+  email_verified: number;
   created_at: string;
   last_login_at: string | null;
 };
@@ -140,6 +142,24 @@ export function loginLookup(sql: Sql, email: string): { uid: string; passwordHas
   return r ? { uid: r.id, passwordHash: r.password_hash, status: r.status as UserStatus } : null;
 }
 
+/**
+ * The active-or-not user whose email is `email` and verified (an email-locked
+ * invite or GitHub said so). GitHub sign-in auto-links only to these: an email
+ * a user merely typed in proves nothing (PLAN-AUTH §2.3 step 4).
+ */
+export function verifiedEmailUser(sql: Sql, email: string): { uid: string; status: UserStatus } | null {
+  const e = typeof email === "string" ? normalizeEmail(email) : "";
+  if (!e) return null;
+  const r = first<UserRow>(sql, "SELECT * FROM users WHERE email = ? AND email_verified = 1", e);
+  return r ? { uid: r.id, status: r.status as UserStatus } : null;
+}
+
+/** Marks `uid`'s email verified when it is one of `emails` (verified by GitHub). */
+export function markEmailVerified(sql: Sql, uid: string, emails: string[]): boolean {
+  const list = JSON.stringify(emails.filter((e) => typeof e === "string").map(normalizeEmail));
+  return run(sql, "UPDATE users SET email_verified = 1 WHERE id = ? AND email IN (SELECT value FROM json_each(?)) AND email_verified = 0", uid, list) > 0;
+}
+
 /** The stored hash, for checking the current password before a change. */
 export function passwordHashOf(sql: Sql, uid: string): string | null {
   return userRow(sql, uid)?.password_hash ?? null;
@@ -156,7 +176,8 @@ function emailTaken(sql: Sql, email: string, except: string | null): boolean {
   return first(sql, "SELECT 1 AS x FROM users WHERE email = ? AND id IS NOT ?", email, except) !== null;
 }
 
-export function createUser(sql: Sql, input: CreateUserInput, now: string): RpcResult<UserRecord> {
+/** `emailVerified`: the email came from an email-locked invite or GitHub's verified list. */
+export function createUser(sql: Sql, input: CreateUserInput, now: string, emailVerified = false): RpcResult<UserRecord> {
   const name = cleanName(input.name);
   if (!name) return err("bad_request", `name must be 1-${NAME_MAX} characters`);
   const email = cleanEmail(input.email);
@@ -166,13 +187,14 @@ export function createUser(sql: Sql, input: CreateUserInput, now: string): RpcRe
   const id = mintUserId(Date.parse(now) || Date.now());
   run(
     sql,
-    `INSERT INTO users(id, email, name, role, status, password_hash, session_version, created_at, last_login_at)
-     VALUES (?, ?, ?, ?, 'active', ?, 0, ?, NULL)`,
+    `INSERT INTO users(id, email, name, role, status, password_hash, session_version, email_verified, created_at, last_login_at)
+     VALUES (?, ?, ?, ?, 'active', ?, 0, ?, ?, NULL)`,
     id,
     email,
     name,
     input.role,
     input.passwordHash ?? null,
+    emailVerified && email ? 1 : 0,
     now,
   );
   return ok(getUser(sql, id)!);
@@ -197,8 +219,11 @@ export function updateUser(sql: Sql, uid: string, patch: UserPatch): RpcResult<U
     const email = cleanEmail(patch.email);
     if (email === undefined) return err("bad_request", "not a valid email address");
     if (email && emailTaken(sql, email, uid)) return err("conflict", "a user with that email exists");
-    sets.push("email = ?");
-    args.push(email);
+    if (email !== r.email) {
+      // A new address is unverified until something vouches for it again.
+      sets.push("email = ?", "email_verified = 0");
+      args.push(email);
+    }
   }
   if (patch.role !== undefined && !ROLES.includes(patch.role)) return err("bad_request", "role must be admin or member");
   if (patch.status !== undefined && !STATUSES.includes(patch.status)) return err("bad_request", "status must be active or disabled");
@@ -500,7 +525,9 @@ export function redeemInvite(sql: Sql, input: RedeemInviteInput): RpcResult<{ us
     if (linked) return err("conflict", `that ${input.identity.provider} account is linked to another user`);
   }
   email ??= null;
-  const created = createUser(sql, { ...input.user, email, role: inv.role as UserRole }, input.now);
+  // Verified when the invite locked the email, or it is the identity's (GitHub-verified) email.
+  const verified = email !== null && (inv.email !== null || (input.identity?.email != null && normalizeEmail(input.identity.email) === email));
+  const created = createUser(sql, { ...input.user, email, role: inv.role as UserRole }, input.now, verified);
   if (!created.ok) return created;
   const uid = created.value.id;
   if (inv.team_id) {

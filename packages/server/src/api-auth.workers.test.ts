@@ -1,66 +1,32 @@
 // Users and teams over HTTP (PLAN-AUTH): invites, registration, password and
 // GitHub sign-in, the device flow, admin routes, and the access matrix as the
 // API exposes it. The real Worker, IndexDO and ItemDO; GitHub is a fake
-// answered by swapping globalThis.fetch (the Worker runs in the test's isolate).
+// (testing/http.ts).
 
 import { env, SELF } from "cloudflare:test";
 import { CLOSE, type ListRow, type OwnerItemMeta, type ResolvedAccess, type UserRecord } from "@gunk/shared";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  admin,
+  body,
+  browser,
+  call,
+  cookieOf,
+  createItem,
+  fakeGitHub,
+  githubFlow,
+  location,
+  newTeam,
+  newUser,
+  next,
+  ORIGIN,
+  post,
+  restoreFetch,
+  status,
+  unique,
+} from "./testing/http";
 
-const ORIGIN = "https://gunk.test";
-const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
-const browser = { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin" };
-
-let ip = 0;
-/** Each call from its own client IP, so the login limiter (5 a minute per client) never trips across tests. */
-function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const headers = new Headers(init.headers);
-  const addr = `10.0.${Math.floor(ip / 250)}.${(ip++ % 250) + 1}`;
-  headers.set("CF-Connecting-IP", addr);
-  headers.set("X-Forwarded-For", addr);
-  return SELF.fetch(ORIGIN + path, { redirect: "manual", ...init, headers });
-}
-
-async function body<T>(r: Response, status = 200): Promise<T> {
-  const text = await r.text();
-  expect([r.status, text]).toEqual([status, text]);
-  return JSON.parse(text) as T;
-}
-
-const post = (path: string, json: unknown, headers: Record<string, string> = {}) =>
-  call(path, { method: "POST", headers: { ...browser, ...headers }, body: JSON.stringify(json) });
-
-let n = 0;
-const unique = (p: string) => `${p}${Date.now().toString(36)}${n++}`;
-
-/** A cookie header from a response's Set-Cookie. */
-function cookieOf(r: Response): Record<string, string> {
-  const sc = r.headers.get("set-cookie")!;
-  return { Cookie: sc.split(";")[0]!, ...browser };
-}
-
-/** Admin creates an invite; the invitee registers with a password. Returns their cookie and record. */
-async function newUser(opts: { team?: string; teamRole?: "owner" | "member"; role?: "admin" | "member" } = {}) {
-  const email = `${unique("u")}@example.com`;
-  const inv = await body<{ url: string }>(
-    await post("/api/invites", { email, ...(opts.team ? { team: opts.team, teamRole: opts.teamRole ?? "member" } : {}), ...(opts.role ? { role: opts.role } : {}) }, admin),
-    201,
-  );
-  const code = inv.url.split("#")[1]!;
-  const r = await post("/api/auth/register", { invite: code, name: `Name ${email.slice(0, 6)}`, password: "correct horse battery" });
-  const info = await body<{ user: UserRecord }>(r);
-  return { email, cookie: cookieOf(r), user: info.user, code };
-}
-
-async function newTeam(slug = unique("t")): Promise<{ id: string; slug: string }> {
-  return (await body<{ team: { id: string; slug: string } }>(await post("/api/teams", { slug, name: `Team ${slug}` }, admin), 201)).team;
-}
-
-async function createItem(headers: Record<string, string>, json: Record<string, unknown> = {}): Promise<OwnerItemMeta> {
-  return (await body<{ item: OwnerItemMeta }>(await post("/api/items", { title: "T", ...json }, headers), 201)).item;
-}
-
-const status = async (path: string, init: RequestInit) => (await call(path, init)).status;
+afterEach(restoreFetch);
 
 describe("invites, registration and password login", () => {
   it("invite -> register -> session; login by email; wrong password; register twice is gone", async () => {
@@ -300,56 +266,9 @@ describe("CLI device flow", () => {
 // ---------------------------------------------------------------------------
 // GitHub, faked
 
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-type FakeGitHubUser = { id: number; login: string; name: string; emails: { email: string; verified: boolean; primary: boolean }[]; orgs?: string[] };
-
-/** Answers the OAuth token exchange and the three API reads for `user`. */
-function fakeGitHub(user: FakeGitHubUser) {
-  const seen: { verifier?: string; redirectUri?: string } = {};
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const req = new Request(input, init);
-    const url = new URL(req.url);
-    if (url.origin === env.GITHUB_BASE_URL && url.pathname === "/login/oauth/access_token") {
-      const b = (await req.json()) as { code: string; code_verifier: string; client_secret: string; redirect_uri: string };
-      seen.verifier = b.code_verifier;
-      seen.redirectUri = b.redirect_uri;
-      if (b.code !== "good-code" || b.client_secret !== env.GITHUB_CLIENT_SECRET) return Response.json({ error: "bad_verification_code" });
-      return Response.json({ access_token: "gho_fake" });
-    }
-    if (url.origin === env.GITHUB_API_URL) {
-      if (req.headers.get("Authorization") !== "Bearer gho_fake") return new Response("no", { status: 401 });
-      if (url.pathname === "/user") return Response.json({ id: user.id, login: user.login, name: user.name });
-      if (url.pathname === "/user/emails") return Response.json(user.emails);
-      const m = /^\/user\/memberships\/orgs\/(.+)$/.exec(url.pathname);
-      if (m) return user.orgs?.includes(decodeURIComponent(m[1]!)) ? Response.json({ state: "active" }) : new Response("{}", { status: 404 });
-    }
-    return realFetch(input, init);
-  }) as typeof fetch;
-  return seen;
-}
-
-/** Runs the flow from /api/auth/github to the callback; returns the callback's response. */
-async function githubFlow(query: string, headers: Record<string, string> = {}, code = "good-code"): Promise<Response> {
-  const start = await call(`/api/auth/github?${query}`, { headers: { "Sec-Fetch-Site": "same-origin", ...headers } });
-  expect(start.status).toBe(302);
-  const to = new URL(start.headers.get("location")!);
-  expect(`${to.origin}${to.pathname}`).toBe(`${env.GITHUB_BASE_URL}/login/oauth/authorize`);
-  expect(to.searchParams.get("code_challenge_method")).toBe("S256");
-  const state = to.searchParams.get("state")!;
-  const oauthCookie = start.headers.get("set-cookie")!.split(";")[0]!;
-  const cookie = [oauthCookie, headers.Cookie].filter(Boolean).join("; ");
-  return call(`/api/auth/github/callback?code=${code}&state=${state}`, { headers: { Cookie: cookie, "Sec-Fetch-Site": "cross-site" } });
-}
-
-const location = (r: Response) => r.headers.get("location")!;
-
 describe("GitHub sign-in", () => {
   it("not invited by default; an invite signs up with the identity; then it signs in", async () => {
-    const id = 1000 + n++;
+    const id = 1000 + next();
     const email = `${unique("gh")}@example.com`;
     fakeGitHub({ id, login: `octo${id}`, name: "Octo Cat", emails: [{ email, verified: true, primary: true }] });
     const refused = await githubFlow("return=/_/items");
@@ -370,7 +289,7 @@ describe("GitHub sign-in", () => {
 
   it("a verified email links to an existing user; unverified doesn't", async () => {
     const u = await newUser();
-    const id = 2000 + n++;
+    const id = 2000 + next();
     fakeGitHub({ id, login: `x${id}`, name: "X", emails: [{ email: u.email, verified: false, primary: true }] });
     expect(location(await githubFlow("return=/_/"))).toBe("/_/login?error=not_invited");
     fakeGitHub({ id, login: `x${id}`, name: "X", emails: [{ email: "Other@Example.com", verified: true, primary: true }, { email: u.email.toUpperCase(), verified: true, primary: false }] });
@@ -383,10 +302,10 @@ describe("GitHub sign-in", () => {
     const domain = `${unique("acme")}.com`;
     await body(await call("/api/settings", { method: "PATCH", headers: admin, body: JSON.stringify({ signup: "allowlist", allowedEmailDomains: [domain], allowedGithubOrgs: ["acme-org"] }) }));
     try {
-      const id = 3000 + n++;
+      const id = 3000 + next();
       fakeGitHub({ id, login: `j${id}`, name: "", emails: [{ email: `j${id}@${domain}`, verified: true, primary: true }] });
       expect(location(await githubFlow("return=/_/"))).toBe("/_/");
-      const byOrg = 4000 + n++;
+      const byOrg = 4000 + next();
       fakeGitHub({ id: byOrg, login: `o${byOrg}`, name: "Org Person", emails: [], orgs: ["acme-org"] });
       const start = await call("/api/auth/github", { headers: { "Sec-Fetch-Site": "same-origin" } });
       expect(new URL(location(start)).searchParams.get("scope")).toContain("read:org");
@@ -400,7 +319,7 @@ describe("GitHub sign-in", () => {
 
     // Link mode attaches to the signed-in user, and lands back on `return`.
     const u = await newUser();
-    const id = 5000 + n++;
+    const id = 5000 + next();
     fakeGitHub({ id, login: `l${id}`, name: "L", emails: [] });
     const linked = await githubFlow("return=/_/settings&mode=link", { Cookie: u.cookie.Cookie! });
     expect(location(linked)).toBe("/_/settings");
