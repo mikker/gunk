@@ -41,9 +41,16 @@
 
   // Secrets are NOT set here. Locally they come from .dev.vars (copy
   // .dev.vars.example); on Cloudflare use `wrangler secret put`.
-  //   OWNER_PASSWORD   dashboard login
-  //   BOOTSTRAP_TOKEN  first-run admin bearer token
-  //   SIGNING_KEY      HMAC key for IDs, capabilities and session cookies
+  //   OWNER_PASSWORD        optional legacy owner password; empty = off
+  //   BOOTSTRAP_TOKEN       break-glass admin bearer token
+  //   SIGNING_KEY           HMAC key for IDs, capabilities and cookies
+  //   GITHUB_CLIENT_SECRET  optional, with GITHUB_CLIENT_ID (below)
+  //
+  // GitHub OAuth (optional, not secret; PLAN-AUTH §2.3). Unset
+  // GITHUB_CLIENT_ID = no GitHub sign-in.
+  //   GITHUB_CLIENT_ID   the OAuth app's client ID
+  //   GITHUB_BASE_URL    default https://github.com (GitHub Enterprise, tests)
+  //   GITHUB_API_URL     default https://api.github.com
   //
   // PUBLIC_ORIGIN (optional, not secret): the origin browsers use, e.g.
   // "https://gunk.work". Empty means "derive it from the request URL".

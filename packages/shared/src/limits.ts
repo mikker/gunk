@@ -61,6 +61,23 @@ export const LIMITS = {
   /** `last_used_at` is written at most this often per token. */
   tokenTouchIntervalMs: 1 * HOUR,
 
+  // PLAN-AUTH (users and teams)
+  /** Worker-side cache of a resolved principal (user, teams, sessionVersion), hits only. */
+  principalCacheMs: 15 * SECOND,
+  /** Longest lifetime of a cap whose role came from team or org access (U3–U7). */
+  memberCapMaxTtlMs: 24 * HOUR,
+  /** Default lifetime of a join invite. */
+  inviteTtlMs: 7 * DAY,
+  /** Lifetime of a password-reset invite. */
+  resetTtlMs: 24 * HOUR,
+  /** Lifetime of a CLI device-flow code. */
+  deviceCodeTtlMs: 10 * MINUTE,
+  /** Password length bounds, in code points. */
+  passwordMin: 10,
+  passwordMax: 256,
+  /** PBKDF2-SHA256 iterations for new password hashes (workerd's ceiling). */
+  pbkdf2Iterations: 100_000,
+
   // Items
   /** Longest TTL accepted by parseTtl. */
   maxTtlMs: 365 * DAY,

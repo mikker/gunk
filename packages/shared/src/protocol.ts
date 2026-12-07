@@ -20,6 +20,8 @@ export type Peer = {
   id: string;
   /** Attribution.actor. */
   actor: string;
+  /** Attribution.name: the display name of a signed-in person, when known. */
+  name?: string;
   role: Role;
   /** Whatever the client last sent in `presence` (bounded by wsMessageBytes). */
   state: Record<string, Json>;

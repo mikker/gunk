@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { formatLinkToken, mintLinkSecret, signCapability } from "./capability";
 import { mintId } from "./id";
-import { capRoot, itemRootOf, linkRoot, matchRoute } from "./routes";
+import { API_METHODS, capRoot, itemRootOf, linkRoot, matchRoute, PUBLIC_API_ROUTES } from "./routes";
 import { importSigningKey } from "./signing";
 
 const key = await importSigningKey("k");
 const id = await mintId(key);
-const cap = await signCapability(key, { i: id, r: "read", v: 1, e: 2_000_000_000 });
+const cap = await signCapability(key, { i: id, r: "view", v: 1, e: 2_000_000_000, u: "usr_owner" });
 const secret = mintLinkSecret();
 const token = formatLinkToken(id, secret);
 
@@ -127,6 +127,79 @@ describe("/api", () => {
   });
   test("bad percent-encoding is 400", () => {
     expect(matchRoute("GET", "/api/items/%E0%A4%A")).toEqual({ kind: "bad_request", reason: "bad percent-encoding" });
+  });
+});
+
+describe("/api users and teams (PLAN-AUTH §4.1)", () => {
+  const api = (m: string, p: string) => {
+    const r = matchRoute(m, p);
+    return r.kind === "api" ? r.route : r;
+  };
+  test("auth", () => {
+    expect(api("GET", "/api/auth/providers")).toEqual({ name: "auth.providers" });
+    expect(api("POST", "/api/auth/login")).toEqual({ name: "auth.login" });
+    expect(api("GET", "/api/auth/github")).toEqual({ name: "auth.github" });
+    expect(api("GET", "/api/auth/github/callback")).toEqual({ name: "auth.github_callback" });
+    expect(api("POST", "/api/auth/invite")).toEqual({ name: "auth.invite" });
+    expect(api("POST", "/api/auth/register")).toEqual({ name: "auth.register" });
+    expect(api("POST", "/api/auth/device")).toEqual({ name: "auth.device" });
+    expect(api("POST", "/api/auth/device/token")).toEqual({ name: "auth.device_token" });
+    expect(api("POST", "/api/auth/device/approve")).toEqual({ name: "auth.device_approve" });
+    expect(matchRoute("GET", "/api/auth/login")).toEqual({ kind: "method_not_allowed", allow: ["POST"] });
+    expect(matchRoute("POST", "/api/auth/github")).toEqual({ kind: "method_not_allowed", allow: ["GET"] });
+    for (const p of ["/api/auth", "/api/auth/", "/api/auth/nope", "/api/auth/github/x", "/api/auth/constructor", "/api/auth/__proto__", "/api/auth/device/token/x"]) {
+      expect([p, matchRoute("POST", p)]).toEqual([p, { kind: "not_found" }]);
+    }
+  });
+  test("me", () => {
+    expect(api("PATCH", "/api/me")).toEqual({ name: "me.patch" });
+    expect(api("DELETE", "/api/me/identities/github")).toEqual({ name: "me.identity", provider: "github" });
+    expect(api("DELETE", "/api/me/identities/oidc%3Ahttps%3A%2F%2Fx")).toEqual({ name: "me.identity", provider: "oidc:https://x" });
+    expect(matchRoute("GET", "/api/me")).toEqual({ kind: "method_not_allowed", allow: ["PATCH"] });
+    expect(matchRoute("DELETE", "/api/me/identities")).toEqual({ kind: "not_found" });
+    expect(matchRoute("DELETE", "/api/me/x/github")).toEqual({ kind: "not_found" });
+  });
+  test("users", () => {
+    expect(api("GET", "/api/users")).toEqual({ name: "users.list" });
+    expect(api("HEAD", "/api/users")).toEqual({ name: "users.list" });
+    expect(api("PATCH", "/api/users/usr_owner")).toEqual({ name: "user.patch", user: "usr_owner" });
+    expect(api("POST", "/api/users/usr_owner/reset")).toEqual({ name: "user.reset", user: "usr_owner" });
+    expect(matchRoute("POST", "/api/users")).toEqual({ kind: "method_not_allowed", allow: ["GET"] });
+    expect(matchRoute("GET", "/api/users/u/reset")).toEqual({ kind: "method_not_allowed", allow: ["POST"] });
+    expect(matchRoute("GET", "/api/users/u/x")).toEqual({ kind: "not_found" });
+    expect(matchRoute("PATCH", "/api/users/")).toEqual({ kind: "not_found" });
+  });
+  test("invites", () => {
+    expect(api("GET", "/api/invites")).toEqual({ name: "invites.list" });
+    expect(api("POST", "/api/invites")).toEqual({ name: "invites.create" });
+    expect(api("DELETE", "/api/invites/inv_x")).toEqual({ name: "invite.delete", invite: "inv_x" });
+    expect(matchRoute("PUT", "/api/invites")).toEqual({ kind: "method_not_allowed", allow: ["GET", "POST"] });
+    expect(matchRoute("DELETE", "/api/invites/a/b")).toEqual({ kind: "not_found" });
+  });
+  test("teams", () => {
+    expect(api("GET", "/api/teams")).toEqual({ name: "teams.list" });
+    expect(api("POST", "/api/teams")).toEqual({ name: "teams.create" });
+    expect(api("GET", "/api/teams/design")).toEqual({ name: "team.get", team: "design" });
+    expect(api("PATCH", "/api/teams/design")).toEqual({ name: "team.patch", team: "design" });
+    expect(api("PUT", "/api/teams/design/members/usr_owner")).toEqual({ name: "team.member", team: "design", user: "usr_owner" });
+    expect(api("DELETE", "/api/teams/design/members/usr_owner")).toEqual({ name: "team.member", team: "design", user: "usr_owner" });
+    expect(matchRoute("DELETE", "/api/teams/design")).toEqual({ kind: "method_not_allowed", allow: ["GET", "PATCH"] });
+    expect(matchRoute("GET", "/api/teams/design/members/u")).toEqual({ kind: "method_not_allowed", allow: ["PUT", "DELETE"] });
+    for (const p of ["/api/teams/design/members", "/api/teams/design/members/", "/api/teams/design/x/u", "/api/teams/design/members/u/x"]) {
+      expect([p, matchRoute("PUT", p)]).toEqual([p, { kind: "not_found" }]);
+    }
+    expect(matchRoute("GET", "/api/teams/%E0%A4%A")).toEqual({ kind: "bad_request", reason: "bad percent-encoding" });
+  });
+  test("settings", () => {
+    expect(api("GET", "/api/settings")).toEqual({ name: "settings.get" });
+    expect(api("PATCH", "/api/settings")).toEqual({ name: "settings.patch" });
+    expect(matchRoute("POST", "/api/settings")).toEqual({ kind: "method_not_allowed", allow: ["GET", "PATCH"] });
+    expect(matchRoute("GET", "/api/settings/x")).toEqual({ kind: "not_found" });
+  });
+  test("public routes are the unauthenticated auth routes", () => {
+    for (const name of PUBLIC_API_ROUTES) expect(name.startsWith("auth.")).toBe(true);
+    expect(PUBLIC_API_ROUTES.has("auth.device_approve")).toBe(false);
+    for (const name of PUBLIC_API_ROUTES) expect(API_METHODS[name].length).toBe(1);
   });
 });
 

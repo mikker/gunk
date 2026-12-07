@@ -1,5 +1,5 @@
-// One HMAC-SHA256 key (SIGNING_KEY) signs IDs, capabilities and session cookies,
-// and derives link-token secrets.
+// One HMAC-SHA256 key (SIGNING_KEY) signs IDs, capabilities, session cookies and
+// the OAuth state cookie, and derives link-token secrets.
 // Each use has its own purpose label, so a signature made for one can never
 // verify as another (domain separation).
 
@@ -7,7 +7,7 @@ import { b64urlEncode, utf8 } from "./encoding";
 
 export type SigningKey = CryptoKey;
 
-export type SigningPurpose = "id" | "cap" | "session" | "link";
+export type SigningPurpose = "id" | "cap" | "session" | "link" | "oauth";
 
 /** Imports the SIGNING_KEY secret (any non-empty string; 32+ random bytes recommended). */
 export async function importSigningKey(secret: string): Promise<SigningKey> {

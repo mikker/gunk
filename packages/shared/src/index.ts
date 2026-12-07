@@ -6,6 +6,8 @@ export * from "./errors";
 export * from "./encoding";
 export * from "./signing";
 export * from "./id";
+export * from "./principal";
+export * from "./password";
 export * from "./capability";
 export * from "./session";
 export * from "./routes";

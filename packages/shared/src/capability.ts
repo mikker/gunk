@@ -1,13 +1,14 @@
 // Credentials that appear in URLs and headers (PLAN §2.2, §4.2).
 //
-// Owner capability:  /c/<cap>/…   cap = b64url(JSON {i, r, v, e}) + "." + sig
+// Owner capability:  /c/<cap>/…   cap = b64url(JSON {i, r, v, e, u}) + "." + sig
 // Link token:        /s/<token>/… token = <id> + "." + <secret>
 // API token:         Authorization: Bearer gk_<secret>
 
 import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, sha256b64url, timingSafeEqual, utf8 } from "./encoding";
 import { looksLikeId } from "./id";
 import { hmacB64url, type SigningKey } from "./signing";
-import type { CapabilityRole } from "./types";
+import { LEGACY_OWNER_ID } from "./principal";
+import type { Role } from "./types";
 
 // ---------------------------------------------------------------------------
 // Owner capability
@@ -18,27 +19,42 @@ export const CAP_SIG_LENGTH = 22;
 export type CapabilityPayload = {
   /** Item ID (signed form, 32 chars). */
   i: string;
-  /** Role granted. */
-  r: CapabilityRole;
+  /** The role resolved at mint time (PLAN-AUTH §3.3); "view" when "read" was asked for. */
+  r: Role;
   /** The item's `accessVersion` when minted. ItemDO rejects a mismatch (fencing). */
   v: number;
   /** Expiry, seconds since epoch. */
   e: number;
+  /** uid of the user who opened it. */
+  u: string;
 };
 
 export type CapabilityCheck =
   | { ok: true; payload: CapabilityPayload }
   | { ok: false; reason: "malformed" | "bad_signature" | "expired" };
 
-/** Signs an owner capability. The caller picks `e` (default lifetime: LIMITS.ownerCapTtlMs). */
+/**
+ * Signs an owner capability, always in the 5-key shape. The caller picks `e`
+ * (default lifetime: LIMITS.ownerCapTtlMs).
+ */
 export async function signCapability(key: SigningKey, payload: CapabilityPayload): Promise<string> {
   if (!isPayload(payload)) throw new TypeError("signCapability: bad payload");
-  const body = b64urlEncode(utf8(JSON.stringify({ i: payload.i, r: payload.r, v: payload.v, e: payload.e })));
+  const { i, r, v, e, u } = payload;
+  const body = b64urlEncode(utf8(JSON.stringify({ i, r, v, e, u })));
   return `${body}.${await hmacB64url(key, "cap", body, CAP_SIG_LENGTH)}`;
 }
 
-/** Parses without checking the signature. Never trust the result: use verifyCapability. */
-export function parseCapability(cap: string): { body: string; sig: string; payload: CapabilityPayload } | null {
+/**
+ * Parses without checking the signature. Never trust the result: use verifyCapability.
+ *
+ * Accepts both shapes, by key count: the 5-key `{i, r: Role, v, e, u}` and the
+ * legacy 4-key `{i, r: "read"|"write", v, e}` from before PLAN-AUTH, which reads
+ * as `r: "view"` / `"owner"` and `u: LEGACY_OWNER_ID` (`legacy: true`). The
+ * legacy branch can go once LIMITS.ownerCapMaxTtlMs has passed since the deploy.
+ */
+export function parseCapability(
+  cap: string,
+): { body: string; sig: string; payload: CapabilityPayload; legacy: boolean } | null {
   const dot = cap.indexOf(".");
   if (dot <= 0 || dot !== cap.lastIndexOf(".")) return null;
   const body = cap.slice(0, dot);
@@ -46,13 +62,15 @@ export function parseCapability(cap: string): { body: string; sig: string; paylo
   if (sig.length !== CAP_SIG_LENGTH) return null;
   const bytes = b64urlDecode(body);
   if (!bytes || b64urlDecode(sig) === null) return null;
-  let payload: unknown;
+  let raw: unknown;
   try {
-    payload = JSON.parse(fromUtf8(bytes));
+    raw = JSON.parse(fromUtf8(bytes));
   } catch {
     return null;
   }
-  return isPayload(payload) ? { body, sig, payload } : null;
+  if (isPayload(raw)) return { body, sig, payload: raw, legacy: false };
+  const legacy = fromLegacy(raw);
+  return legacy ? { body, sig, payload: legacy, legacy: true } : null;
 }
 
 /**
@@ -72,19 +90,35 @@ export async function verifyCapability(
   return { ok: true, payload: parsed.payload };
 }
 
-function isPayload(p: unknown): p is CapabilityPayload {
-  if (typeof p !== "object" || p === null) return false;
-  const o = p as Record<string, unknown>;
+function hasCommonFields(o: Record<string, unknown>): boolean {
   return (
-    Object.keys(o).length === 4 &&
     typeof o.i === "string" &&
     looksLikeId(o.i) &&
-    (o.r === "read" || o.r === "write") &&
     Number.isSafeInteger(o.v) &&
     (o.v as number) >= 0 &&
     Number.isSafeInteger(o.e) &&
     (o.e as number) > 0
   );
+}
+
+function isPayload(p: unknown): p is CapabilityPayload {
+  if (typeof p !== "object" || p === null) return false;
+  const o = p as Record<string, unknown>;
+  return (
+    Object.keys(o).length === 5 &&
+    hasCommonFields(o) &&
+    (o.r === "owner" || o.r === "edit" || o.r === "view") &&
+    typeof o.u === "string" &&
+    o.u.length > 0
+  );
+}
+
+/** The legacy 4-key `{i, r: "read"|"write", v, e}` payload, normalized; else null. */
+function fromLegacy(p: unknown): CapabilityPayload | null {
+  if (typeof p !== "object" || p === null) return null;
+  const o = p as Record<string, unknown>;
+  if (Object.keys(o).length !== 4 || !hasCommonFields(o) || (o.r !== "read" && o.r !== "write")) return null;
+  return { i: o.i as string, r: o.r === "write" ? "owner" : "view", v: o.v as number, e: o.e as number, u: LEGACY_OWNER_ID };
 }
 
 // ---------------------------------------------------------------------------

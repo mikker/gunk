@@ -13,9 +13,16 @@ export interface Env {
   /** Built web UI (public/_/) and static files. */
   ASSETS: Fetcher;
 
-  /** Dashboard login password. */
-  OWNER_PASSWORD: string;
-  /** Admin bearer token that works on first run. */
+  /**
+   * Optional. The legacy owner password: while non-empty, `POST /api/auth/login`
+   * without an email (and `POST /api/session`) signs in as LEGACY_OWNER_ID
+   * (PLAN-AUTH §2.4, §2.5). Empty or unset turns it off.
+   */
+  OWNER_PASSWORD?: string;
+  /**
+   * Break-glass admin bearer token: acts as LEGACY_OWNER_ID with admin, even if
+   * that user was demoted or disabled (PLAN-AUTH A7).
+   */
   BOOTSTRAP_TOKEN: string;
   /** HMAC key for IDs, capabilities and session cookies (importSigningKey). */
   SIGNING_KEY: string;
@@ -28,6 +35,19 @@ export interface Env {
    * Unset or empty: derived from request.url.
    */
   PUBLIC_ORIGIN?: string;
+
+  /**
+   * Optional GitHub OAuth app (PLAN-AUTH §2.3, §6). Without GITHUB_CLIENT_ID the
+   * GitHub button isn't shown and /api/auth/github* answer 404. The app's
+   * callback URL is `${origin}/api/auth/github/callback`.
+   */
+  GITHUB_CLIENT_ID?: string;
+  /** Secret: set it like OWNER_PASSWORD (secrets file / `wrangler secret`), never in `vars`. */
+  GITHUB_CLIENT_SECRET?: string;
+  /** Web base, for GitHub Enterprise Server or a test fake. Default "https://github.com". */
+  GITHUB_BASE_URL?: string;
+  /** API base. Default "https://api.github.com". */
+  GITHUB_API_URL?: string;
 
   /**
    * Optional storage limits (limits.ts), each a byte count (104857600) or a

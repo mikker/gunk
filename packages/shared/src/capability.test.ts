@@ -20,14 +20,37 @@ import { importSigningKey } from "./signing";
 const key = await importSigningKey("test-key");
 const id = await mintId(key);
 const now = 1_800_000_000_000;
-const payload: CapabilityPayload = { i: id, r: "write", v: 3, e: now / 1000 + 3600 };
+const payload: CapabilityPayload = { i: id, r: "owner", v: 3, e: now / 1000 + 3600, u: "usr_01j9abc" };
+
+const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+/** A cap as signCapability wrote it before PLAN-AUTH: {i, r: "read"|"write", v, e}. */
+async function signLegacy(p: { i: string; r: "read" | "write"; v: number; e: number }): Promise<string> {
+  const { hmacB64url } = await import("./signing");
+  const body = enc({ i: p.i, r: p.r, v: p.v, e: p.e });
+  return `${body}.${await hmacB64url(key, "cap", body, 22)}`;
+}
 
 describe("owner capability", () => {
   test("signs b64url(payload).sig and verifies", async () => {
     const cap = await signCapability(key, payload);
     expect(cap).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22}$/);
     expect(await verifyCapability(key, cap, now)).toEqual({ ok: true, payload });
-    expect(parseCapability(cap)?.payload).toEqual(payload);
+    expect(parseCapability(cap)).toMatchObject({ payload, legacy: false });
+    for (const r of ["owner", "edit", "view"] as const) {
+      expect(await verifyCapability(key, await signCapability(key, { ...payload, r }), now)).toEqual({ ok: true, payload: { ...payload, r } });
+    }
+  });
+  test("legacy 4-key caps still verify: read -> view, write -> owner, as usr_owner", async () => {
+    const e = now / 1000 + 3600;
+    const w = await signLegacy({ i: id, r: "write", v: 3, e });
+    const r = await signLegacy({ i: id, r: "read", v: 3, e });
+    expect(await verifyCapability(key, w, now)).toEqual({ ok: true, payload: { i: id, r: "owner", v: 3, e, u: "usr_owner" } });
+    expect(await verifyCapability(key, r, now)).toEqual({ ok: true, payload: { i: id, r: "view", v: 3, e, u: "usr_owner" } });
+    expect(parseCapability(w)?.legacy).toBe(true);
+    expect(await verifyCapability(key, w, (e + 1) * 1000)).toEqual({ ok: false, reason: "expired" });
+    // The signature covers the original body, not the normalized payload.
+    const forged = enc({ i: id, r: "write", v: 4, e }) + "." + w.split(".")[1];
+    expect(await verifyCapability(key, forged, now)).toEqual({ ok: false, reason: "bad_signature" });
   });
   test("rejects expiry, other keys, tampering and junk", async () => {
     const cap = await signCapability(key, payload);
@@ -40,15 +63,24 @@ describe("owner capability", () => {
     }
   });
   test("parse rejects payloads of the wrong shape", async () => {
-    const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_") + "." + "A".repeat(22);
-    expect(parseCapability(enc({ ...payload, r: "admin" }))).toBeNull();
-    expect(parseCapability(enc({ ...payload, x: 1 }))).toBeNull();
-    expect(parseCapability(enc({ ...payload, i: "nope" }))).toBeNull();
-    expect(parseCapability(enc({ ...payload, v: -1 }))).toBeNull();
-    expect(parseCapability(enc(payload))).not.toBeNull();
+    const capOf = (o: unknown) => enc(o) + "." + "A".repeat(22);
+    const { u: _u, ...four } = payload;
+    expect(parseCapability(capOf({ ...payload, r: "admin" }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, r: "write" }))).toBeNull(); //  legacy role, new shape
+    expect(parseCapability(capOf({ ...four, r: "owner" }))).toBeNull(); //    new role, legacy shape
+    expect(parseCapability(capOf({ ...four, r: "write", x: 1 }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, u: "" }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, u: 1 }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, x: 1 }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, i: "nope" }))).toBeNull();
+    expect(parseCapability(capOf({ ...payload, v: -1 }))).toBeNull();
+    expect(parseCapability(capOf(payload))).not.toBeNull();
+    expect(parseCapability(capOf({ ...four, r: "read" }))?.payload).toEqual({ ...four, r: "view", u: "usr_owner" });
   });
   test("signCapability refuses a bad payload", async () => {
     await expect(signCapability(key, { ...payload, i: "x" })).rejects.toThrow();
+    await expect(signCapability(key, { ...payload, u: "" })).rejects.toThrow();
+    await expect(signCapability(key, { ...payload, r: "write" as "owner" })).rejects.toThrow();
   });
 });
 

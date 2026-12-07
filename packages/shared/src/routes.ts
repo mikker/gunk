@@ -58,7 +58,32 @@ export type ApiRoute =
   | { name: "item.text_patch"; item: string } // POST /api/items/:item/text/patch
   | { name: "tokens.create" } //          POST   /api/tokens
   | { name: "tokens.list" } //            GET    /api/tokens
-  | { name: "tokens.delete"; tokenId: string }; // DELETE /api/tokens/:id
+  | { name: "tokens.delete"; tokenId: string } // DELETE /api/tokens/:id
+  // Users & Teams (PLAN-AUTH §4.1). "public" = no auth (login-origin check).
+  | { name: "auth.providers" } //         GET    /api/auth/providers          public
+  | { name: "auth.login" } //             POST   /api/auth/login              public  { email?, password }
+  | { name: "auth.github" } //            GET    /api/auth/github             public  ?return&mode&invite -> 302
+  | { name: "auth.github_callback" } //   GET    /api/auth/github/callback    public  -> 302
+  | { name: "auth.invite" } //            POST   /api/auth/invite             public  { invite } -> preview
+  | { name: "auth.register" } //          POST   /api/auth/register           public  { invite, name?, email?, password }
+  | { name: "auth.device" } //            POST   /api/auth/device             public  { clientName, scope? }
+  | { name: "auth.device_token" } //      POST   /api/auth/device/token       public  { deviceCode }
+  | { name: "auth.device_approve" } //    POST   /api/auth/device/approve     cookie  { userCode, approve }
+  | { name: "me.patch" } //               PATCH  /api/me                      { name?, email?, password? }
+  | { name: "me.identity"; provider: string } // DELETE /api/me/identities/:provider
+  | { name: "users.list" } //             GET    /api/users
+  | { name: "user.patch"; user: string } // PATCH /api/users/:user
+  | { name: "user.reset"; user: string } // POST  /api/users/:user/reset
+  | { name: "invites.list" } //           GET    /api/invites
+  | { name: "invites.create" } //         POST   /api/invites
+  | { name: "invite.delete"; invite: string } // DELETE /api/invites/:invite
+  | { name: "teams.list" } //             GET    /api/teams
+  | { name: "teams.create" } //           POST   /api/teams
+  | { name: "team.get"; team: string } // GET    /api/teams/:team (ID or slug)
+  | { name: "team.patch"; team: string } // PATCH /api/teams/:team
+  | { name: "team.member"; team: string; user: string } // PUT|DELETE /api/teams/:team/members/:user
+  | { name: "settings.get" } //           GET    /api/settings
+  | { name: "settings.patch" }; //        PATCH  /api/settings
 
 export type ApiRouteName = ApiRoute["name"];
 
@@ -83,7 +108,43 @@ export const API_METHODS: Record<ApiRouteName, readonly HttpMethod[]> = {
   "tokens.create": ["POST"],
   "tokens.list": ["GET"],
   "tokens.delete": ["DELETE"],
+  "auth.providers": ["GET"],
+  "auth.login": ["POST"],
+  "auth.github": ["GET"],
+  "auth.github_callback": ["GET"],
+  "auth.invite": ["POST"],
+  "auth.register": ["POST"],
+  "auth.device": ["POST"],
+  "auth.device_token": ["POST"],
+  "auth.device_approve": ["POST"],
+  "me.patch": ["PATCH"],
+  "me.identity": ["DELETE"],
+  "users.list": ["GET"],
+  "user.patch": ["PATCH"],
+  "user.reset": ["POST"],
+  "invites.list": ["GET"],
+  "invites.create": ["POST"],
+  "invite.delete": ["DELETE"],
+  "teams.list": ["GET"],
+  "teams.create": ["POST"],
+  "team.get": ["GET"],
+  "team.patch": ["PATCH"],
+  "team.member": ["PUT", "DELETE"],
+  "settings.get": ["GET"],
+  "settings.patch": ["PATCH"],
 };
+
+/** API routes that need no authentication (PLAN-AUTH §4.1); POSTs still get the login-origin check. */
+export const PUBLIC_API_ROUTES: ReadonlySet<ApiRouteName> = new Set<ApiRouteName>([
+  "auth.providers",
+  "auth.login",
+  "auth.github",
+  "auth.github_callback",
+  "auth.invite",
+  "auth.register",
+  "auth.device",
+  "auth.device_token",
+]);
 
 /** How an artifact request authenticates. Neither is verified by the matcher. */
 export type ArtifactAuth =
@@ -241,6 +302,49 @@ function matchApi(m: string, seg: string[]): Route {
     return { kind: "not_found" };
   }
 
+  switch (a) {
+    case "auth":
+      return matchAuth(m, seg.slice(1));
+    case "me":
+      if (seg.length === 1) return withMethods(m, { name: "me.patch" });
+      if (seg.length === 3 && b === "identities" && c) {
+        const provider = decode(c);
+        if (provider === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+        return withMethods(m, { name: "me.identity", provider });
+      }
+      return { kind: "not_found" };
+    case "settings":
+      return seg.length === 1 ? byMethod(m, { GET: { name: "settings.get" }, PATCH: { name: "settings.patch" } }) : { kind: "not_found" };
+    case "users": {
+      if (seg.length === 1) return withMethods(m, { name: "users.list" });
+      const user = b ? decode(b) : null;
+      if (b && user === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      if (!user) return { kind: "not_found" };
+      if (seg.length === 2) return withMethods(m, { name: "user.patch", user });
+      if (seg.length === 3 && c === "reset") return withMethods(m, { name: "user.reset", user });
+      return { kind: "not_found" };
+    }
+    case "invites": {
+      if (seg.length === 1) return byMethod(m, { GET: { name: "invites.list" }, POST: { name: "invites.create" } });
+      const invite = b ? decode(b) : null;
+      if (b && invite === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      return seg.length === 2 && invite ? withMethods(m, { name: "invite.delete", invite }) : { kind: "not_found" };
+    }
+    case "teams": {
+      if (seg.length === 1) return byMethod(m, { GET: { name: "teams.list" }, POST: { name: "teams.create" } });
+      const team = b ? decode(b) : null;
+      if (b && team === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+      if (!team) return { kind: "not_found" };
+      if (seg.length === 2) return byMethod(m, { GET: { name: "team.get", team }, PATCH: { name: "team.patch", team } });
+      if (seg.length === 4 && c === "members" && rest[0]) {
+        const user = decode(rest[0]);
+        if (user === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+        return withMethods(m, { name: "team.member", team, user });
+      }
+      return { kind: "not_found" };
+    }
+  }
+
   if (a !== "items") return { kind: "not_found" };
   if (seg.length === 1) {
     if (m === "GET" || m === "HEAD") return { kind: "api", route: { name: "items.list" } };
@@ -284,6 +388,32 @@ function matchApi(m: string, seg: string[]): Route {
       return { kind: "not_found" };
   }
 }
+
+/** One route per method on the same path (HEAD as GET). */
+function byMethod(m: string, routes: Partial<Record<HttpMethod, ApiRoute>>): Route {
+  const route = routes[(m === "HEAD" ? "GET" : m) as HttpMethod];
+  if (route) return { kind: "api", route };
+  return { kind: "method_not_allowed", allow: Object.keys(routes) as HttpMethod[] };
+}
+
+/** /api/auth/… (PLAN-AUTH §4.1). No dynamic segments. */
+function matchAuth(m: string, seg: string[]): Route {
+  const name = AUTH_PATHS.get(seg.join("/"));
+  // Every auth route name carries no params, so `{ name }` is the whole route.
+  return name ? withMethods(m, { name } as ApiRoute) : { kind: "not_found" };
+}
+
+const AUTH_PATHS = new Map<string, ApiRouteName>([
+  ["providers", "auth.providers"],
+  ["login", "auth.login"],
+  ["github", "auth.github"],
+  ["github/callback", "auth.github_callback"],
+  ["invite", "auth.invite"],
+  ["register", "auth.register"],
+  ["device", "auth.device"],
+  ["device/token", "auth.device_token"],
+  ["device/approve", "auth.device_approve"],
+]);
 
 function decodeSegments(seg: string[]): string | null {
   const out: string[] = [];

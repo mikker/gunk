@@ -19,11 +19,18 @@ import type {
   FileEntry,
   HistoryEntry,
   IndexRow,
+  InviteRecord,
   LinkAccess,
+  MemberAccess,
   OwnerItemMeta,
   PublicItemMeta,
   Role,
+  TeamMember,
+  TeamRecord,
   TokenScope,
+  UserRecord,
+  UserRole,
+  UserStatus,
 } from "./types";
 import { b64urlDecode, b64urlEncode, fromUtf8, utf8 } from "./encoding";
 
@@ -44,18 +51,51 @@ export function err<T = never>(code: ErrorCode, message: string, details?: Recor
 // ---------------------------------------------------------------------------
 // Callers
 
+/** Role inside a team (PLAN-AUTH §2.1). */
+export type TeamRole = "owner" | "member";
+
+/**
+ * Who an authenticated `/api` or `/mcp` request acts as (PLAN-AUTH §2.1). The
+ * Worker builds it from the session, a bearer token or BOOTSTRAP_TOKEN, with
+ * the user and teams from IndexDO.principal (cached LIMITS.principalCacheMs).
+ */
+export type Principal = {
+  /** null for a team service token. */
+  uid: string | null;
+  name: string;
+  admin: boolean;
+  /** Team memberships: teamId -> role. A team token has exactly { [its team]: "member" }. */
+  teams: Record<string, TeamRole>;
+  /** Session: "admin" if admin else "rw"; token: its scope, "admin" capped to "rw" for non-admins. */
+  scope: TokenScope;
+  via: "session" | "bootstrap" | "token" | "legacy_password";
+  tokenId?: string;
+};
+
+/** What IndexDO.list filters by; the Worker builds it from the Principal, never from the client. */
+export type Viewer = { uid: string | null; admin: boolean; teams: Record<string, TeamRole> };
+
 /**
  * How the caller reached this item, after the Worker's checks:
- * - owner: cookie session (scope "admin") or a bearer token of that scope;
- * - cap:   an owner capability whose signature and expiry the Worker verified;
- *          ItemDO must still compare `accessVersion` with its own;
- * - link:  a link token of the right shape for this ID; ItemDO compares `secret`
- *          (constant-time) with deriveLinkSecret for the current viewTokenGen /
- *          editTokenGen.
+ * - user: an org principal (session, API token, bootstrap token, or the legacy
+ *         owner password); ItemDO applies the access matrix (PLAN-AUTH §3.2)
+ *         to its ItemMeta. `uid` null = a team service token;
+ * - cap:  an owner capability whose signature and expiry the Worker verified;
+ *         ItemDO must still compare `accessVersion` with its own. `role` is
+ *         the role resolved at mint time; legacy caps read as LEGACY_OWNER_ID;
+ * - link: a link token of the right shape for this ID; ItemDO compares `secret`
+ *         (constant-time) with deriveLinkSecret for the current viewTokenGen /
+ *         editTokenGen.
  */
 export type Grant =
-  | { kind: "owner"; scope: TokenScope }
-  | { kind: "cap"; role: CapabilityRole; accessVersion: number }
+  | {
+      kind: "user";
+      uid: string | null;
+      admin: boolean;
+      teams: Record<string, TeamRole>;
+      scope: TokenScope;
+    }
+  | { kind: "cap"; uid: string; role: Role; accessVersion: number }
   | { kind: "link"; secret: string };
 
 export type Caller = {
@@ -67,25 +107,41 @@ export type Caller = {
 /**
  * What a grant resolves to at an item (ItemDO decides; this table is the contract):
  *
- * | grant                         | role    | write |
- * |-------------------------------|---------|-------|
- * | owner, scope admin or rw      | owner   | yes   |
- * | owner, scope ro               | owner   | no    |
- * | cap r="write", v current      | owner   | yes   |
- * | cap r="read",  v current      | view    | no    |
- * | link, matches edit secret*    | edit    | yes   |
- * | link, matches view secret**   | view    | no    |
- * | cap with a stale v, or link   | -> forbidden                 |
- * |   that matches nothing        |                              |
- * | any, item deletingAt set      | -> gone                      |
- * | any, no such item             | -> not_found                 |
+ * | grant                                  | role             | write          | member |
+ * |----------------------------------------|------------------|----------------|--------|
+ * | user (PLAN-AUTH §3.2, U1–U7)           | highest match    | role ≠ view    | yes    |
+ * |                                        |                  | and scope ≠ ro |        |
+ * | user, no rule matches                  | -> not_found                               |
+ * | cap, v current                         | cap's role       | role ≠ view    | no     |
+ * | link, matches edit secret*             | edit             | yes            | no     |
+ * | link, matches view secret**            | view             | no             | no     |
+ * | cap with a stale v, or link            | -> forbidden                               |
+ * |   that matches nothing                 |                                            |
+ * | any, item deletingAt set               | -> gone                                    |
+ * | any, no such item                      | -> not_found                               |
  *
  *  * only while linkAccess is "write".  ** while linkAccess is "read" or "write".
  *
- * Methods marked "owner" also need role "owner"; writes need write = yes, else
- * `read_only`.
+ * What each ItemDO method needs (PLAN-AUTH §3.2); short of it: `read_only` when
+ * the role is enough but write is not, else `forbidden`:
+ *
+ * | method                                                     | needs            |
+ * |------------------------------------------------------------|------------------|
+ * | getMeta, getItem, listHistory, listFiles, getData, getText,| any role         |
+ * |   getPublicMeta, authorize                                 |                  |
+ * | writeData, putText, patchText, facade and socket writes    | write            |
+ * | patchMeta, checkFileUpload, putFile, deleteFile, restore   | member and write |
+ * | share, delete                                              | owner and write  |
+ * | openCapability("read") / ("write")                         | any role / write |
  */
-export type ResolvedAccess = { role: Role; write: boolean; accessVersion: number };
+export type ResolvedAccess = {
+  /** "owner" means "manages this item" (U1–U3, or an owner-role cap). */
+  role: Role;
+  write: boolean;
+  /** An authenticated org user (not a link guest, not a cap): may touch files, title, tags, TTL, restore. */
+  member: boolean;
+  accessVersion: number;
+};
 
 // ---------------------------------------------------------------------------
 // ItemDO inputs and outputs
@@ -100,6 +156,15 @@ export type CreateItemInput = {
   body?: string;
   data?: Json;
   linkAccess: LinkAccess;
+  /**
+   * Ownership and org access (PLAN-AUTH §1.3), resolved by the Worker (defaults,
+   * team tokens, settings.defaultOrgAccess). Invariants: ownerId null ⇒ teamId
+   * set; teamId null ⇒ teamAccess "none". ItemDO rejects others as bad_request.
+   */
+  ownerId: string | null;
+  teamId: string | null;
+  teamAccess: MemberAccess;
+  orgAccess: MemberAccess;
   pinned: boolean;
   /** ISO 8601; null when pinned or no TTL. */
   expiresAt: string | null;
@@ -124,13 +189,28 @@ export type MetaPatch = {
   expiresAt?: string | null;
 };
 
-export type ShareInput = { linkAccess: LinkAccess; rotate?: "view" | "edit" | "both" };
+/**
+ * One sharing change, one accessVersion bump (PLAN-AUTH §4.1). Absent fields
+ * keep their value. `ownerId: null` hands the item to its team; the Worker has
+ * already checked that user and team IDs exist and that the caller may move
+ * the item there. The same invariants as CreateItemInput hold afterwards.
+ */
+export type ShareInput = {
+  linkAccess?: LinkAccess;
+  rotate?: "view" | "edit" | "both";
+  ownerId?: string | null;
+  teamId?: string | null;
+  teamAccess?: MemberAccess;
+  orgAccess?: MemberAccess;
+};
 
 export type FilesSummary = { fileCount: number; totalBytes: number; hasIndexHtml: boolean };
 
 /** GET /api/items/:id */
 export type ItemSnapshot = {
   meta: OwnerItemMeta;
+  /** What the caller may do here, so clients know what to show. */
+  access: ResolvedAccess;
   files: FileEntry[];
   textRev: number;
   dataRev: number;
@@ -161,19 +241,24 @@ export interface ItemDORpc {
   /** Creates the schema and meta row. conflict if it already exists. Indexes the item via the outbox. */
   create(input: CreateItemInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>>;
 
-  /** owner. */
+  /**
+   * Any role. viewToken / editToken are non-null only for role owner with write
+   * (PLAN-AUTH §3.2).
+   */
   getMeta(caller: Caller): Promise<RpcResult<OwnerItemMeta>>;
-  /** owner. One round trip for GET /api/items/:id. */
+  /** Any role. One round trip for GET /api/items/:id. */
   getItem(caller: Caller, opts: { body: boolean; data: boolean }): Promise<RpcResult<ItemSnapshot>>;
-  /** owner, write. */
+  /** member, write. */
   patchMeta(caller: Caller, patch: MetaPatch): Promise<RpcResult<OwnerItemMeta>>;
-  /** owner, write. Bumps accessVersion and fences sockets when access or tokens change. */
+  /** owner, write. Bumps accessVersion and fences sockets when any access field or token changes. */
   share(caller: Caller, input: ShareInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>>;
   /**
-   * owner. Checks the item is live and returns the accessVersion to sign into an
-   * owner capability (the Worker signs it with signCapability).
+   * "read": any role; "write": write. Checks the item is live and returns what
+   * the Worker signs into an owner capability (signCapability): the
+   * accessVersion, and the caller's resolved role, lowered to "view" for
+   * "read". A team service token (uid null) gets forbidden.
    */
-  openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number }>>;
+  openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>>;
   /** Any grant. Resolves it (table above): the check before serving files from R2. */
   authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>>;
   /** Any grant. The `<root>/_meta` body. */
@@ -181,9 +266,9 @@ export interface ItemDORpc {
   /** owner, write. Tombstones (deletingAt, accessVersion++), closes sockets 4004; the alarm finishes. */
   delete(caller: Caller): Promise<RpcResult<{ deletingAt: string }>>;
 
-  /** owner. */
+  /** Any role. */
   listHistory(caller: Caller): Promise<RpcResult<HistoryEntry[]>>;
-  /** owner, write. Writes a new state (D8). */
+  /** member, write. Writes a new state (D8). */
   restore(caller: Caller, historyId: string): Promise<RpcResult<{ textRev: number; dataRev: number }>>;
 
   /** Any role. not_found when nothing is at the pointer. */
@@ -201,13 +286,13 @@ export interface ItemDORpc {
   /** Any role. */
   listFiles(caller: Caller): Promise<RpcResult<FileEntry[]>>;
   /**
-   * owner, write. Pre-flight before the Worker streams bytes to R2: checks the
+   * member, write. Pre-flight before the Worker streams bytes to R2: checks the
    * item is live and that `size` (when known) fits LIMITS.fileBytes / itemBytes.
    */
   checkFileUpload(caller: Caller, input: { path: string; size: number | null }): Promise<RpcResult<{ ok: true }>>;
-  /** owner, write. Records a file the Worker has written to R2 at filesKey(id, path). */
+  /** member, write. Records a file the Worker has written to R2 at filesKey(id, path). */
   putFile(caller: Caller, entry: FileEntry): Promise<RpcResult<FilesSummary>>;
-  /** owner, write. Removes it from the manifest; the Worker then deletes the R2 object. */
+  /** member, write. Removes it from the manifest; the Worker then deletes the R2 object. */
   deleteFile(caller: Caller, path: string): Promise<RpcResult<FilesSummary>>;
 
   /**
@@ -263,31 +348,187 @@ export type ListQuery = {
   tag?: string;
   linkAccess?: LinkAccess;
   pinned?: boolean;
+  /**
+   * Which slice (PLAN-AUTH §3.5): "visible" (default) is everything the viewer
+   * can open except by admin override; "mine" what they own; "team" items of
+   * their teams; "org" items with orgAccess; "all" (admins only) every item.
+   */
+  scope?: "visible" | "mine" | "team" | "org" | "all";
+  /** Team ID or slug: only that team's items, still within the viewer's visibility. */
+  team?: string;
   /** Default 50, max 200. */
   limit?: number;
   /** Opaque, from the previous page. */
   cursor?: string;
 };
 
+/** A listed row, with display fields joined in the same IndexDO turn. */
+export type ListRow = IndexRow & {
+  /** The owner's display name; null for team-owned items (or an unknown user). */
+  ownerName: string | null;
+  /** The team's slug, when teamId is set. */
+  teamSlug: string | null;
+};
+
 /** Newest updatedAt first. */
-export type ListPage = { items: IndexRow[]; cursor: string | null };
+export type ListPage = { items: ListRow[]; cursor: string | null };
+
+/** IndexDO.principal: what the Worker caches per isolate to build a Principal. */
+export type PrincipalRecord = {
+  user: UserRecord;
+  teams: Record<string, TeamRole>;
+  sessionVersion: number;
+};
+
+/** A linked external identity (PLAN-AUTH §1.2 `identities`). */
+export type IdentityRecord = {
+  /** "github" (later "oidc:<issuer>"). */
+  provider: string;
+  /** The provider's stable user ID, as text. */
+  subject: string;
+  userId: string;
+  login: string | null;
+  email: string | null;
+  createdAt: string;
+};
+
+/** Org-wide settings (PLAN-AUTH §1.2 `settings`). */
+export type OrgSettings = {
+  /** "" = the UI falls back to the host name. */
+  orgName: string;
+  /** "invite": only invites (and verified-email matches) get in; "allowlist": also JIT-provision allowed GitHub orgs / email domains. */
+  signup: "invite" | "allowlist";
+  allowedGithubOrgs: string[];
+  allowedEmailDomains: string[];
+  /** orgAccess of new items when the request doesn't say. */
+  defaultOrgAccess: "none" | "read";
+  /** Whether members (not just admins) may create teams. Default false. */
+  membersCreateTeams: boolean;
+};
+
+export type CreateUserInput = {
+  /** Normalized (normalizeEmail); null allowed. */
+  email: string | null;
+  name: string;
+  role: UserRole;
+  /** hashPassword output, computed in the Worker; null = no password. */
+  passwordHash: string | null;
+};
+
+export type UserPatch = {
+  name?: string;
+  email?: string | null;
+  role?: UserRole;
+  status?: UserStatus;
+  /** Bumps session_version (log out everywhere). Role and status changes bump it too. */
+  revokeSessions?: boolean;
+  /** ISO 8601: a successful login. */
+  lastLoginAt?: string;
+};
+
+export type CreateInviteInput = {
+  /** mintInvite().id; the Worker keeps the secret and shows it once. */
+  id: string;
+  /** hashInviteSecret(secret). */
+  secretHash: string;
+  kind: "join" | "reset";
+  email: string | null;
+  /** reset: the user. */
+  userId: string | null;
+  role: UserRole;
+  teamId: string | null;
+  teamRole: TeamRole | null;
+  createdBy: string;
+  /** ISO 8601. */
+  expiresAt: string;
+};
+
+/**
+ * Redeeming an invite, in one IndexDO turn (PLAN-AUTH §2.4). join: creates the
+ * user (`user`), adds the team membership, links `identity` if given. reset:
+ * sets `passwordHash` on the invite's user and bumps session_version.
+ */
+export type RedeemInviteInput = {
+  id: string;
+  secretHash: string;
+  /** join only. */
+  user?: CreateUserInput;
+  /** reset only (join puts it in `user`). */
+  passwordHash?: string;
+  /** join via GitHub: the identity to link to the new user. */
+  identity?: Omit<IdentityRecord, "userId" | "createdAt">;
+  /** ISO 8601. */
+  now: string;
+};
+
+export type CreateDeviceInput = {
+  /** hashDeviceCode(deviceCode). */
+  deviceHash: string;
+  /** mintUserCode(). */
+  userCode: string;
+  clientName: string;
+  /** The scope the CLI asked for; approval gives admin only to admins. Default "rw". */
+  scope: TokenScope;
+  /** The requesting IP, shown on the approval page. */
+  ip: string | null;
+  /** ISO 8601. */
+  expiresAt: string;
+};
+
+export type DevicePeek = {
+  userCode: string;
+  clientName: string;
+  scope: TokenScope;
+  ip: string | null;
+  status: "pending" | "approved" | "denied" | "done";
+  expiresAt: string;
+};
+
+/** POST /api/auth/device/token outcomes. `done` returns the plaintext once, then wipes it. */
+export type DevicePoll =
+  | { status: "pending" | "slow_down" | "denied" | "expired" }
+  | { status: "done"; token: string; user: UserRecord };
+
+export type CreateTokenInput = {
+  name: string;
+  scope: TokenScope;
+  /** A user token. Exactly one of userId / teamId. */
+  userId: string | null;
+  /** A team service token, acting in this team. */
+  teamId: string | null;
+  /** uid of the creator. */
+  createdBy: string;
+  /** ISO 8601 (the Worker parses the TTL); null or absent = no expiry. */
+  expiresAt?: string | null;
+};
+
+/** Which tokens listTokens returns. */
+export type TokenFilter =
+  | { all: true }
+  /** Tokens of this user, plus service tokens of these teams. */
+  | { userId: string | null; teamIds?: string[] };
 
 /**
  * The global catalog (§3.2), a single instance: env.INDEX.idFromName("index").
- * Never on the hot path of item reads or writes. Implemented by `IndexDO` in
- * packages/server/src/index-do.ts (Lane C).
+ * Never on the hot path of item reads or writes. Also the store of users,
+ * teams, invites, device codes and settings (PLAN-AUTH §1.2). It enforces the
+ * data rules (last active admin, last team owner, unique emails and slugs);
+ * the Worker decides who may call what. Implemented by `IndexDO` in
+ * packages/server/src/index-do.ts.
  */
 export interface IndexDORpc {
   /**
    * Called from ItemDO's outbox. Applied only if `row.metaVersion` is newer than
-   * the stored one and the ID is not tombstoned. Idempotent.
+   * the stored one and the ID is not tombstoned. Idempotent. Missing access
+   * fields (an old outbox payload) read as the legacy values.
    */
   upsert(row: IndexRow): Promise<{ applied: boolean }>;
   /** Removes the row, frees its slug, records the tombstone. Idempotent. */
   tombstone(id: string, deletedAt: string): Promise<void>;
   isTombstoned(id: string): Promise<boolean>;
 
-  list(query: ListQuery): Promise<ListPage>;
+  /** Filtered to what `viewer` may see (PLAN-AUTH §3.5). */
+  list(query: ListQuery, viewer: Viewer): Promise<ListPage>;
   /** slug -> id, or null. */
   resolveSlug(slug: string): Promise<string | null>;
   /** Reserves `slug` for `id` before create / patchMeta. conflict if another live item holds it. */
@@ -295,14 +536,77 @@ export interface IndexDORpc {
   /** Frees a claim (e.g. create failed, or the slug changed). No-op unless held by `id`. */
   releaseSlug(slug: string, id: string): Promise<void>;
 
-  /** Returns the plaintext token once; stores hashApiToken(token). conflict if the name is taken. */
-  createToken(input: { name: string; scope: TokenScope }): Promise<RpcResult<{ token: string; record: ApiTokenRecord }>>;
-  listTokens(): Promise<ApiTokenRecord[]>;
+  /**
+   * Returns the plaintext token once; stores hashApiToken(token). conflict if
+   * the owner (user or team) already has a token of that name. New user tokens
+   * get actor "user:<uid>", team tokens "token:<name>".
+   */
+  createToken(input: CreateTokenInput): Promise<RpcResult<{ token: string; record: ApiTokenRecord }>>;
+  listTokens(filter: TokenFilter): Promise<ApiTokenRecord[]>;
   deleteToken(id: string): Promise<RpcResult<{ deleted: true }>>;
-  /** Looks up by hashApiToken(token). The Worker caches the answer for LIMITS.tokenCacheMs. */
+  /** Looks up by hashApiToken(token); null when unknown or expired. The Worker caches the answer for LIMITS.tokenCacheMs. */
   verifyToken(tokenHash: string): Promise<ApiTokenRecord | null>;
   /** Sets last_used_at; the Worker calls it at most once per LIMITS.tokenTouchIntervalMs per token. */
   touchToken(id: string, at: string): Promise<void>;
+
+  // Users (PLAN-AUTH §2)
+  /** The user, their teams and session version; null when unknown or disabled. */
+  principal(uid: string): Promise<PrincipalRecord | null>;
+  /** For password login: null when no user has this (normalized) email. */
+  loginLookup(email: string): Promise<{ uid: string; passwordHash: string | null; status: UserStatus } | null>;
+  /** Sets (or with null clears) the password hash and bumps session_version. */
+  setPassword(uid: string, passwordHash: string | null): Promise<RpcResult<{ sessionVersion: number }>>;
+  /** conflict if the email is taken. */
+  createUser(input: CreateUserInput): Promise<RpcResult<UserRecord>>;
+  /** conflict if the email is taken, or it would leave no active admin. */
+  updateUser(uid: string, patch: UserPatch): Promise<RpcResult<UserRecord>>;
+  listUsers(): Promise<UserRecord[]>;
+  /** The identity, or null. */
+  findIdentity(provider: string, subject: string): Promise<IdentityRecord | null>;
+  /** conflict if the identity is linked to another user. Idempotent for the same user. */
+  linkIdentity(input: Omit<IdentityRecord, "createdAt">): Promise<RpcResult<IdentityRecord>>;
+  /** conflict if it is the user's only way in (no password, no other identity). */
+  unlinkIdentity(uid: string, provider: string): Promise<RpcResult<{ unlinked: true }>>;
+
+  // Invites
+  createInvite(input: CreateInviteInput): Promise<RpcResult<InviteRecord>>;
+  /** not_found for an unknown id or wrong secret; gone when used, revoked or expired. */
+  peekInvite(id: string, secretHash: string): Promise<RpcResult<{ invite: InviteRecord; teamName: string | null }>>;
+  /** As peekInvite, plus conflict when the email is taken or doesn't match the invite's lock. */
+  redeemInvite(input: RedeemInviteInput): Promise<RpcResult<{ user: UserRecord; sessionVersion: number }>>;
+  /** Unused, unexpired invites; only those for `teamId` when given. */
+  listInvites(filter: { teamId?: string }): Promise<InviteRecord[]>;
+  revokeInvite(id: string): Promise<RpcResult<{ revoked: true }>>;
+
+  // Teams
+  /** The creator becomes its owner. conflict if the slug is taken (archived teams keep theirs). */
+  createTeam(input: { slug: string; name: string; ownerId: string }): Promise<RpcResult<TeamRecord>>;
+  updateTeam(teamId: string, patch: { name?: string; slug?: string; archived?: boolean }): Promise<RpcResult<TeamRecord>>;
+  listTeams(opts: { archived?: boolean }): Promise<TeamRecord[]>;
+  /** By ID or slug. */
+  getTeam(idOrSlug: string): Promise<RpcResult<{ team: TeamRecord; members: TeamMember[] }>>;
+  /** Adds or changes a membership. conflict if it would leave the team without an owner. */
+  setMember(teamId: string, uid: string, role: TeamRole): Promise<RpcResult<TeamMember>>;
+  /** conflict if it removes the last owner. */
+  removeMember(teamId: string, uid: string): Promise<RpcResult<{ removed: true }>>;
+
+  // CLI device flow (PLAN-AUTH §2.6)
+  createDevice(input: CreateDeviceInput): Promise<RpcResult<{ expiresAt: string }>>;
+  /** For the approval page. not_found / gone (expired). */
+  peekDevice(userCode: string): Promise<RpcResult<DevicePeek>>;
+  /**
+   * Approve mints a user token for `uid` (scope as asked, admin only if `admin`)
+   * named after the client, and holds its plaintext until the first poll.
+   */
+  approveDevice(
+    userCode: string,
+    decision: { approve: false } | { approve: true; uid: string; admin: boolean },
+  ): Promise<RpcResult<DevicePeek>>;
+  pollDevice(deviceHash: string): Promise<RpcResult<DevicePoll>>;
+
+  // Settings
+  getSettings(): Promise<OrgSettings>;
+  patchSettings(patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>>;
 }
 
 /** The IndexDO instance name. */

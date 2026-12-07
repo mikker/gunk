@@ -3,18 +3,31 @@
 /** Item sharing (D5). */
 export type LinkAccess = "none" | "read" | "write";
 
+/** Who inside the org may reach an item, beyond its owner (PLAN-AUTH A2). Same literals as LinkAccess, separate name. */
+export type MemberAccess = "none" | "read" | "write";
+
 /** Who a request acts as, once authenticated, at an item. */
 export type Role = "owner" | "edit" | "view";
 
-/** Role carried in an owner capability `/c/<cap>/…` (§4.2). read → "view", write → "owner". */
+/**
+ * What `POST /api/items/:id/open` asks for (§4.2): "read" caps carry role "view",
+ * "write" caps the caller's resolved role. Only the request uses it; caps carry a
+ * Role (PLAN-AUTH §3.3).
+ */
 export type CapabilityRole = "read" | "write";
 
 /** API token scope (§3.2). */
 export type TokenScope = "admin" | "rw" | "ro";
 
 export type Attribution = {
-  /** "owner" | "token:<name>" | "guest:<short-hash>" */
+  /**
+   * "user:<uid>" (sessions, user tokens, caps) | "token:<name>" (team service and
+   * legacy tokens) | "guest:<short-hash>". "owner" and "token:bootstrap" appear
+   * only in records from before PLAN-AUTH.
+   */
   actor: string;
+  /** Display name at write time, when the actor is a person (PLAN-AUTH §1.3). */
+  name?: string;
   /** "cli" | "mcp" | "web" | "superego" | ... */
   harness?: string;
   thread?: string;
@@ -38,8 +51,21 @@ export type ItemMeta = {
   viewTokenGen: number;
   /** Rotation generation of the edit link. Active when linkAccess is "write". */
   editTokenGen: number;
-  /** Bumped on any linkAccess or token change, and on deletion. */
+  /**
+   * Bumped on any change of linkAccess, a token generation, ownerId, teamId,
+   * teamAccess or orgAccess, and on deletion.
+   */
   accessVersion: number;
+
+  // Ownership and org access (PLAN-AUTH §1.3)
+  /** The owning user; null = owned by `teamId` (its team owners manage it). Legacy items: LEGACY_OWNER_ID. */
+  ownerId: string | null;
+  /** The item's team, or null for a personal item. Required when ownerId is null. */
+  teamId: string | null;
+  /** What members of `teamId` get. "none" when teamId is null. */
+  teamAccess: MemberAccess;
+  /** What every active user of the instance gets. */
+  orgAccess: MemberAccess;
 
   // Lifecycle
   pinned: boolean;
@@ -114,6 +140,8 @@ export type HistoryEntry = {
   /** ISO 8601. */
   createdAt: string;
   actor: string;
+  /** Attribution.name of the actor, when known. */
+  actorName?: string;
   textRev: number;
   dataRev: number;
   /** First ~200 chars of the body. */
@@ -129,6 +157,11 @@ export type IndexRow = {
   excerpt: string;
   tags: string[];
   linkAccess: LinkAccess;
+  /** ItemMeta.ownerId; IndexDO reads a missing one (old outbox payload) as LEGACY_OWNER_ID. */
+  ownerId: string | null;
+  teamId: string | null;
+  teamAccess: MemberAccess;
+  orgAccess: MemberAccess;
   pinned: boolean;
   expiresAt: string | null;
   hasIndexHtml: boolean;
@@ -147,6 +180,10 @@ export const INDEXED_FIELDS = [
   "title",
   "tags",
   "linkAccess",
+  "ownerId",
+  "teamId",
+  "teamAccess",
+  "orgAccess",
   "pinned",
   "expiresAt",
   "hasIndexHtml",
@@ -166,6 +203,10 @@ export function toIndexRow(meta: ItemMeta, excerpt: string): IndexRow {
     excerpt,
     tags: meta.tags,
     linkAccess: meta.linkAccess,
+    ownerId: meta.ownerId,
+    teamId: meta.teamId,
+    teamAccess: meta.teamAccess,
+    orgAccess: meta.orgAccess,
     pinned: meta.pinned,
     expiresAt: meta.expiresAt,
     hasIndexHtml: meta.hasIndexHtml,
@@ -184,13 +225,99 @@ export function toOwnerMeta(meta: ItemMeta, tokens: { viewToken: string | null; 
   return { ...rest, viewToken: tokens.viewToken, editToken: tokens.editToken };
 }
 
-/** An API token as IndexDO stores and lists it (§3.2). The plaintext is shown once, at creation. */
+/**
+ * An API token as IndexDO stores and lists it (§3.2, PLAN-AUTH §1.2). The
+ * plaintext is shown once, at creation. Exactly one of userId / teamId is set.
+ */
 export type ApiTokenRecord = {
   id: string;
   name: string;
   scope: TokenScope;
-  /** "token:<name>" */
+  /** "user:<uid>" for new user tokens; "token:<name>" for team tokens and tokens from before PLAN-AUTH. */
   actor: string;
+  /** The user it acts as; null for a team service token. */
+  userId: string | null;
+  /** The one team a service token acts in; null for a user token. */
+  teamId: string | null;
+  /** The uid that created it. */
+  createdBy: string;
   createdAt: string;
+  /** ISO 8601, or null for no expiry. */
+  expiresAt: string | null;
   lastUsedAt: string | null;
+};
+
+// ---------------------------------------------------------------------------
+// Users and teams (PLAN-AUTH §1)
+
+/** Instance-wide role. Admins manage users, teams, settings, and every item (U1). */
+export type UserRole = "admin" | "member";
+export type UserStatus = "active" | "disabled";
+
+/** A row of IndexDO's `users`, without the password hash or session version. */
+export type UserRecord = {
+  /** usr_… (principal.ts); LEGACY_OWNER_ID for the seeded owner. */
+  id: string;
+  /** Lowercased; null for the owner before setup or a GitHub user with no public email. */
+  email: string | null;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  /** True when a password is set (the hash never leaves IndexDO). */
+  hasPassword: boolean;
+  /** Linked external identities, e.g. [{ provider: "github", login: "octocat" }]. */
+  identities: { provider: string; login: string | null }[];
+  /** ISO 8601. */
+  createdAt: string;
+  /** ISO 8601. */
+  lastLoginAt: string | null;
+};
+
+export type TeamRecord = {
+  /** team_… (principal.ts). */
+  id: string;
+  /** Unique, isValidSlug; used in URLs and the CLI. */
+  slug: string;
+  name: string;
+  /** ISO 8601. */
+  createdAt: string;
+  /** Soft delete; IDs and slugs are never reused. ISO 8601. */
+  archivedAt: string | null;
+};
+
+export type TeamMember = {
+  teamId: string;
+  userId: string;
+  /** rpc.ts TeamRole. */
+  role: "owner" | "member";
+  /** ISO 8601. */
+  addedAt: string;
+  /** Joined from users, for display. */
+  name: string;
+  email: string | null;
+};
+
+/** An invite as listed (never the secret; only its hash is stored). */
+export type InviteRecord = {
+  /** inv_… (principal.ts). */
+  id: string;
+  /** "join" creates a user; "reset" sets an existing user's password. */
+  kind: "join" | "reset";
+  /** join: optional lock on the email that may redeem it; reset: null. */
+  email: string | null;
+  /** reset: the user whose password it sets; join: null. */
+  userId: string | null;
+  /** join: the role the new user gets. */
+  role: UserRole;
+  /** join: optional team to add them to, with teamRole. */
+  teamId: string | null;
+  teamRole: "owner" | "member" | null;
+  /** uid of the creator. */
+  createdBy: string;
+  /** ISO 8601. */
+  createdAt: string;
+  /** ISO 8601. */
+  expiresAt: string;
+  usedAt: string | null;
+  usedBy: string | null;
 };
