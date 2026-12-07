@@ -19,10 +19,12 @@ export function fileKind(f: Pick<FileEntry, "path" | "contentType">): Kind {
   return "other";
 }
 
-export function FilesDrawer({ id, files, root, onChanged }: {
+export function FilesDrawer({ id, files, root, canEdit = true, onChanged }: {
   id: string;
   files: FileEntry[];
   root: string | null;
+  /** Upload and delete: an org member with write (PLAN-AUTH §3.2). */
+  canEdit?: boolean;
   onChanged: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,23 +68,27 @@ export function FilesDrawer({ id, files, root, onChanged }: {
     <div
       class={`files${dragging ? " dragging" : ""}`}
       onDragOver={(e) => {
+        if (!canEdit) return;
         e.preventDefault();
         setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
+        if (!canEdit) return;
         e.preventDefault();
         setDragging(false);
         if (e.dataTransfer?.files) void upload(e.dataTransfer.files);
       }}
     >
+      {canEdit && (
       <label class="upload">
         <Icon name="upload" />
         <span>{uploading ? `Uploading ${uploading === 1 ? "1 file" : `${uploading} files`}…` : "Upload files"}</span>
         <input type="file" multiple aria-label="Upload files" onChange={(e) => (void upload(e.currentTarget.files ?? []), (e.currentTarget.value = ""))} />
       </label>
+      )}
       {files.length === 0 ? (
-        <p class="muted">No files yet. An index.html turns this item into an app.</p>
+        <p class="muted">{canEdit ? "No files yet. An index.html turns this item into an app." : "No files."}</p>
       ) : (
         <ul class="file-list">
           {files.map((f) => (
@@ -98,7 +104,7 @@ export function FilesDrawer({ id, files, root, onChanged }: {
                   <Icon name="external" />
                 </a>
               )}
-              <Button variant="ghost" icon="trash" title="Delete" aria-label={`Delete ${f.path}`} onClick={() => remove(f)} />
+              {canEdit && <Button variant="ghost" icon="trash" title="Delete" aria-label={`Delete ${f.path}`} onClick={() => remove(f)} />}
             </li>
           ))}
         </ul>

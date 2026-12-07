@@ -3,10 +3,13 @@
 import type { HistoryEntry } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "../lib/api";
+import { useMe } from "../lib/me";
 import { actorName, relativeTime } from "../lib/format";
 import { Button, confirmDialog, toast, toastError } from "../ui/kit";
 
-export function HistoryDrawer({ id }: { id: string }) {
+export function HistoryDrawer({ id, canRestore = true }: { id: string; canRestore?: boolean }) {
+  const me = useMe();
+  const meId = me && !me.legacy ? me.uid : null;
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
 
   const load = () =>
@@ -43,8 +46,8 @@ export function HistoryDrawer({ id }: { id: string }) {
         <li key={h.id}>
           <div class="history-head">
             <span title={new Date(h.createdAt).toLocaleString()}>{relativeTime(h.createdAt)}</span>
-            <span class="muted">{actorName(h.actor)}</span>
-            <Button onClick={() => restore(h)}>Restore</Button>
+            <span class="muted">{actorName(h.actor, h.actorName, meId)}</span>
+            {canRestore && <Button onClick={() => restore(h)}>Restore</Button>}
           </div>
           <p class="history-preview">{h.preview || <span class="muted">Empty</span>}</p>
         </li>

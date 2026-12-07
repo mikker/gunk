@@ -3,20 +3,37 @@
 
 import type { ComponentType } from "preact";
 
+/** A page in its own chunk: loads once, retries after a failure. */
+export type Loader<P> = { load(): Promise<ComponentType<P>>; loaded: ComponentType<P> | null };
+
+export function loader<P>(f: () => Promise<ComponentType<P>>): Loader<P> {
+  let loading: Promise<ComponentType<P>> | null = null;
+  const l: Loader<P> = {
+    loaded: null,
+    load() {
+      loading ??= f().then(
+        (c) => (l.loaded = c),
+        (e: unknown) => {
+          loading = null; // so a later call tries again
+          throw e;
+        },
+      );
+      return loading;
+    },
+  };
+  return l;
+}
+
 export type ItemPageType = ComponentType<{ id: string }>;
 
-export let itemPageLoaded: ItemPageType | null = null;
-let loading: Promise<ItemPageType> | null = null;
+export const itemPage: Loader<{ id: string }> = loader(() => import("../pages/ItemPage").then((m) => m.ItemPage));
+/** Settings (profile, tokens, teams and the admin's pages) are rare: their own chunk. */
+export const settingsPage: Loader<{ section: string | null }> = loader(() => import("../pages/Settings").then((m) => m.Settings));
+export const invitePage: Loader<{ onSignedIn: () => void }> = loader(() => import("../pages/Invite").then((m) => m.Invite));
+export const devicePage: Loader<object> = loader(() => import("../pages/Device").then((m) => m.Device));
 
 export function loadItemPage(): Promise<ItemPageType> {
-  loading ??= import("../pages/ItemPage").then(
-    (m) => (itemPageLoaded = m.ItemPage),
-    (e: unknown) => {
-      loading = null; // so a later call tries again
-      throw e;
-    },
-  );
-  return loading;
+  return itemPage.load();
 }
 
 const RELOADED_AT = "gunk.chunkReloadAt";

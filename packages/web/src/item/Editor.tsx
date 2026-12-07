@@ -87,9 +87,11 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   return { parent, root };
 }
 
-export function Editor({ session, files, onUploaded, onProgress, focusRef }: {
+export function Editor({ session, files, readOnly = false, onUploaded, onProgress, focusRef }: {
   session: ItemSession;
   files: readonly FileEntry[];
+  /** View only: the caller may not write the body. Fixed for the editor's life (remount to change it). */
+  readOnly?: boolean;
   onUploaded: () => void;
   onProgress: (p: UploadProgress | null) => void;
   /** Set to a function that puts the caret at the start of the body (Enter in the title). */
@@ -107,7 +109,7 @@ export function Editor({ session, files, onUploaded, onProgress, focusRef }: {
     const { parent, root } = shadowHost(host.current);
     const uploads = mediaUploads({
       itemId: session.id,
-      canWrite: () => session.cap.state?.role !== "read",
+      canWrite: () => !readOnly && session.cap.state?.role !== "read",
       files: () => latest.current.files,
       onUploaded: () => latest.current.onUploaded(),
       onProgress: (p) => latest.current.onProgress(p),
@@ -124,7 +126,9 @@ export function Editor({ session, files, onUploaded, onProgress, focusRef }: {
           markdown,
           syntaxHighlighting(highlight),
           blankLines,
-          placeholder("Write something…"),
+          placeholder(readOnly ? "Empty" : "Write something…"),
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
           theme,
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),

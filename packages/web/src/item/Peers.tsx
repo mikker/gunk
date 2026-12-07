@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "preact/hooks";
 import type { JsonSocket } from "../lib/jsonws";
-import { hueIndex, initials } from "../lib/format";
+import { actorName, hueIndex, initials } from "../lib/format";
 import { PALETTE_SIZE } from "../lib/identity";
 import type { ItemSession } from "./session";
 import { useSocket } from "./useSocket";
@@ -38,7 +38,8 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   // Web tabs show up through awareness already; list the rest.
   for (const p of sock?.peers ?? []) {
     if (p.state.via === "web") continue;
-    const name = typeof p.state.name === "string" ? p.state.name : p.actor;
+    // The server's name for a signed-in person beats what the client says it is.
+    const name = p.name || (typeof p.state.name === "string" ? p.state.name : actorName(p.actor));
     faces.push({ key: `j${p.id}`, name: `${name}${p.role === "view" ? ", viewing" : ""}`, color: hueIndex(p.actor, PALETTE_SIZE) });
   }
   faces.sort((a, b) => Number(!!b.you) - Number(!!a.you));

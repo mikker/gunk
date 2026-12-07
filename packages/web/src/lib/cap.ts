@@ -3,7 +3,7 @@
 // file links all go through it, so it is refreshed ahead of expiry, after a share
 // change (which bumps accessVersion and fences HTTP), and on a failed reconnect.
 
-import { Api, ApiError } from "./api";
+import { ApiError, type Opened, openBest } from "./api";
 import { isGoneError } from "./gone";
 
 /** Refresh this long before expiry; a short-lived capability, at 80% of its life. */
@@ -11,6 +11,11 @@ export const REFRESH_AHEAD_MS = 5 * 60_000;
 const MIN_DELAY_MS = 5_000;
 
 export type CapState = { root: string; expiresAt: number; role: "read" | "write" };
+
+/** "read"/"write" from older servers, or the Role a capability carries: view reads, edit and owner write. */
+export function capRole(role: Opened["role"]): "read" | "write" {
+  return role === "read" || role === "view" ? "read" : "write";
+}
 
 export function refreshDelay(expiresAt: number, now: number = Date.now()): number {
   const left = expiresAt - now;
@@ -57,9 +62,10 @@ export class Capability {
   refresh(): Promise<CapState> {
     if (this.gone) return Promise.reject(new ApiError(410, "gone", "The item is gone."));
     if (this.inflight) return this.inflight;
-    this.inflight = Api.open(this.itemId, "write")
+    // A viewer can't open a write capability; openBest falls back to read.
+    this.inflight = openBest(this.itemId)
       .then((r) => {
-        const s: CapState = { root: r.url, expiresAt: Date.parse(r.expiresAt), role: r.role };
+        const s: CapState = { root: r.url, expiresAt: Date.parse(r.expiresAt), role: capRole(r.role) };
         this.state = s;
         this.schedule();
         for (const l of this.listeners) l(s);

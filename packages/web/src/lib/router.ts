@@ -36,11 +36,27 @@ export function useLocation(): { path: string; search: URLSearchParams } {
   return { path: currentPath(), search: new URLSearchParams(location.search) };
 }
 
-export type Match = { name: "login" } | { name: "dashboard" } | { name: "item"; id: string } | { name: "missing" };
+export type Match =
+  | { name: "login" }
+  | { name: "dashboard" }
+  | { name: "item"; id: string }
+  /** `/invite#<code>`: the code rides in the fragment (PLAN-AUTH §2.4). */
+  | { name: "invite" }
+  /** `/device?code=…`: approve a CLI login (PLAN-AUTH §2.6). */
+  | { name: "device" }
+  | { name: "settings"; section: string | null }
+  | { name: "missing" };
+
+/** Pages anyone may see, signed in or not. */
+export const PUBLIC_PAGES: ReadonlySet<Match["name"]> = new Set(["login", "invite"]);
 
 export function matchPath(path: string): Match {
   if (path === "/" || path === "") return { name: "dashboard" };
   if (path === "/login" || path === "/login/") return { name: "login" };
+  if (path === "/invite" || path === "/invite/") return { name: "invite" };
+  if (path === "/device" || path === "/device/") return { name: "device" };
+  const s = /^\/settings(?:\/([a-z-]+))?\/?$/.exec(path);
+  if (s) return { name: "settings", section: s[1] ?? null };
   const m = /^\/items\/([^/]+)\/?$/.exec(path);
   if (m?.[1]) return { name: "item", id: decodeURIComponent(m[1]) };
   return { name: "missing" };

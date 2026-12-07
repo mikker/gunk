@@ -130,13 +130,14 @@ export function Menu({ label, items, onOpenChange, icon = "more", variant = "gho
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label, pills }: {
+export function Segmented<T extends string>({ value, options, onChange, label, pills, disabled }: {
   value: T;
   options: { value: T; label: string; title?: string }[];
   onChange: (v: T) => void;
   label: string;
   /** Rounded tabs, as the dashboard's filters. */
   pills?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div class={pills ? "segmented pills" : "segmented"} role="radiogroup" aria-label={label}>
@@ -148,6 +149,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, p
           class={o.value === value ? "on" : ""}
           title={o.title}
           data-label={o.label}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
         >
           {o.label}
@@ -158,20 +160,23 @@ export function Segmented<T extends string>({ value, options, onChange, label, p
 }
 
 /** A native select with a chevron that follows the theme. */
-export function Select<T extends string>({ value, options, onChange, label, pill, on }: {
+export function Select<T extends string>({ value, options, onChange, label, pill, on, disabled }: {
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean }[];
   onChange: (v: T) => void;
   label: string;
   /** Rounded, as the dashboard's filters; `on` while it filters. */
   pill?: boolean;
   on?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <span class={pill ? `select pill${on ? " on" : ""}` : "select"}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value as T)}>
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value as T)}>
         {options.map((o) => (
-          <option value={o.value}>{o.label}</option>
+          <option value={o.value} disabled={o.disabled}>
+            {o.label}
+          </option>
         ))}
       </select>
       <Icon name="chevron" size={14} />

@@ -40,3 +40,12 @@ test("a 404 from /open marks the capability gone, once, and stops it", async () 
     globalThis.fetch = real;
   }
 });
+
+test("capRole: view reads; edit and owner write", async () => {
+  const { capRole } = await import("./cap");
+  expect(capRole("read")).toBe("read");
+  expect(capRole("view")).toBe("read");
+  expect(capRole("write")).toBe("write");
+  expect(capRole("edit")).toBe("write");
+  expect(capRole("owner")).toBe("write");
+});

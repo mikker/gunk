@@ -1,11 +1,13 @@
 // The item page (PLAN §6.3): a document (title, stamp, editor) under a thin bar
 // of breadcrumbs and actions; the preview and data pane, files, share, history.
 
-import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
+import type { FileEntry, OwnerItemMeta, ResolvedAccess } from "@gunk/shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { canEditMeta } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
+import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
 import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
@@ -50,6 +52,8 @@ export function ItemPage({ id }: { id: string }) {
     return isNew;
   });
   const [meta, setMeta] = useState<OwnerItemMeta | null>(null);
+  const [access, setAccess] = useState<ResolvedAccess | null>(null);
+  const me = useMe();
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [missing, setMissing] = useState(false);
   const [session, setSession] = useState<ItemSession | null>(null);
@@ -70,6 +74,7 @@ export function ItemPage({ id }: { id: string }) {
     Api.get(id)
       .then((r) => {
         setMeta(r.item);
+        setAccess(r.access ?? null);
         setFiles(r.files);
       })
       .catch((e) => {
@@ -121,9 +126,17 @@ export function ItemPage({ id }: { id: string }) {
   const onMeta = (m: OwnerItemMeta) => {
     const accessChanged = meta && m.accessVersion !== meta.accessVersion;
     setMeta(m);
-    // A share change bumps accessVersion, which retires our capability for HTTP.
-    if (accessChanged) void session?.cap.refresh().catch(() => {});
+    // A share change bumps accessVersion, which retires our capability for HTTP,
+    // and may change what we may do here (a transfer): read both again.
+    if (accessChanged) {
+      void session?.cap.refresh().catch(() => {});
+      void reload();
+    }
   };
+
+  // Until the snapshot says otherwise, offer what an owner gets; the server decides anyway.
+  const write = access?.write ?? true;
+  const editMeta = access ? canEditMeta(access) : true;
 
   const title = meta ? meta.title || "Untitled" : "…";
   const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
@@ -148,6 +161,8 @@ export function ItemPage({ id }: { id: string }) {
         {session && <Peers session={session} sock={session.json} />}
         {meta && (
           <div class="bar-actions">
+            {!write && <span class="badge read-only">View only</span>}
+            {editMeta && (
             <span class="anchor" data-popover-anchor>
               <Button
                 variant="ghost"
@@ -160,6 +175,7 @@ export function ItemPage({ id }: { id: string }) {
                 {meta.pinned ? null : meta.expiresAt ? shortUntil(meta.expiresAt) : null}
               </Button>
             </span>
+            )}
             <Popover open={pop === "details"} onClose={() => setPop(null)}>
               <DetailsPanel meta={meta} onChange={onMeta} />
             </Popover>
@@ -175,7 +191,7 @@ export function ItemPage({ id }: { id: string }) {
               />
             </span>
             <Popover open={pop === "share"} onClose={() => setPop(null)}>
-              <SharePanel meta={meta} onChange={onMeta} />
+              <SharePanel meta={meta} access={access ?? { role: "owner", write: true, member: true, accessVersion: meta.accessVersion }} onChange={onMeta} />
             </Popover>
             <Button
               variant="ghost"
@@ -220,10 +236,22 @@ export function ItemPage({ id }: { id: string }) {
             <div class="doc-icon">
               <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={28} />
             </div>
-            {meta ? <TitleInput meta={meta} onChange={setMeta} fresh={fresh} onDone={() => focusBody.current?.()} /> : <div class="doc-title muted">…</div>}
-            <p class="doc-stamp">{meta ? docStamp(meta) : "\u00a0"}</p>
+            {meta ? (
+              <TitleInput meta={meta} onChange={setMeta} fresh={fresh} readOnly={!editMeta} onDone={() => focusBody.current?.()} />
+            ) : (
+              <div class="doc-title muted">…</div>
+            )}
+            <p class="doc-stamp">{meta ? docStamp(meta, Date.now(), me?.legacy ? null : (me?.uid ?? null)) : "\u00a0"}</p>
             {session ? (
-              <Editor session={session} files={files} onUploaded={reload} onProgress={setUploading} focusRef={focusBody} />
+              <Editor
+                key={write ? "w" : "r"}
+                session={session}
+                files={files}
+                readOnly={!write}
+                onUploaded={reload}
+                onProgress={setUploading}
+                focusRef={focusBody}
+              />
             ) : (
               <p class="loading">Loading…</p>
             )}
@@ -250,7 +278,11 @@ export function ItemPage({ id }: { id: string }) {
               <h2>{drawer === "files" ? "Files" : "History"}</h2>
               <Button variant="ghost" icon="close" aria-label="Close" onClick={() => setDrawer(null)} />
             </div>
-            {drawer === "files" ? <FilesDrawer id={id} files={files} root={root} onChanged={reload} /> : <HistoryDrawer id={id} />}
+            {drawer === "files" ? (
+              <FilesDrawer id={id} files={files} root={root} canEdit={editMeta} onChanged={reload} />
+            ) : (
+              <HistoryDrawer id={id} canRestore={editMeta} />
+            )}
           </aside>
         )}
       </div>
@@ -272,7 +304,13 @@ function UploadStatus({ p }: { p: UploadProgress }) {
 }
 
 /** The title, typed inline at the top of the document. Enter saves and moves on to the body; Escape puts it back. */
-function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; onChange: (m: OwnerItemMeta) => void; fresh: boolean; onDone: () => void }) {
+function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
+  meta: OwnerItemMeta;
+  onChange: (m: OwnerItemMeta) => void;
+  fresh: boolean;
+  readOnly: boolean;
+  onDone: () => void;
+}) {
   const [title, setTitle] = useState(meta.title);
   const ref = useRef<HTMLTextAreaElement>(null);
   // Escape blurs without saving: the blur handler still sees the edited title.
@@ -317,6 +355,7 @@ function TitleInput({ meta, onChange, fresh, onDone }: { meta: OwnerItemMeta; on
       placeholder="Untitled"
       aria-label="Title"
       maxLength={200}
+      readOnly={readOnly}
       spellcheck={false}
       onInput={(e) => setTitle(e.currentTarget.value.replace(/\s*\n\s*/g, " "))}
       onBlur={save}

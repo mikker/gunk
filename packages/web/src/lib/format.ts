@@ -42,9 +42,18 @@ export function longDate(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-/** An Attribution.actor for people: "owner" is you, "token:codex" is codex, "guest:3fa2" a guest. */
-export function actorName(actor: string): string {
-  if (actor === "owner") return "You";
+/**
+ * An Attribution for people: yourself is "You" ("owner" in records from before
+ * users and teams, or `user:<your uid>`); a user by their recorded name; "token:codex"
+ * is codex, "guest:3fa2" a guest.
+ */
+export function actorName(actor: string, name?: string | null, me?: string | null): string {
+  if (actor === "owner") return me === undefined || me === null || me === "usr_owner" ? "You" : "Owner";
+  if (actor.startsWith("user:")) {
+    if (me && actor.slice(5) === me) return "You";
+    return name || "Someone";
+  }
+  if (name) return name;
   if (actor.startsWith("token:")) return actor.slice(6);
   if (actor.startsWith("guest:")) return `Guest ${actor.slice(6)}`;
   return actor;
@@ -65,12 +74,14 @@ export function hueIndex(s: string, n: number): number {
 
 /** The line under a document's title: "Created just now", "Updated 3 minutes ago by codex". */
 export function docStamp(
-  m: { createdAt: string; updatedAt: string; createdBy: { actor: string }; updatedBy: { actor: string } },
+  m: { createdAt: string; updatedAt: string; createdBy: { actor: string; name?: string }; updatedBy: { actor: string; name?: string } },
   now: number = Date.now(),
+  me: string | null = null,
 ): string {
   // Untouched since it was made (a minute's grace for the first save).
   const created = Date.parse(m.updatedAt) - Date.parse(m.createdAt) < 60_000;
-  const actor = (created ? m.createdBy : m.updatedBy).actor;
-  const by = actor === "owner" ? "" : ` by ${actorName(actor)}`;
+  const a = created ? m.createdBy : m.updatedBy;
+  const who = actorName(a.actor, a.name, me);
+  const by = who === "You" ? "" : ` by ${who}`;
   return `${created ? "Created" : "Updated"} ${relativeTime(created ? m.createdAt : m.updatedAt, now)}${by}`;
 }

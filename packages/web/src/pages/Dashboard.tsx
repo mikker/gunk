@@ -1,43 +1,75 @@
-// The dashboard (PLAN §6.2): search, filters, New Note (and new items from
-// templates), and the items as cards with a preview of their body and a menu of
-// per-item actions.
+// The dashboard (PLAN §6.2, PLAN-AUTH §4.4): search, filters, the team
+// switcher, New Note (and new items from templates), and the items as cards
+// with a preview of their body and a menu of per-item actions.
 
-import type { IndexRow, LinkAccess } from "@gunk/shared";
+import type { IndexRow, LinkAccess, TeamRecord } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Api, linkUrl, type ListParams } from "../lib/api";
+import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
+import { Api, type CreateInput, linkUrl, type ListItem, type ListParams, openBest } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
+import { type Me, useMe } from "../lib/me";
 import { linkClick, navigate } from "../lib/router";
+import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
+import { useTeams } from "../lib/teams";
 import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
 import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
+import { Avatar, UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
 import { Excerpt } from "./Excerpt";
 
 type AccessFilter = "any" | LinkAccess;
 type Lifecycle = "all" | "pinned" | "expiring";
 
+/** The switcher's choices: All, Mine, your teams, Org, and Everything for admins. */
+function scopeOptions(me: Me, teams: TeamRecord[] | null): { value: ScopeKey; label: string }[] {
+  const named = new Map((teams ?? []).map((t) => [t.id, t.name]));
+  const mine = me.teamList
+    .map((t) => ({ value: `team:${t.id}`, label: named.get(t.id) ?? t.name ?? t.slug ?? "Team" }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+  return [
+    { value: "visible", label: "All items" },
+    { value: "mine", label: "Mine" },
+    ...mine,
+    { value: "org", label: "Org" },
+    ...(me.admin ? [{ value: "all", label: "Every item (admin)" }] : []),
+  ];
+}
+
 export function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const me = useMe();
+  // A server from before users and teams has neither: no switcher.
+  const multi = !!me && !me.legacy;
+  const teams = useTeams(multi);
+  const [scope, setScopeState] = useState<ScopeKey>(() =>
+    multi ? validScope(readScope(), { teams: Object.keys(me.teams), admin: me.admin }) : "visible",
+  );
+  const setScope = (k: ScopeKey) => {
+    setScopeState(k);
+    writeScope(k);
+  };
+  const team = scopeTeam(scope);
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
   const [access, setAccess] = useState<AccessFilter>("any");
   const [life, setLife] = useState<Lifecycle>("all");
-  const [items, setItems] = useState<IndexRow[] | null>(null);
+  const [items, setItems] = useState<ListItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const seq = useRef(0);
 
   const params = useMemo((): ListParams => {
-    const p: ListParams = {};
+    const p: ListParams = scopeParams(scope);
     if (q.trim()) p.q = q.trim();
     if (tag) p.tag = tag;
     if (access !== "any") p.linkAccess = access;
     if (life === "pinned") p.pinned = true;
     if (life === "expiring") p.pinned = false;
     return p;
-  }, [q, tag, access, life]);
+  }, [q, tag, access, life, scope]);
 
   const load = useCallback(
     async (more?: string) => {
@@ -62,10 +94,13 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const visible = useMemo(() => (life === "expiring" ? items?.filter((i) => i.expiresAt) : items) ?? null, [items, life]);
 
+  /** Filtered to a team: new items go to it, editable by the team (PLAN-AUTH §4.1). */
+  const newIn = (): Partial<CreateInput> => (team ? { teamId: team, teamAccess: "write" } : {});
+
   const newNote = async () => {
     setCreating(true);
     try {
-      const { item } = await Api.create({ title: "Untitled" });
+      const { item } = await Api.create({ title: "Untitled", ...newIn() });
       navigate(`/items/${item.id}?new`);
     } catch (e) {
       toastError(e);
@@ -81,7 +116,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     const tab = window.open("about:blank", "_blank");
     setCreating(true);
     try {
-      const item = await createFromTemplate(name);
+      const item = await createFromTemplate(name, newIn());
       if (tab) {
         const { url } = await Api.open(item.id, "write");
         tab.opener = null;
@@ -102,12 +137,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     onSelect: () => void newFromTemplate(t.name),
   }));
 
-  const logout = async () => {
-    await Api.logout().catch(() => {});
-    onLogout();
-  };
-
-  const update = (id: string, patch: Partial<IndexRow>) =>
+  const update = (id: string, patch: Partial<ListItem>) =>
     setItems((xs) => xs?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? null);
 
   const filtered = !!(q || tag || access !== "any" || life !== "all");
@@ -149,7 +179,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onPointerEnter={() => TEMPLATES.forEach((t) => preloadTemplate(t.name))}
           />
         </span>
-        <Button variant="ghost" icon="logout" title="Log out" aria-label="Log out" onClick={logout} />
+        <UserMenu onLogout={onLogout} />
       </header>
       {location.protocol === "http:" && (
         <p class="notice">
@@ -158,6 +188,9 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       )}
       <main class="dash-main">
         <div class="filters">
+          {multi && me && (
+            <Select pill on={scope !== "visible"} label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me, teams)} />
+          )}
           <Segmented
             pills
             label="Lifecycle"
@@ -210,7 +243,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         ) : (
           <ul class="cards">
             {visible.map((it) => (
-              <Card key={it.id} item={it} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} onTag={setTag} />
+              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} onTag={setTag} />
             ))}
           </ul>
         )}
@@ -224,13 +257,19 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-function Card({ item, onChange, onDeleted, onTag }: {
-  item: IndexRow;
+function Card({ item, me, onChange, onDeleted, onTag }: {
+  item: ListItem;
+  me: Me | null;
   onChange: (p: Partial<IndexRow>) => void;
   onDeleted: () => void;
   onTag: (t: string) => void;
 }) {
   const href = `/_/items/${item.id}`;
+  // What the menu offers; the server decides. Unknown (no session yet): offer everything.
+  const access = me ? rowAccess(item, me) : null;
+  const manage = !me || (access !== null && canManage(access));
+  const editMeta = !me || (access !== null && canEditMeta(access));
+  const showOwner = !!me && !me.legacy && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null);
 
   const togglePin = async () => {
     const pinned = !item.pinned;
@@ -259,7 +298,7 @@ function Card({ item, onChange, onDeleted, onTag }: {
     // Opened synchronously so the popup isn't blocked, then pointed at the capability.
     const w = window.open("about:blank", "_blank");
     try {
-      const { url } = await Api.open(item.id, "write");
+      const { url } = await openBest(item.id);
       if (w) {
         w.opener = null;
         w.location.href = url;
@@ -296,7 +335,13 @@ function Card({ item, onChange, onDeleted, onTag }: {
         <Icon name={item.hasIndexHtml ? "app" : "doc"} size={18} />
         <span class="spacer" />
         <span class="card-badges">
-          <AccessBadge access={item.linkAccess} />
+          {item.teamSlug && audience(item) !== "team" && (
+            <span class="badge team-chip" title={`Filed in team ${item.teamSlug}`}>
+              <Icon name="users" size={12} />
+              {item.teamSlug}
+            </span>
+          )}
+          <AccessBadge item={item} teamSlug={item.teamSlug} />
           {item.pinned && (
             <span class="badge" title="Pinned">
               <Icon name="pin" size={12} />
@@ -314,11 +359,11 @@ function Card({ item, onChange, onDeleted, onTag }: {
           label={`Actions for ${title}`}
           onOpenChange={setMenu}
           items={[
-            { label: item.pinned ? "Unpin" : "Pin", icon: "pin", onSelect: togglePin },
-            { label: "Copy view link", icon: "link", disabled: item.linkAccess === "none", onSelect: () => void copyLink("view") },
-            { label: "Copy edit link", icon: "pencil", disabled: item.linkAccess !== "write", onSelect: () => void copyLink("edit") },
+            { label: item.pinned ? "Unpin" : "Pin", icon: "pin", disabled: !editMeta, onSelect: togglePin },
+            { label: "Copy view link", icon: "link", disabled: !manage || item.linkAccess === "none", onSelect: () => void copyLink("view") },
+            { label: "Copy edit link", icon: "pencil", disabled: !manage || item.linkAccess !== "write", onSelect: () => void copyLink("edit") },
             { label: "Open page", icon: "external", onSelect: () => void open() },
-            { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove() },
+            { label: "Delete", icon: "trash", danger: true, disabled: !manage, onSelect: () => void remove() },
           ]}
         />
       </div>
@@ -327,7 +372,17 @@ function Card({ item, onChange, onDeleted, onTag }: {
           {title}
         </a>
       </h2>
-      <p class="card-meta">Updated {relativeTime(item.updatedAt)}</p>
+      <p class="card-meta">
+        {showOwner && (
+          <Avatar
+            size="sm"
+            name={item.ownerName ?? item.teamSlug ?? "Team"}
+            id={item.ownerId ?? item.teamId ?? ""}
+            title={item.ownerId === null ? `Owned by the ${item.teamSlug ?? ""} team` : `${item.ownerName}'s`}
+          />
+        )}
+        Updated {relativeTime(item.updatedAt)}
+      </p>
       {item.excerpt ? (
         <Excerpt md={item.excerpt} title={item.title} />
       ) : (
