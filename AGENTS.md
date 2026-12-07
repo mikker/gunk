@@ -30,8 +30,9 @@ bun run smoke       # boots `wrangler dev`, checks it routes, stops it
 
 `bun run check` runs typecheck + test. There is no linter.
 
-Optional: `bun run smoke:celld` does the same smoke test on celld (needs
-`celld` on PATH; see below).
+Optional: `bun run smoke:workerd` does the same smoke test on self-hosted
+workerd (see "workerd" below), `bun run smoke:celld` on celld (needs `celld`
+on PATH).
 
 ### End-to-end tests (`tests/`)
 
@@ -41,7 +42,7 @@ Optional: `bun run smoke:celld` does the same smoke test on celld (needs
 - `tests/protocol/`: bun tests over HTTP, `_ws`, `_yjs` (y-websocket), MCP
   and the CLI: multiplayer, convergence, 409s, fencing (4003 and dead HTTP
   links), read-only sockets, TTL expiry, restore, export/import.
-  `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on celld):
+  `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on workerd and celld):
   `release:cli --local` publishes two builds for this machine, then
   `install.sh` installs one and `gunk update` moves it to the other.
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
@@ -54,6 +55,7 @@ The first run downloads Chromium (`playwright install chromium`, into
 
 ```bash
 bun run e2e -- --protocol     # or --browser: one suite only
+bun run e2e:workerd           # the same against `workerd serve --experimental`
 bun run e2e:celld             # the same against `celld dev`
 GUNK_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
 ```
@@ -71,24 +73,28 @@ with a `BUG:` comment naming the owning file; remove the mark with the fix.
 
 ```bash
 cp packages/server/.dev.vars.example packages/server/.dev.vars   # once
-bun run dev            # wrangler dev, http://127.0.0.1:8787 (add -- --port N to change it)
-bun run dev:celld      # celld dev,    http://127.0.0.1:9876 (add -- --port N)
+bun run dev            # wrangler dev,    http://127.0.0.1:8787 (add -- --port N to change it)
+bun run dev:workerd    # workerd serve,   http://127.0.0.1:8787 (add -- --port N, --host H, --clean)
+bun run dev:celld      # celld dev,       http://127.0.0.1:9876 (add -- --port N)
 ```
 
-Both read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
-`BOOTSTRAP_TOKEN` and `SIGNING_KEY`.
+All read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
+`BOOTSTRAP_TOKEN` and `SIGNING_KEY`, and any storage limits (`MAX_*_BYTES`,
+see "Storage limits").
 
 ## Deploying
 
-Production is **https://gunk.work** on Cloudflare Workers (PLAN §4.6). Both
-deploy scripts keep the committed `wrangler.jsonc` celld-compatible: they write
-a git-ignored deploy-time copy, `packages/server/wrangler.deploy.<kind>.json`,
-beside it and deploy that.
+Production is **https://gunk.work** on Cloudflare Workers (PLAN §4.6). The
+deploy scripts keep the committed `wrangler.jsonc` workerd- and
+celld-compatible: they write a deploy-time copy with the extras
+(`packages/server/wrangler.deploy.<kind>.json`, git-ignored; for workerd,
+outside the repo) and deploy or serve that.
 
 ```bash
 bun run deploy:cloudflare                      # gunk.work
 bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
 bun run deploy:cloudflare --dry-run            # build and package only
+bun run deploy:workerd [--listen 0.0.0.0:8080] [--state DIR] [-- …workerd serve args]   # serve here
 bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
 bun run release:cli                            # CLI binaries to R2 (after a version bump)
 ```
@@ -97,7 +103,9 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
   missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
   once; existing values are never changed, so redeploys are safe. Never commit
-  or print them.
+  or print them. The same file may hold `MAX_*_BYTES` storage limits; every
+  deploy script copies them (or the same names from the environment, which
+  win) into `vars`, and refuses an invalid one.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
   `~/.config/gunk/cloudflare.env`. It builds the web UI, adds
@@ -129,9 +137,9 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
 ## Web UI (`packages/web`)
 
 - **Build output is not committed.** `packages/server/public/_/` is
-  git-ignored. `dev`, `dev:celld`, `deploy`, `smoke`, `smoke:celld` and
-  `test:workers` in `packages/server` run `build:web` first (`vite build`,
-  about a second).
+  git-ignored. `dev`, `dev:workerd`, `dev:celld`, `deploy`, `smoke`,
+  `smoke:workerd`, `smoke:celld` and `test:workers` in `packages/server` run
+  `build:web` first (`vite build`, about a second).
   `bun run build` at the root builds it alone; `bun run dev:web` rebuilds on
   change while `bun run dev` runs (wrangler picks up the new assets).
 - **The trusted CSP** (`server/src/headers.ts`) allows no inline scripts *or
@@ -146,6 +154,103 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `@lezer/markdown`.
 - Tests are pure-module `bun test`s (`src/**/*.test.ts`); exercise the UI
   itself against `bun run dev`.
+
+## Storage limits
+
+The per-item storage limits in `LIMITS` (`packages/shared/src/limits.ts`) can
+be raised (or lowered) per deployment with optional vars, read by
+`packages/server/src/limits.ts` (`envLimits(env)`): the Worker resolves them
+into `Ctx.limits`, each ItemDO into `this.limits`.
+
+| Var | Limit | Default |
+|---|---|---|
+| `MAX_FILE_BYTES` | one file | 100 MB |
+| `MAX_ITEM_BYTES` | all files of one item | 500 MB |
+| `MAX_DATA_BYTES` | an item's `data` JSON | 2 MB |
+| `MAX_BODY_BYTES` | an item's body (Yjs state) | 5 MB |
+
+Values are a byte count (`104857600`) or a size with a binary unit, any case,
+optional space (`500MB`, `10 GB`, `2.5GiB`). Unset or empty keeps the default.
+An invalid value also keeps the default and logs one `console.error`: a typo
+mustn't take the store down, and every `too_large` error names the limit in
+force. Set them in `.dev.vars` locally, and in the secrets file or the
+environment for a deploy (see "Deploying").
+
+Outside our control: on Cloudflare a Worker request body is capped by plan
+(100 MB Free and Pro, 200 MB Business, 500 MB Enterprise), so files beyond
+that need workerd or celld; a WebSocket message is capped at 32 MiB, which
+bounds a body pushed over `_yjs` in one frame; MCP requests stay capped at
+16 MB (`mcp.ts`); and a Durable Object holds at most 10 GB on Cloudflare
+(bodies and data, not files, which are in R2).
+
+## workerd (self-hosted)
+
+**workerd is the primary self-hosted runtime.** `workerd serve
+--experimental` runs this same `wrangler.jsonc` (Durable Objects with SQLite,
+R2 and static assets) on your own machines, alone or as a cluster sharing an
+S3/R2/GCS bucket. The binary is the one wrangler already depends on (pinned
+by `bun.lock`; `WORKERD=/path/to/workerd` to use another, 1.20261129 or
+newer). workerd bundles `main` with esbuild: `WORKERD_ESBUILD` points it at
+`packages/server/node_modules/.bin/esbuild`.
+
+`packages/server/scripts/workerd.ts` holds what every entry point shares:
+workerd reads no `.dev.vars` and has no secret store, so each run writes a
+project folder holding `wrangler.json` (`wrangler.jsonc` plus the secrets in
+`vars`, mode 0600) beside symlinks to `src/` and `public/`, and serves that:
+
+```bash
+bun run dev:workerd                 # .wrangler/workerd-dev/ (state in …/state), --watch
+bun run smoke:workerd               # temp folder
+bun run e2e:workerd                 # temp folder, fresh web build (GUNK_E2E_RUNTIME=workerd)
+```
+
+By hand, the same as:
+
+```bash
+WORKERD_ESBUILD=packages/server/node_modules/.bin/esbuild \
+  workerd serve --experimental DIR/wrangler.json -s http=127.0.0.1:8787 --data-dir DIR/state
+```
+
+**Single node** (production): `bun run deploy:workerd` builds the web UI,
+writes the project to `~/.local/share/gunk/<domain>/project` (with
+`PUBLIC_ORIGIN`, the storage limits and the secrets from
+`~/.config/gunk/<domain>.secrets` in `vars`), and runs `workerd serve` in the
+foreground with Durable Objects and R2 in `~/.local/share/gunk/<domain>/data`.
+Run it under systemd from a checkout (`bun install` once); it passes SIGTERM
+on, and workerd drains open connections before it exits
+(`WORKERD_SHUTDOWN_DELAY_MS` holds it for a load balancer first).
+
+```bash
+bun run deploy:workerd --domain gunk.example.com --listen 127.0.0.1:8080
+bun run deploy:workerd --dry-run    # write the project, print the command
+```
+
+**Cluster** (experimental): instances that share a bucket and a key serve as
+one; each Durable Object runs on one instance and any instance routes to it.
+Run the same deploy on every node, with the same secrets file, plus:
+
+```bash
+export WORKERD_CLUSTER_KEY=…              # openssl rand -hex 32, the same on every node
+export WORKERD_CLUSTER_BUCKET=s3://BUCKET/gunk   # AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID, … for R2 or S3
+bun run deploy:workerd --listen 0.0.0.0:8080 -- --cluster-addr 10.0.0.1:7000 [--cluster-advertise ADDR]
+```
+
+The key and bucket grant full control and peer traffic is unencrypted: keep
+`--cluster-addr` on a private network. `GET /ready` on the cluster address
+answers once serving. On SIGTERM an instance hands its objects to its peers
+(within `WORKERD_CLUSTER_STOP_TIMEOUT_MS`). `workerd serve --help` has the rest.
+
+Notes:
+
+- workerd doesn't terminate TLS either: front it as for celld (below), and set
+  `PUBLIC_ORIGIN` (the deploy script does) so cookies and URLs say `https://`.
+- Off Cloudflare the login limiter uses the last `X-Forwarded-For` hop, as on
+  celld: the proxy must append the client IP.
+- The config must stay within the fields workerd accepts (`workerd --help`:
+  under `--experimental` that includes `r2_buckets` and `assets`); celld's
+  rules below are stricter, so meeting them meets workerd's.
+- It warns that `delete_all_deletes_alarm` is the default now; keep the flag
+  (celld needs it).
 
 ## celld
 
@@ -237,7 +342,7 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   `compatibility_date`.
 - **Web platform only in `shared` and `server`:** WebCrypto, `fetch`,
   streams, `TextEncoder`. No `node:*`, no `Buffer`, no `nodejs_compat`. Code
-  must run on Workers and celld alike.
+  must run on Workers, workerd and celld alike.
 - **Minimal dependencies.** Ask before adding one to `shared` (it has none) or
   `server`.
 - **Errors** use the envelope in `shared/src/errors.ts`
