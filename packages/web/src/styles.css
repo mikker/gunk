@@ -726,3 +726,5 @@ body {
   .set-row > input:not([type="checkbox"]) { max-width: none; }
 }
 .device-ip { margin: -4px 0 4px; font-family: var(--mono); font-size: 12px; }
+.popover.share-pop { width: 420px; }
+.share-row .segmented { flex-wrap: nowrap; }

@@ -55,7 +55,7 @@ export function Invites() {
                     {" · "}expires {relativeTime(i.expiresAt)}
                   </span>
                 </div>
-                <Button disabled={busy || !(me.admin || i.createdBy === me.uid)} onClick={() => void revoke(i)}>
+                <Button disabled={busy || !(me.admin || (i.teamId !== null && me.teams[i.teamId] === "owner"))} onClick={() => void revoke(i)}>
                   Revoke
                 </Button>
               </li>

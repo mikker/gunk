@@ -190,7 +190,7 @@ export function ItemPage({ id }: { id: string }) {
                 aria-expanded={pop === "share"}
               />
             </span>
-            <Popover open={pop === "share"} onClose={() => setPop(null)}>
+            <Popover open={pop === "share"} onClose={() => setPop(null)} class="share-pop">
               <SharePanel meta={meta} access={access ?? { role: "owner", write: true, member: true, accessVersion: meta.accessVersion }} onChange={onMeta} />
             </Popover>
             <Button
