@@ -1,100 +1,75 @@
-// IndexDO: the global catalog (PLAN §3.2). A single instance
-// (env.INDEX.idFromName(INDEX_DO_NAME)). Never on the per-request hot path:
-// the Worker asks it only to list/search, resolve slugs, and verify API tokens
-// (cached for 60 s).
+// IndexDO: the global catalog (PLAN §3.2) and the people store (PLAN-AUTH
+// §1.2). A single instance (env.INDEX.idFromName(INDEX_DO_NAME)). Never on the
+// artifact path: the Worker asks it to list/search, resolve slugs, verify API
+// tokens (cached for 60 s), resolve principals (cached for 15 s) and manage
+// users, teams, invites, device codes and settings.
 //
-// Tables:
-//   items(…, meta_version, excerpt)
-//                            mirror of each live item's indexed fields (IndexRow).
-//                            excerpt was added later, by migrate().
+// Tables (index-schema.ts has the DDL and the migration):
+//   items(…)                 mirror of each live item's indexed fields (IndexRow),
+//                            with owner_id, team_id, team_access, org_access
 //   tombstones(id, …)        deleted IDs; upserts for them are ignored forever
-//   tokens(…)                API tokens, by SHA-256 hash
+//   tokens(…)                API tokens, by SHA-256 hash; each a user's or a team's
 //   slugs(slug PK, id, …)    slug claims. Separate from items because a slug is
 //                            claimed before the item exists (create) and before
 //                            ItemDO's outbox reports the change (patch). This
 //                            table, not items.slug, is what makes slugs unique.
+//   users, identities, teams, team_members, invites, device_codes, settings
+//                            directory.ts
 
 import { DurableObject } from "cloudflare:workers";
 import {
   type ApiTokenRecord,
+  b64urlDecode,
+  b64urlEncode,
   type CreateDeviceInput,
   type CreateInviteInput,
   type CreateTokenInput,
   type CreateUserInput,
   type DevicePeek,
   type DevicePoll,
+  err,
+  fromUtf8,
+  hashApiToken,
   type IdentityRecord,
+  type IndexDORpc,
+  type IndexRow,
   type InviteRecord,
+  isValidSlug,
   LEGACY_OWNER_ID,
+  type LinkAccess,
+  type ListPage,
+  type ListQuery,
   type ListRow,
+  type MemberAccess,
+  mintApiToken,
+  ok,
   type OrgSettings,
   type PrincipalRecord,
+  randomBytes,
   type RedeemInviteInput,
+  type RpcResult,
   type TeamMember,
   type TeamRecord,
   type TeamRole,
   type TokenFilter,
+  type TokenScope,
   type UserPatch,
   type UserRecord,
   type UserStatus,
-  type Viewer,
-  b64urlDecode,
-  b64urlEncode,
-  err,
-  fromUtf8,
-  hashApiToken,
-  type IndexDORpc,
-  type IndexRow,
-  isValidSlug,
-  type LinkAccess,
-  type ListPage,
-  type ListQuery,
-  mintApiToken,
-  ok,
-  randomBytes,
-  type RpcResult,
-  type TokenScope,
+  userActor,
   utf8,
+  type Viewer,
 } from "@gunk/shared";
+import * as dir from "./directory";
 import type { Env } from "./env";
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS items(
-  id TEXT PRIMARY KEY,
-  slug TEXT,
-  title TEXT NOT NULL,
-  tags_json TEXT NOT NULL,
-  link_access TEXT NOT NULL,
-  pinned INTEGER NOT NULL,
-  expires_at TEXT,
-  has_index_html INTEGER NOT NULL,
-  file_count INTEGER NOT NULL,
-  total_bytes INTEGER NOT NULL,
-  created_by TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  meta_version INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS items_by_updated ON items(updated_at DESC, id DESC);
-CREATE TABLE IF NOT EXISTS tombstones(id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS tokens(
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
-  token_hash TEXT NOT NULL UNIQUE,
-  actor TEXT NOT NULL,
-  scope TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  last_used_at TEXT
-);
-CREATE TABLE IF NOT EXISTS slugs(slug TEXT PRIMARY KEY, id TEXT NOT NULL, claimed_at TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS slugs_by_id ON slugs(id);
-`;
+import { migrate, SCHEMA } from "./index-schema";
 
 /** A claim whose item never appeared (create failed mid-way) can be taken over after this long. */
 const STALE_CLAIM_MS = 10 * 60 * 1000;
 
 const TOKEN_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const SCOPES: readonly TokenScope[] = ["admin", "rw", "ro"];
+const ACCESS: readonly MemberAccess[] = ["none", "read", "write"];
 
 type ItemSqlRow = {
   id: string;
@@ -103,6 +78,10 @@ type ItemSqlRow = {
   excerpt: string;
   tags_json: string;
   link_access: string;
+  owner_id: string | null;
+  team_id: string | null;
+  team_access: string;
+  org_access: string;
   pinned: number;
   expires_at: string | null;
   has_index_html: number;
@@ -112,6 +91,8 @@ type ItemSqlRow = {
   created_at: string;
   updated_at: string;
   meta_version: number;
+  owner_name: string | null;
+  team_slug: string | null;
 };
 
 type TokenSqlRow = {
@@ -120,9 +101,15 @@ type TokenSqlRow = {
   token_hash: string;
   actor: string;
   scope: string;
+  user_id: string | null;
+  team_id: string | null;
+  created_by: string;
   created_at: string;
+  expires_at: string | null;
   last_used_at: string | null;
 };
+
+const now = () => new Date().toISOString();
 
 export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   private readonly sql: SqlStorage;
@@ -131,53 +118,67 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
-    migrate(this.sql);
+    migrate(this.sql, (fn) => ctx.storage.transactionSync(fn));
+  }
+
+  /** Runs `fn` in one transaction (every check and the write it guards, in one turn). */
+  private tx<T>(fn: () => T): T {
+    return this.ctx.storage.transactionSync(fn);
   }
 
   // -------------------------------------------------------------------------
   // Index sync
 
   async upsert(row: IndexRow): Promise<{ applied: boolean }> {
-    return this.ctx.storage.transactionSync(() => {
+    return this.tx(() => {
       if (this.tombstoned(row.id)) return { applied: false };
       const cur = this.sql
         .exec<{ meta_version: number }>("SELECT meta_version FROM items WHERE id = ?", row.id)
         .toArray()[0];
       if (cur && cur.meta_version >= row.metaVersion) return { applied: false };
-      this.sql.exec(
-        `INSERT OR REPLACE INTO items(id, slug, title, excerpt, tags_json, link_access, pinned, expires_at,
-           has_index_html, file_count, total_bytes, created_by, created_at, updated_at, meta_version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        row.id,
-        row.slug,
-        row.title,
-        // A row queued before excerpts existed (an old outbox payload) has none.
-        typeof row.excerpt === "string" ? row.excerpt : "",
-        JSON.stringify(row.tags),
-        row.linkAccess,
-        row.pinned ? 1 : 0,
-        row.expiresAt,
-        row.hasIndexHtml ? 1 : 0,
-        row.fileCount,
-        row.totalBytes,
-        row.createdBy,
-        row.createdAt,
-        row.updatedAt,
-        row.metaVersion,
-      );
+      // A row queued before PLAN-AUTH (an old outbox payload) has no access fields: the legacy owner's private item.
+      const legacy = row.ownerId === undefined;
+      this.sql
+        .exec(
+          `INSERT OR REPLACE INTO items(id, slug, title, excerpt, tags_json, link_access, owner_id, team_id, team_access,
+             org_access, pinned, expires_at, has_index_html, file_count, total_bytes, created_by, created_at, updated_at,
+             meta_version)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          row.id,
+          row.slug,
+          row.title,
+          // A row queued before excerpts existed has none.
+          typeof row.excerpt === "string" ? row.excerpt : "",
+          JSON.stringify(row.tags),
+          row.linkAccess,
+          legacy ? LEGACY_OWNER_ID : row.ownerId,
+          legacy ? null : (row.teamId ?? null),
+          legacy ? "none" : accessOr(row.teamAccess),
+          legacy ? "none" : accessOr(row.orgAccess),
+          row.pinned ? 1 : 0,
+          row.expiresAt,
+          row.hasIndexHtml ? 1 : 0,
+          row.fileCount,
+          row.totalBytes,
+          row.createdBy,
+          row.createdAt,
+          row.updatedAt,
+          row.metaVersion,
+        )
+        .toArray();
       // Keep the claim in place (a no-op when the Worker claimed it already).
       if (row.slug) {
-        this.sql.exec("INSERT OR IGNORE INTO slugs(slug, id, claimed_at) VALUES (?, ?, ?)", row.slug, row.id, row.updatedAt);
+        this.sql.exec("INSERT OR IGNORE INTO slugs(slug, id, claimed_at) VALUES (?, ?, ?)", row.slug, row.id, row.updatedAt).toArray();
       }
       return { applied: true };
     });
   }
 
   async tombstone(id: string, deletedAt: string): Promise<void> {
-    this.ctx.storage.transactionSync(() => {
-      this.sql.exec("DELETE FROM items WHERE id = ?", id);
-      this.sql.exec("DELETE FROM slugs WHERE id = ?", id);
-      this.sql.exec("INSERT OR IGNORE INTO tombstones(id, deleted_at) VALUES (?, ?)", id, deletedAt);
+    this.tx(() => {
+      this.sql.exec("DELETE FROM items WHERE id = ?", id).toArray();
+      this.sql.exec("DELETE FROM slugs WHERE id = ?", id).toArray();
+      this.sql.exec("INSERT OR IGNORE INTO tombstones(id, deleted_at) VALUES (?, ?)", id, deletedAt).toArray();
     });
   }
 
@@ -190,19 +191,51 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 
   // -------------------------------------------------------------------------
-  // List and search
+  // List and search (PLAN-AUTH §3.5)
 
-  /** Every item is the legacy owner's for now, so the viewer (always that admin) sees them all. */
-  async list(query: ListQuery, _viewer: Viewer): Promise<ListPage> {
+  async list(query: ListQuery, viewer: Viewer): Promise<ListPage> {
     const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50) || 50));
     const where: string[] = [];
-    const args: (string | number)[] = [];
+    const args: (string | number | null)[] = [];
 
+    const memberTeams = Object.keys(viewer.teams);
+    const ownerTeams = memberTeams.filter((t) => viewer.teams[t] === "owner");
+    const visible = `(items.owner_id = ?1
+      OR (?1 IS NOT NULL AND items.org_access <> 'none')
+      OR (items.team_id IN (SELECT value FROM json_each(?2)) AND items.team_access <> 'none')
+      OR (items.team_id IN (SELECT value FROM json_each(?3)) AND items.owner_id IS NULL))`;
+    // ?1..?3 are bound first, below; the rest are positional after them.
+    const scope = query.scope === "all" && !viewer.admin ? "visible" : (query.scope ?? "visible");
+    switch (scope) {
+      case "visible":
+        where.push(visible);
+        break;
+      case "mine":
+        where.push("items.owner_id = ?1");
+        break;
+      case "team":
+        where.push("items.team_id IN (SELECT value FROM json_each(?2))", visible);
+        break;
+      case "org":
+        where.push("(?1 IS NOT NULL AND items.org_access <> 'none')");
+        break;
+      case "all":
+        break;
+    }
+    if (query.team) {
+      where.push("items.team_id = (SELECT id FROM teams WHERE id = ? OR slug = ?)");
+      args.push(query.team, query.team);
+      if (scope === "all") {
+        // An admin asking for one team: every item in it.
+      } else if (!where.includes(visible)) {
+        where.push(visible);
+      }
+    }
     if (query.q) {
       const like = `%${query.q.toLowerCase().replace(/[\\%_]/g, (c) => "\\" + c)}%`;
       where.push(
-        "(lower(title) LIKE ? ESCAPE '\\' OR lower(coalesce(slug, '')) LIKE ? ESCAPE '\\' OR lower(tags_json) LIKE ? ESCAPE '\\'" +
-          " OR lower(excerpt) LIKE ? ESCAPE '\\')",
+        "(lower(items.title) LIKE ? ESCAPE '\\' OR lower(coalesce(items.slug, '')) LIKE ? ESCAPE '\\'" +
+          " OR lower(items.tags_json) LIKE ? ESCAPE '\\' OR lower(items.excerpt) LIKE ? ESCAPE '\\')",
       );
       args.push(like, like, like, like);
     }
@@ -211,24 +244,27 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
       args.push(query.tag);
     }
     if (query.linkAccess) {
-      where.push("link_access = ?");
+      where.push("items.link_access = ?");
       args.push(query.linkAccess);
     }
     if (query.pinned !== undefined) {
-      where.push("pinned = ?");
+      where.push("items.pinned = ?");
       args.push(query.pinned ? 1 : 0);
     }
     if (query.cursor) {
       const c = decodeCursor(query.cursor);
       if (c) {
-        where.push("(updated_at < ? OR (updated_at = ? AND id < ?))");
+        where.push("(items.updated_at < ? OR (items.updated_at = ? AND items.id < ?))");
         args.push(c.updatedAt, c.updatedAt, c.id);
       }
     }
 
-    const sql = `SELECT * FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}
-                 ORDER BY updated_at DESC, id DESC LIMIT ?`;
-    const rows = this.sql.exec<ItemSqlRow>(sql, ...args, limit + 1).toArray();
+    const sql = `SELECT items.*, users.name AS owner_name, teams.slug AS team_slug
+                 FROM items LEFT JOIN users ON users.id = items.owner_id LEFT JOIN teams ON teams.id = items.team_id
+                 ${where.length ? "WHERE " + where.join(" AND ") : ""}
+                 ORDER BY items.updated_at DESC, items.id DESC LIMIT ?`;
+    const bound = [viewer.uid, JSON.stringify(memberTeams), JSON.stringify(ownerTeams), ...args, limit + 1];
+    const rows = this.sql.exec<ItemSqlRow>(numbered(sql), ...bound).toArray();
     const page = rows.slice(0, limit).map(toListRow);
     const last = page[page.length - 1];
     return { items: page, cursor: rows.length > limit && last ? encodeCursor(last.updatedAt, last.id) : null };
@@ -239,26 +275,22 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
   async resolveSlug(slug: string): Promise<string | null> {
     const row = this.sql
-      .exec<{ id: string }>(
-        "SELECT id FROM slugs WHERE slug = ? AND id NOT IN (SELECT id FROM tombstones)",
-        slug,
-      )
+      .exec<{ id: string }>("SELECT id FROM slugs WHERE slug = ? AND id NOT IN (SELECT id FROM tombstones)", slug)
       .toArray()[0];
     return row?.id ?? null;
   }
 
   async claimSlug(slug: string, id: string): Promise<RpcResult<{ slug: string }>> {
     if (!isValidSlug(slug)) return err("bad_request", "invalid slug");
-    return this.ctx.storage.transactionSync(() => {
+    return this.tx(() => {
       if (this.tombstoned(id)) return err<{ slug: string }>("gone", "item is deleted");
-      const now = new Date().toISOString();
       const held = this.sql
         .exec<{ id: string; claimed_at: string }>("SELECT id, claimed_at FROM slugs WHERE slug = ?", slug)
         .toArray()[0];
       if (held && held.id !== id && !this.claimIsDead(held.id, held.claimed_at)) {
         return err<{ slug: string }>("conflict", `slug "${slug}" is taken`);
       }
-      this.sql.exec("INSERT OR REPLACE INTO slugs(slug, id, claimed_at) VALUES (?, ?, ?)", slug, id, now);
+      this.sql.exec("INSERT OR REPLACE INTO slugs(slug, id, claimed_at) VALUES (?, ?, ?)", slug, id, now()).toArray();
       return ok({ slug });
     });
   }
@@ -271,150 +303,291 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 
   async releaseSlug(slug: string, id: string): Promise<void> {
-    this.sql.exec("DELETE FROM slugs WHERE slug = ? AND id = ?", slug, id);
+    this.sql.exec("DELETE FROM slugs WHERE slug = ? AND id = ?", slug, id).toArray();
   }
 
   // -------------------------------------------------------------------------
   // API tokens
 
-  /** Every token is still the legacy owner's (PLAN-AUTH Wave 0): userId, teamId and expiresAt are not stored yet. */
   async createToken(input: CreateTokenInput): Promise<RpcResult<{ token: string; record: ApiTokenRecord }>> {
+    const token = mintApiToken();
+    const tokenHash = await hashApiToken(token);
+    // No await from here on: the checks and the insert happen in one turn.
+    return this.tx(() => this.insertToken(input, token, tokenHash));
+  }
+
+  private insertToken(input: CreateTokenInput, token: string, tokenHash: string): RpcResult<{ token: string; record: ApiTokenRecord }> {
     const { name, scope } = input;
     if (typeof name !== "string" || !TOKEN_NAME_RE.test(name)) {
       return err("bad_request", "name must be 1-64 chars of [A-Za-z0-9._-], starting with a letter or digit");
     }
     if (name.toLowerCase() === "bootstrap") return err("conflict", `token name "${name}" is reserved`);
     if (!SCOPES.includes(scope)) return err("bad_request", "scope must be admin, rw or ro");
-    const token = mintApiToken();
-    const tokenHash = await hashApiToken(token);
-    // No await from here on: the name check and the insert happen in one turn.
-    if (this.sql.exec("SELECT 1 FROM tokens WHERE name = ?", name).toArray().length > 0) {
+    if ((input.userId === null) === (input.teamId === null)) return err("bad_request", "a token belongs to exactly one user or team");
+    if (input.userId !== null && !dir.getUser(this.sql, input.userId)) return err("not_found", "no such user");
+    if (input.teamId !== null) {
+      const t = dir.teamRow(this.sql, input.teamId);
+      if (!t || t.id !== input.teamId || t.archived_at) return err("not_found", "no such team");
+    }
+    const expiresAt = input.expiresAt ?? null;
+    if (expiresAt !== null && !(Date.parse(expiresAt) > Date.now())) return err("bad_request", "expiresAt must be in the future");
+    const owner = input.userId ?? input.teamId;
+    if (this.sql.exec("SELECT 1 FROM tokens WHERE coalesce(user_id, team_id) = ? AND name = ?", owner, name).toArray().length > 0) {
       return err("conflict", `a token named "${name}" exists`);
     }
     const record: ApiTokenRecord = {
       id: "tok_" + b64urlEncode(randomBytes(12)),
       name,
       scope,
-      actor: `token:${name}`,
-      ...LEGACY_TOKEN_OWNER,
-      createdAt: new Date().toISOString(),
-      expiresAt: null,
+      actor: input.userId !== null ? userActor(input.userId) : `token:${name}`,
+      userId: input.userId,
+      teamId: input.teamId,
+      createdBy: input.createdBy,
+      createdAt: now(),
+      expiresAt,
       lastUsedAt: null,
     };
-    this.sql.exec(
-      "INSERT INTO tokens(id, name, token_hash, actor, scope, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, NULL)",
-      record.id,
-      name,
-      tokenHash,
-      record.actor,
-      scope,
-      record.createdAt,
-    );
+    this.sql
+      .exec(
+        `INSERT INTO tokens(id, name, token_hash, actor, scope, user_id, team_id, created_by, created_at, expires_at, last_used_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        record.id,
+        name,
+        tokenHash,
+        record.actor,
+        scope,
+        record.userId,
+        record.teamId,
+        record.createdBy,
+        record.createdAt,
+        expiresAt,
+      )
+      .toArray();
     return ok({ token, record });
   }
 
-  /** Every token belongs to the legacy owner for now, so the filter changes nothing. */
-  async listTokens(_filter: TokenFilter): Promise<ApiTokenRecord[]> {
-    return this.sql.exec<TokenSqlRow>("SELECT * FROM tokens ORDER BY created_at, id").toArray().map(toTokenRecord);
+  async listTokens(filter: TokenFilter): Promise<ApiTokenRecord[]> {
+    if ("all" in filter) {
+      return this.sql.exec<TokenSqlRow>("SELECT * FROM tokens ORDER BY created_at, rowid").toArray().map(toTokenRecord);
+    }
+    return this.sql
+      .exec<TokenSqlRow>(
+        "SELECT * FROM tokens WHERE user_id = ? OR team_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid",
+        filter.userId,
+        JSON.stringify(filter.teamIds ?? []),
+      )
+      .toArray()
+      .map(toTokenRecord);
+  }
+
+  /** Not in IndexDORpc: one token by ID, for the Worker's ownership check before a delete. */
+  async getToken(id: string): Promise<ApiTokenRecord | null> {
+    const row = this.sql.exec<TokenSqlRow>("SELECT * FROM tokens WHERE id = ?", id).toArray()[0];
+    return row ? toTokenRecord(row) : null;
   }
 
   async deleteToken(id: string): Promise<RpcResult<{ deleted: true }>> {
-    const n = this.sql.exec("DELETE FROM tokens WHERE id = ?", id).rowsWritten;
-    return n > 0 ? ok({ deleted: true }) : err("not_found", "no such token");
+    const c = this.sql.exec("DELETE FROM tokens WHERE id = ?", id);
+    c.toArray();
+    return c.rowsWritten > 0 ? ok({ deleted: true }) : err("not_found", "no such token");
   }
 
   async verifyToken(tokenHash: string): Promise<ApiTokenRecord | null> {
     const row = this.sql.exec<TokenSqlRow>("SELECT * FROM tokens WHERE token_hash = ?", tokenHash).toArray()[0];
-    return row ? toTokenRecord(row) : null;
+    if (!row) return null;
+    if (row.expires_at !== null && Date.parse(row.expires_at) <= Date.now()) return null;
+    return toTokenRecord(row);
   }
 
   async touchToken(id: string, at: string): Promise<void> {
-    this.sql.exec("UPDATE tokens SET last_used_at = ? WHERE id = ?", at, id);
+    this.sql.exec("UPDATE tokens SET last_used_at = ? WHERE id = ?", at, id).toArray();
   }
 
   // -------------------------------------------------------------------------
-  // Users, teams, invites, device codes, settings (PLAN-AUTH §1.2): not yet.
+  // Users (PLAN-AUTH §2)
 
-  async principal(_uid: string): Promise<PrincipalRecord | null> {
-    throw notImplemented();
+  async principal(uid: string): Promise<PrincipalRecord | null> {
+    return dir.principal(this.sql, uid);
   }
-  async loginLookup(_email: string): Promise<{ uid: string; passwordHash: string | null; status: UserStatus } | null> {
-    throw notImplemented();
+
+  async loginLookup(email: string): Promise<{ uid: string; passwordHash: string | null; status: UserStatus } | null> {
+    return dir.loginLookup(this.sql, email);
   }
-  async setPassword(_uid: string, _passwordHash: string | null): Promise<RpcResult<{ sessionVersion: number }>> {
-    return NOT_IMPLEMENTED;
+
+  /** Not in IndexDORpc: the stored hash, to check the current password before a change. */
+  async passwordHashOf(uid: string): Promise<string | null> {
+    return dir.passwordHashOf(this.sql, uid);
   }
-  async createUser(_input: CreateUserInput): Promise<RpcResult<UserRecord>> {
-    return NOT_IMPLEMENTED;
+
+  async setPassword(uid: string, passwordHash: string | null): Promise<RpcResult<{ sessionVersion: number }>> {
+    return this.tx(() => dir.setPassword(this.sql, uid, passwordHash));
   }
-  async updateUser(_uid: string, _patch: UserPatch): Promise<RpcResult<UserRecord>> {
-    return NOT_IMPLEMENTED;
+
+  async createUser(input: CreateUserInput): Promise<RpcResult<UserRecord>> {
+    return this.tx(() => dir.createUser(this.sql, input, now()));
   }
+
+  async updateUser(uid: string, patch: UserPatch): Promise<RpcResult<UserRecord>> {
+    return this.tx(() => dir.updateUser(this.sql, uid, patch));
+  }
+
   async listUsers(): Promise<UserRecord[]> {
-    throw notImplemented();
+    return dir.listUsers(this.sql);
   }
-  async findIdentity(_provider: string, _subject: string): Promise<IdentityRecord | null> {
-    throw notImplemented();
+
+  async findIdentity(provider: string, subject: string): Promise<IdentityRecord | null> {
+    return dir.findIdentity(this.sql, provider, subject);
   }
-  async linkIdentity(_input: Omit<IdentityRecord, "createdAt">): Promise<RpcResult<IdentityRecord>> {
-    return NOT_IMPLEMENTED;
+
+  async linkIdentity(input: Omit<IdentityRecord, "createdAt">): Promise<RpcResult<IdentityRecord>> {
+    return this.tx(() => dir.linkIdentity(this.sql, input, now()));
   }
-  async unlinkIdentity(_uid: string, _provider: string): Promise<RpcResult<{ unlinked: true }>> {
-    return NOT_IMPLEMENTED;
+
+  async unlinkIdentity(uid: string, provider: string): Promise<RpcResult<{ unlinked: true }>> {
+    return this.tx(() => dir.unlinkIdentity(this.sql, uid, provider));
   }
-  async createInvite(_input: CreateInviteInput): Promise<RpcResult<InviteRecord>> {
-    return NOT_IMPLEMENTED;
+
+  // -------------------------------------------------------------------------
+  // Invites
+
+  async createInvite(input: CreateInviteInput): Promise<RpcResult<InviteRecord>> {
+    return this.tx(() => dir.createInvite(this.sql, input, now()));
   }
-  async peekInvite(_id: string, _secretHash: string): Promise<RpcResult<{ invite: InviteRecord; teamName: string | null }>> {
-    return NOT_IMPLEMENTED;
+
+  /** Not in IndexDORpc: one invite by ID (no secret), for the Worker's check before a revoke. */
+  async getInvite(id: string): Promise<InviteRecord | null> {
+    return dir.getInvite(this.sql, id);
   }
-  async redeemInvite(_input: RedeemInviteInput): Promise<RpcResult<{ user: UserRecord; sessionVersion: number }>> {
-    return NOT_IMPLEMENTED;
+
+  async peekInvite(id: string, secretHash: string): Promise<RpcResult<{ invite: InviteRecord; teamName: string | null }>> {
+    return dir.peekInvite(this.sql, id, secretHash, now());
   }
-  async listInvites(_filter: { teamId?: string }): Promise<InviteRecord[]> {
-    throw notImplemented();
+
+  async redeemInvite(input: RedeemInviteInput): Promise<RpcResult<{ user: UserRecord; sessionVersion: number }>> {
+    // A failed step rolls back what came before it (the user, the membership).
+    return this.atomic(() => dir.redeemInvite(this.sql, input));
   }
-  async revokeInvite(_id: string): Promise<RpcResult<{ revoked: true }>> {
-    return NOT_IMPLEMENTED;
+
+  async listInvites(filter: { teamId?: string }): Promise<InviteRecord[]> {
+    return dir.listInvites(this.sql, filter, now());
   }
-  async createTeam(_input: { slug: string; name: string; ownerId: string }): Promise<RpcResult<TeamRecord>> {
-    return NOT_IMPLEMENTED;
+
+  async revokeInvite(id: string): Promise<RpcResult<{ revoked: true }>> {
+    return this.tx(() => dir.revokeInvite(this.sql, id, now()));
   }
-  async updateTeam(_teamId: string, _patch: { name?: string; slug?: string; archived?: boolean }): Promise<RpcResult<TeamRecord>> {
-    return NOT_IMPLEMENTED;
+
+  // -------------------------------------------------------------------------
+  // Teams
+
+  async createTeam(input: { slug: string; name: string; ownerId: string }): Promise<RpcResult<TeamRecord>> {
+    return this.tx(() => dir.createTeam(this.sql, input, now()));
   }
-  async listTeams(_opts: { archived?: boolean }): Promise<TeamRecord[]> {
-    throw notImplemented();
+
+  async updateTeam(teamId: string, patch: { name?: string; slug?: string; archived?: boolean }): Promise<RpcResult<TeamRecord>> {
+    return this.tx(() => dir.updateTeam(this.sql, teamId, patch, now()));
   }
-  async getTeam(_idOrSlug: string): Promise<RpcResult<{ team: TeamRecord; members: TeamMember[] }>> {
-    return NOT_IMPLEMENTED;
+
+  async listTeams(opts: { archived?: boolean }): Promise<TeamRecord[]> {
+    return dir.listTeams(this.sql, opts);
   }
-  async setMember(_teamId: string, _uid: string, _role: TeamRole): Promise<RpcResult<TeamMember>> {
-    return NOT_IMPLEMENTED;
+
+  async getTeam(idOrSlug: string): Promise<RpcResult<{ team: TeamRecord; members: TeamMember[] }>> {
+    return dir.getTeam(this.sql, idOrSlug);
   }
-  async removeMember(_teamId: string, _uid: string): Promise<RpcResult<{ removed: true }>> {
-    return NOT_IMPLEMENTED;
+
+  async setMember(teamId: string, uid: string, role: TeamRole): Promise<RpcResult<TeamMember>> {
+    return this.tx(() => dir.setMember(this.sql, teamId, uid, role, now()));
   }
-  async createDevice(_input: CreateDeviceInput): Promise<RpcResult<{ expiresAt: string }>> {
-    return NOT_IMPLEMENTED;
+
+  async removeMember(teamId: string, uid: string): Promise<RpcResult<{ removed: true }>> {
+    return this.tx(() => dir.removeMember(this.sql, teamId, uid));
   }
-  async peekDevice(_userCode: string): Promise<RpcResult<DevicePeek>> {
-    return NOT_IMPLEMENTED;
+
+  // -------------------------------------------------------------------------
+  // CLI device flow (PLAN-AUTH §2.6)
+
+  async createDevice(input: CreateDeviceInput): Promise<RpcResult<{ expiresAt: string }>> {
+    return this.tx(() => dir.createDevice(this.sql, input, now()));
   }
+
+  async peekDevice(userCode: string): Promise<RpcResult<DevicePeek>> {
+    return dir.peekDevice(this.sql, userCode, now());
+  }
+
   async approveDevice(
-    _userCode: string,
-    _decision: { approve: false } | { approve: true; uid: string; admin: boolean },
+    userCode: string,
+    decision: { approve: false } | { approve: true; uid: string; admin: boolean },
   ): Promise<RpcResult<DevicePeek>> {
-    return NOT_IMPLEMENTED;
+    if (!decision.approve) return this.tx(() => dir.decideDevice(this.sql, userCode, now(), { approve: false }));
+    const token = mintApiToken();
+    const tokenHash = await hashApiToken(token);
+    const { uid, admin } = decision;
+    return this.atomic(() =>
+      dir.decideDevice(this.sql, userCode, now(), {
+        approve: true,
+        uid,
+        admin,
+        mint: (scope, clientName) => {
+          const r = this.insertToken({ name: this.freeTokenName(uid, clientName), scope, userId: uid, teamId: null, createdBy: uid }, token, tokenHash);
+          return r.ok ? ok({ token: r.value.token, id: r.value.record.id }) : r;
+        },
+      }),
+    );
   }
-  async pollDevice(_deviceHash: string): Promise<RpcResult<DevicePoll>> {
-    return NOT_IMPLEMENTED;
+
+  /** A token name for a device-flow client: its name made valid, with a number when the user already has one by that name. */
+  private freeTokenName(uid: string, clientName: string): string {
+    const base = clientName.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 56) || "cli";
+    for (let i = 1; ; i++) {
+      const name = i === 1 ? base : `${base}-${i}`;
+      if (this.sql.exec("SELECT 1 FROM tokens WHERE user_id = ? AND name = ?", uid, name).toArray().length === 0) return name;
+    }
   }
+
+  async pollDevice(deviceHash: string): Promise<RpcResult<DevicePoll>> {
+    return this.tx(() => {
+      const r = dir.pollDevice(this.sql, deviceHash, Date.now());
+      if (!r.ok) return r;
+      if (r.value.status !== "done") return ok(r.value);
+      const user = dir.getUser(this.sql, r.value.uid);
+      if (!user) return ok({ status: "expired" as const });
+      return ok({ status: "done" as const, token: r.value.token, user });
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings
+
   async getSettings(): Promise<OrgSettings> {
-    throw notImplemented();
+    return dir.getSettings(this.sql);
   }
-  async patchSettings(_patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>> {
-    return NOT_IMPLEMENTED;
+
+  async patchSettings(patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>> {
+    return this.tx(() => dir.patchSettings(this.sql, patch));
+  }
+
+  // -------------------------------------------------------------------------
+
+  /**
+   * Like tx(), but an error result rolls the transaction back too (a throw
+   * does that already): for multi-step writes that may fail half-way.
+   */
+  private atomic<T>(fn: () => RpcResult<T>): RpcResult<T> {
+    const rollback = new Error("rollback");
+    let failed: RpcResult<T> | null = null;
+    try {
+      return this.tx(() => {
+        const r = fn();
+        if (!r.ok) {
+          failed = r;
+          throw rollback;
+        }
+        return r;
+      });
+    } catch (e) {
+      if (e === rollback && failed) return failed;
+      throw e;
+    }
   }
 
   /** Test hook: the token hash stored for an ID. */
@@ -423,17 +596,20 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 }
 
-const NOT_IMPLEMENTED = err<never>("not_implemented", "users and teams are not implemented yet");
-
-/** For the stubs that return plain values: an RPC throw surfaces as a 500. */
-function notImplemented(): Error {
-  return new Error("not implemented: users and teams (PLAN-AUTH Wave 1)");
+function accessOr(v: unknown): MemberAccess {
+  return ACCESS.includes(v as MemberAccess) ? (v as MemberAccess) : "none";
 }
 
-/** Every token belongs to the legacy owner until IndexDO stores owners (PLAN-AUTH §1.2). */
-const LEGACY_TOKEN_OWNER = { userId: LEGACY_OWNER_ID, teamId: null, createdBy: LEGACY_OWNER_ID } as const;
+/**
+ * Rewrites the bare `?` placeholders of a query to numbered ones after ?3, so
+ * the three viewer parameters (?1 uid, ?2 member teams, ?3 owner teams) can be
+ * used any number of times while the rest stay positional.
+ */
+function numbered(sql: string): string {
+  let n = 3;
+  return sql.replace(/\?(?!\d)/g, () => `?${++n}`);
+}
 
-/** Every row is the legacy owner's private item until IndexDO stores access columns (PLAN-AUTH §1.2). */
 function toListRow(r: ItemSqlRow): ListRow {
   return {
     id: r.id,
@@ -442,10 +618,10 @@ function toListRow(r: ItemSqlRow): ListRow {
     excerpt: r.excerpt,
     tags: JSON.parse(r.tags_json) as string[],
     linkAccess: r.link_access as LinkAccess,
-    ownerId: LEGACY_OWNER_ID,
-    teamId: null,
-    teamAccess: "none",
-    orgAccess: "none",
+    ownerId: r.owner_id,
+    teamId: r.team_id,
+    teamAccess: accessOr(r.team_access),
+    orgAccess: accessOr(r.org_access),
     pinned: r.pinned === 1,
     expiresAt: r.expires_at,
     hasIndexHtml: r.has_index_html === 1,
@@ -455,18 +631,9 @@ function toListRow(r: ItemSqlRow): ListRow {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     metaVersion: r.meta_version,
-    ownerName: null,
-    teamSlug: null,
+    ownerName: r.owner_name,
+    teamSlug: r.team_slug,
   };
-}
-
-/**
- * Columns added after the first schema. CREATE TABLE above keeps the original
- * shape, so new and existing databases take the same path here.
- */
-function migrate(sql: SqlStorage): void {
-  const cols = sql.exec<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'items'").one().sql;
-  if (!/\bexcerpt\b/.test(cols)) sql.exec("ALTER TABLE items ADD COLUMN excerpt TEXT NOT NULL DEFAULT ''").toArray();
 }
 
 function toTokenRecord(r: TokenSqlRow): ApiTokenRecord {
@@ -475,9 +642,11 @@ function toTokenRecord(r: TokenSqlRow): ApiTokenRecord {
     name: r.name,
     scope: r.scope as TokenScope,
     actor: r.actor,
-    ...LEGACY_TOKEN_OWNER,
+    userId: r.user_id,
+    teamId: r.team_id,
+    createdBy: r.created_by,
     createdAt: r.created_at,
-    expiresAt: null,
+    expiresAt: r.expires_at,
     lastUsedAt: r.last_used_at,
   };
 }
