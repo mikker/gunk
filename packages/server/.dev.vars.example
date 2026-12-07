@@ -6,3 +6,11 @@ SIGNING_KEY=dev-signing-key-change-me-0123456789abcdef
 # Optional: the origin browsers use, when it differs from the request URL
 # (e.g. behind a TLS proxy). Empty: derived from each request.
 PUBLIC_ORIGIN=
+# Optional: the legacy owner password above signs in as the seeded "Owner"
+# admin; set it empty (OWNER_PASSWORD=) to turn it off.
+# Optional GitHub sign-in (PLAN-AUTH §2.3). An OAuth app whose callback is
+# <origin>/api/auth/github/callback. Unset GITHUB_CLIENT_ID: no GitHub button.
+# GITHUB_CLIENT_ID=
+# GITHUB_CLIENT_SECRET=
+# GITHUB_BASE_URL=https://github.com
+# GITHUB_API_URL=https://api.github.com

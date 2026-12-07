@@ -1,5 +1,5 @@
-// Shared by deploy-cloudflare.ts and deploy-celld.ts: the deploy target, its
-// secrets file, and the deploy-time copy of packages/server/wrangler.jsonc.
+// Shared by the deploy scripts (Cloudflare, celld, workerd): the deploy target,
+// its secrets file, and the deploy-time copy of packages/server/wrangler.jsonc.
 
 import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -33,10 +33,16 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
 }
 
-export type Secrets = { OWNER_PASSWORD: string; BOOTSTRAP_TOKEN: string; SIGNING_KEY: string };
+export type Secrets = { OWNER_PASSWORD: string; BOOTSTRAP_TOKEN: string; SIGNING_KEY: string; GITHUB_CLIENT_SECRET?: string };
 const SECRET_KEYS = ["OWNER_PASSWORD", "BOOTSTRAP_TOKEN", "SIGNING_KEY"] as const;
 
-/** Reads KEY=value lines from `path`, generates any secret that's missing, and writes the file back (mode 0600). */
+/**
+ * Reads KEY=value lines from `path`, generates any secret that's missing, and
+ * writes the file back (mode 0600). A line `OWNER_PASSWORD=` (present, empty)
+ * means the legacy owner password is deliberately off (PLAN-AUTH §2.5): it is
+ * kept empty, never regenerated. GITHUB_CLIENT_SECRET is passed through from
+ * the environment or the file, never generated.
+ */
 export async function ensureSecrets(path: string): Promise<Secrets> {
   const file = Bun.file(path);
   const existing = (await file.exists()) ? parseEnv(await file.text()) : {};
@@ -45,7 +51,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
     BOOTSTRAP_TOKEN: () => `gk_${b64url(32)}`, // the API token shape: gk_ + 43 base64url chars
     SIGNING_KEY: () => b64url(32),
   };
-  const missing = SECRET_KEYS.filter((k) => !existing[k]);
+  const missing = SECRET_KEYS.filter((k) => (k === "OWNER_PASSWORD" ? !(k in existing) : !existing[k]));
   for (const k of missing) existing[k] = generators[k]();
   if (missing.length > 0) {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -53,7 +59,39 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
     console.log(`Generated ${missing.join(", ")} in ${path}`);
   }
   await chmod(path, 0o600);
-  return { OWNER_PASSWORD: existing.OWNER_PASSWORD!, BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!, SIGNING_KEY: existing.SIGNING_KEY! };
+  if (!existing.OWNER_PASSWORD) console.log("OWNER_PASSWORD is empty: the legacy owner password is off.");
+  const githubSecret = process.env.GITHUB_CLIENT_SECRET || existing.GITHUB_CLIENT_SECRET;
+  return {
+    OWNER_PASSWORD: existing.OWNER_PASSWORD!,
+    BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!,
+    SIGNING_KEY: existing.SIGNING_KEY!,
+    ...(githubSecret ? { GITHUB_CLIENT_SECRET: githubSecret } : {}),
+  };
+}
+
+/** The GitHub OAuth vars (not secret; PLAN-AUTH §2.3, §6), each from the environment, else the secrets file. */
+export const GITHUB_VARS = ["GITHUB_CLIENT_ID", "GITHUB_BASE_URL", "GITHUB_API_URL"] as const;
+
+/**
+ * GITHUB_CLIENT_ID, GITHUB_BASE_URL and GITHUB_API_URL to deploy as vars. A
+ * client ID without a GITHUB_CLIENT_SECRET (or the reverse) stops the deploy:
+ * the sign-in button would show and then fail.
+ */
+export async function githubVars(secretsFile: string, secrets: Secrets): Promise<Record<string, string>> {
+  const file = Bun.file(secretsFile);
+  const saved = (await file.exists()) ? parseEnv(await file.text()) : {};
+  const out: Record<string, string> = {};
+  for (const name of GITHUB_VARS) {
+    const value = process.env[name] || saved[name];
+    if (!value) continue;
+    if (name !== "GITHUB_CLIENT_ID" && !/^https?:\/\/[^/]+/.test(value)) throw new Error(`${name} must be a URL like https://github.example.com`);
+    out[name] = value;
+  }
+  if (!!out.GITHUB_CLIENT_ID !== !!secrets.GITHUB_CLIENT_SECRET) {
+    throw new Error("GitHub sign-in needs both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (environment or secrets file)");
+  }
+  if (out.GITHUB_CLIENT_ID) console.log(`GitHub sign-in: client ${out.GITHUB_CLIENT_ID}${out.GITHUB_BASE_URL ? ` at ${out.GITHUB_BASE_URL}` : ""}`);
+  return out;
 }
 
 /**

@@ -80,8 +80,9 @@ bun run dev:celld      # celld dev,       http://127.0.0.1:9876 (add -- --port N
 ```
 
 All read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
-`BOOTSTRAP_TOKEN` and `SIGNING_KEY`, and any storage limits (`MAX_*_BYTES`,
-see "Storage limits").
+`BOOTSTRAP_TOKEN` and `SIGNING_KEY`, any storage limits (`MAX_*_BYTES`,
+see "Storage limits") and the optional GitHub sign-in vars (see "Users and
+teams").
 
 ## Deploying
 
@@ -103,10 +104,15 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
 - **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
   `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
   missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
-  once; existing values are never changed, so redeploys are safe. Never commit
-  or print them. The same file may hold `MAX_*_BYTES` storage limits; every
-  deploy script copies them (or the same names from the environment, which
-  win) into `vars`, and refuses an invalid one.
+  once; existing values are never changed, so redeploys are safe. An
+  explicitly empty `OWNER_PASSWORD=` line turns the legacy owner password off
+  and is never regenerated. Never commit or print them. The same file may hold
+  `MAX_*_BYTES` storage limits and the GitHub sign-in settings
+  (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_BASE_URL`,
+  `GITHUB_API_URL`); every deploy script copies them (or the same names from
+  the environment, which win) into the deploy, and refuses an invalid one.
+  `GITHUB_CLIENT_SECRET` is never generated; it ships as a Worker secret on
+  Cloudflare and in `vars` on celld and workerd, like the other secrets.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
   `~/.config/gunk/cloudflare.env`. It builds the web UI, adds
@@ -155,6 +161,39 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `@lezer/markdown`.
 - Tests are pure-module `bun test`s (`src/**/*.test.ts`); exercise the UI
   itself against `bun run dev`.
+
+## Users and teams
+
+[PLAN-AUTH.md](PLAN-AUTH.md) adds users, teams and per-item access. One
+instance is one org. **`IndexDO` holds the people store** besides the
+catalog: `users`, `identities` (GitHub), `teams`, `team_members`, `invites`,
+`device_codes` and `settings` (`server/src/index-schema.ts` has the DDL and
+the v1 → v2 migration, `server/src/directory.ts` the rules: unique emails and
+team slugs, at least one active admin, at least one owner per team).
+`ItemDO` decides item access alone from `ItemMeta` and the `Grant`
+(`server/src/access.ts`, the U1–U7 matrix); `/c/` and `/s/` never touch
+`IndexDO`. The Worker resolves `/api` and `/mcp` principals from `IndexDO`,
+cached per isolate for 15 s (`server/src/principals.ts`).
+
+- **Legacy data:** the seeded admin `usr_owner` ("Owner") owns everything from
+  before: items without `ownerId`, old API tokens (actor unchanged), old session
+  cookies and capabilities.
+- **`OWNER_PASSWORD`** (optional): while non-empty, `POST /api/auth/login`
+  without an email (and `POST /api/session`) signs in as `usr_owner`. Empty or
+  unset turns it off. **`BOOTSTRAP_TOKEN`** is break-glass admin as
+  `usr_owner`, even if that user was demoted or disabled.
+- **GitHub sign-in** (optional): `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
+  of an OAuth app whose callback URL is `<origin>/api/auth/github/callback`.
+  Without `GITHUB_CLIENT_ID`, `/api/auth/github*` answer 404 and the UI hides
+  the button. `GITHUB_BASE_URL` (default `https://github.com`) and
+  `GITHUB_API_URL` (default `https://api.github.com`) point it at GitHub
+  Enterprise Server or a test fake. Behind a TLS proxy set `PUBLIC_ORIGIN`, or
+  the redirect URI says `http://`.
+- Signup is invite-only by default; an admin can allow GitHub orgs or email
+  domains (`PATCH /api/settings`). Nothing sends email: invites and password
+  resets are links an admin copies.
+- PBKDF2 at 100k iterations costs tens of ms of CPU per login: fine on Workers
+  Paid, workerd and celld, too much for the Workers Free 10 ms limit.
 
 ## Storage limits
 

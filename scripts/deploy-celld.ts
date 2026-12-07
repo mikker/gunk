@@ -9,13 +9,16 @@
 // GUNK_SECRETS_FILE, MAX_*_BYTES storage limits (else from the secrets file),
 // plus celld's own (S3_ENDPOINT, AWS_REGION, AWS credentials).
 //
-// Secrets: ~/.config/gunk/<domain>.secrets, generated once if missing.
+// Secrets: ~/.config/gunk/<domain>.secrets, generated once if missing;
+// `OWNER_PASSWORD=` (empty) means the legacy owner password is off. GitHub
+// sign-in: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_BASE_URL and
+// GITHUB_API_URL from the environment or the secrets file, all into `vars`.
 // The copy is packages/server/wrangler.deploy.celld.json (git-ignored, mode
 // 0600), removed after the deploy.
 
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { buildWeb, ensureSecrets, limitVars, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, ensureSecrets, githubVars, limitVars, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { origin, secretsFile, dryRun, rest, values } = readTarget({ bucket: { type: "string" } });
 const bucket = (values.bucket as string | undefined) ?? process.env.CELLD_BUCKET;
@@ -27,7 +30,13 @@ await buildWeb();
 const base = await readBaseConfig();
 const configPath = await writeDeployConfig("celld", {
   ...base,
-  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)), ...secrets },
+  vars: {
+    ...(base.vars as Record<string, string>),
+    PUBLIC_ORIGIN: origin,
+    ...(await limitVars(secretsFile)),
+    ...(await githubVars(secretsFile, secrets)),
+    ...secrets,
+  },
 });
 
 try {

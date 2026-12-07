@@ -9,7 +9,10 @@
 // ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
 //
 // 1. Secrets: ~/.config/gunk/<domain>.secrets; missing ones are
-//    generated once, existing ones never change.
+//    generated once, existing ones never change. `OWNER_PASSWORD=` (empty)
+//    turns the legacy owner password off and stays empty. GITHUB_CLIENT_SECRET
+//    (environment or the file) ships as a secret, GITHUB_CLIENT_ID,
+//    GITHUB_BASE_URL and GITHUB_API_URL as vars.
 // 2. Builds the web UI.
 // 3. Writes packages/server/wrangler.deploy.cloudflare.json (git-ignored): the
 //    committed config plus account_id, the custom-domain route, PUBLIC_ORIGIN
@@ -21,7 +24,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, ensureSecrets, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun } = readTarget();
 
@@ -35,7 +38,7 @@ const config = {
   ...base,
   account_id: accountId,
   routes: [{ pattern: domain, custom_domain: true }],
-  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)) },
+  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)), ...(await githubVars(secretsFile, secrets)) },
   observability: { enabled: true },
 };
 const configPath = await writeDeployConfig("cloudflare", config);
@@ -50,7 +53,8 @@ for (const { bucket_name } of (base.r2_buckets ?? []) as { bucket_name: string }
   await wrangler("r2", "bucket", "info", bucket_name).catch(() => wrangler("r2", "bucket", "create", bucket_name));
 }
 
-// Secrets go up with the version (JSON, so no $-expansion), from a private temp file.
+// Secrets go up with the version (JSON, so no $-expansion), from a private temp file. An empty
+// OWNER_PASSWORD is sent as "" (not left out), so a value from an earlier deploy doesn't linger.
 const tmp = await mkdtemp(join(tmpdir(), "gunk-deploy-"));
 try {
   const secretsJson = join(tmp, "secrets.json");
