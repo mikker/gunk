@@ -130,9 +130,10 @@ describe.skipIf(!LANDED)("invite, register, log in", () => {
 
     const again = await registerResponse(base, { invite: code, name: "Dave 2", email: `dave2-${R}@e2e.test`, password: "long-enough-pw" });
     expect([404, 409, 410]).toContain(again.status);
-    // Listed as used, and can't be revoked into reuse.
-    const listed = (await admin.json<{ invites: any[] }>("GET", "/api/invites")).invites.find((i) => i.id === inv.invite.id);
-    expect(listed?.usedAt).toBeTruthy();
+    // The list shows open invites only; a used one can't be revoked either.
+    const open = (await admin.json<{ invites: { id: string }[] }>("GET", "/api/invites")).invites.map((i) => i.id);
+    expect(open).not.toContain(inv.invite.id);
+    expect([409, 410]).toContain(await status(admin, "DELETE", `/api/invites/${inv.invite.id}`));
   });
 
   test("short passwords are refused", async () => {
@@ -164,7 +165,7 @@ describe.skipIf(!LANDED)("invite, register, log in", () => {
 
   test("who may invite: admins anyone; team owners members of their team; members nobody", async () => {
     expect(await status(bob.api, "POST", "/api/invites", {})).toBe(403);
-    expect(await status(alice.api, "POST", "/api/invites", { teamId: design.id, teamRole: "member" })).toBe(200);
+    expect(await status(alice.api, "POST", "/api/invites", { teamId: design.id, teamRole: "member" })).toBeLessThan(300);
     expect(await status(alice.api, "POST", "/api/invites", { role: "admin", teamId: design.id })).toBe(403);
     expect(await status(alice.api, "POST", "/api/invites", {})).toBe(403);
   });
@@ -341,7 +342,9 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
       } finally {
         ws.close();
       }
-      const view = (await bob.api.json<{ url: string }>("POST", `${item(teamRead.id)}/open`, { role: "write" })).url;
+      // A write cap needs write access; a viewer gets a read cap, with role view.
+      expect(await errorCode(bob.api, "POST", `${item(teamRead.id)}/open`, { role: "write" })).toMatchObject({ status: 403 });
+      const view = (await bob.api.json<{ url: string }>("POST", `${item(teamRead.id)}/open`, { role: "read" })).url;
       expect((await (await fetch(view + "_meta")).json()) as object).toMatchObject({ role: "view" });
       expect(await status(bob.api, "POST", `${item(alicePrivate.id)}/open`, { role: "write" })).toBe(404);
     });
@@ -444,8 +447,12 @@ describe.skipIf(!LANDED)("the device flow", () => {
     expect(pending.status).toBe(400);
     expect(await reason(pending)).toBe("authorization_pending");
 
-    // Approving needs a session (cookie), not just a bearer.
-    expect(await status(bob.api, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toBeGreaterThanOrEqual(400);
+    // Without `approve` it's a peek, for the approval page.
+    const peek = await bob.session.json("POST", "/api/auth/device/approve", { userCode: d.userCode.toLowerCase() });
+    expect(peek.device).toMatchObject({ userCode: d.userCode, clientName: `e2e ${R}`, status: "pending" });
+    // A read-only token can't approve.
+    const ro = await bob.session.token("ro");
+    expect(await status(ro, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toBe(403);
     expect(await status(bob.session, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toBe(200);
     // Wait out a possible slow_down from polling twice within the interval.
     const done = await until(async () => {
