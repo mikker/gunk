@@ -1,8 +1,9 @@
 // Gunk server. PLAN §3.
 //
-// This file must stay inside the Wrangler subset that `celld deploy` accepts
-// (see AGENTS.md, "celld"): no `routes`, `observability`, `dev`, `account_id`
-// or other top-level keys beyond that list, and only `directory`, `binding`,
+// This file must stay inside the Wrangler subset that `workerd serve
+// --experimental` and `celld deploy` accept (see AGENTS.md, "workerd" and
+// "celld"): no `routes`, `observability`, `dev`, `account_id` or other
+// top-level keys beyond celld's list, and only `directory`, `binding`,
 // `html_handling`, `not_found_handling` and `run_worker_first` under `assets`.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -46,5 +47,14 @@
   //
   // PUBLIC_ORIGIN (optional, not secret): the origin browsers use, e.g.
   // "https://gunk.work". Empty means "derive it from the request URL".
+  //
+  // Storage limits (optional, not secret; src/limits.ts). A byte count or a
+  // size with a binary unit, e.g. "500MB", "10GB", "2.5GB". Unset, empty or
+  // invalid keeps the default. The deploy scripts copy any of them from the
+  // environment or the secrets file into `vars`.
+  //   MAX_FILE_BYTES   one file                   (default 100MB)
+  //   MAX_ITEM_BYTES   all files of one item      (default 500MB)
+  //   MAX_DATA_BYTES   an item's data JSON        (default 2MB)
+  //   MAX_BODY_BYTES   an item's body, Yjs state  (default 5MB)
   "vars": { "PUBLIC_ORIGIN": "" }
 }

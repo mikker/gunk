@@ -28,4 +28,18 @@ export interface Env {
    * Unset or empty: derived from request.url.
    */
   PUBLIC_ORIGIN?: string;
+
+  /**
+   * Optional storage limits (limits.ts), each a byte count (104857600) or a
+   * size with a binary unit ("500MB", "2.5GB"). Unset, empty or invalid:
+   * the default in LIMITS. Not secret.
+   */
+  /** One file. Default LIMITS.fileBytes (100 MB). */
+  MAX_FILE_BYTES?: string | number;
+  /** All files of one item. Default LIMITS.itemBytes (500 MB). */
+  MAX_ITEM_BYTES?: string | number;
+  /** An item's `data` JSON. Default LIMITS.dataBytes (2 MB). */
+  MAX_DATA_BYTES?: string | number;
+  /** An item's body (Yjs state). Default LIMITS.bodyBytes (5 MB). */
+  MAX_BODY_BYTES?: string | number;
 }
