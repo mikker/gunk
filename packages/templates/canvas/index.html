@@ -1802,8 +1802,11 @@ button { font: inherit; color: inherit; }
     invalidate();
   });
   gunk.data.subscribe(function (data) {
+    var first = server === null;
     server = isObj(data) ? data : {};
     recompute();
+    // The status and _meta may both have come before the data: adopt pushed frames now, once.
+    if (first) adoptFrameFiles();
     if (!fitted) { fitted = true; requestAnimationFrame(start); }
   });
   gunk.presence.subscribe(function (ps) { peers = Array.isArray(ps) ? ps : []; invalidate(); });

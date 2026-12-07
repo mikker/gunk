@@ -160,7 +160,11 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await expect(canvas.locator(".sc-frame").filter({ has: canvas.locator('img[src="./frames/hero.png"]') })).toBeVisible();
 
   // A view link: everything shows, nothing can change; the owner sees the viewer arrive.
+  // Sharing changes the item's access, which fences the canvas tab's capability (4003):
+  // reopen it with a fresh one, so the owner is surely connected when the viewer arrives.
   const share = await api().share(id, "read");
+  await canvas.goto(await api().open(id));
+  await connected(canvas);
   const viewer = await browser.newPage();
   watch(viewer);
   await viewer.goto(share.viewUrl! + "#as=Viewer");
