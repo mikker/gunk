@@ -12,6 +12,7 @@ packages/
   server/   @gunk/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
   web/      @gunk/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
   cli/      @gunk/cli: the `gunk` CLI + SKILL.md
+  templates/ @gunk/templates: starter apps (`gunk new --template`, the dashboard's New canvas). No runtime deps.
 tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
 ```
 
@@ -47,8 +48,8 @@ on PATH).
   `install.sh` installs one and `gunk update` moves it to the other.
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
   the SDK, the storage shim, dialogs, popups, and what an artifact must not
-  reach: the owner's API and UI, other items, cookies, the Referer) and a
-  web UI smoke test.
+  reach: the owner's API and UI, other items, cookies, the Referer), a
+  web UI smoke test, and the Canvas template made from the dashboard.
 
 The first run downloads Chromium (`playwright install chromium`, into
 `~/.cache/ms-playwright`). Variants:
