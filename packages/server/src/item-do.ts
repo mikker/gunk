@@ -8,6 +8,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
+  actorUserId,
   CLOSE,
   dataEtag,
   err,
@@ -23,6 +24,7 @@ import {
   ok,
   textEtag,
   toOwnerMeta,
+  type Attribution,
   type CapabilityRole,
   type Caller,
   type CreateItemInput,
@@ -57,8 +59,14 @@ import { envLimits } from "./limits";
 import { guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
 import * as store from "./store";
 
-type Need = { owner?: boolean; write?: boolean };
+/** What a method needs (rpc.ts): role owner, an org member (not a cap or link), write. */
+type Need = { owner?: boolean; member?: boolean; write?: boolean };
 type Checked = Resolved & { meta: ItemMeta };
+
+const ANY: Need = {};
+const WRITE: Need = { write: true };
+const MEMBER_WRITE: Need = { member: true, write: true };
+const OWNER_WRITE: Need = { owner: true, write: true };
 
 export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   /** LIMITS with the storage overrides in env (limits.ts): a per-instance copy, so tests can tighten limits on a live instance. */
@@ -113,14 +121,34 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   }
 
   /** The sync part. not_found without writing anything when there is no item (D7). */
-  private check(grant: Grant, need: Need = {}): RpcResult<Checked> {
+  private check(grant: Grant, need: Need = ANY): RpcResult<Checked> {
     const meta = this.item.meta();
     if (!meta) return err("not_found", "no such item");
     const r = resolveGrant(meta, grant, this.cachedSecrets(meta));
     if (!r.ok) return r;
-    if (need.owner && r.value.access.role !== "owner") return err("forbidden", "only the owner can do this");
-    if (need.write && !r.value.access.write) return err("read_only", "read-only access");
+    const { access } = r.value;
+    if (need.owner && access.role !== "owner") return err("forbidden", "only the item's owner can do this");
+    if (need.member && !access.member) return err("forbidden", "only signed-in members can do this");
+    if (need.write && !access.write) return err("read_only", "read-only access");
     return ok({ ...r.value, meta });
+  }
+
+  /**
+   * The attribution to record for `caller`, with the display name filled in
+   * (PLAN-AUTH §3.3): a user's name is remembered in `people` when the Worker
+   * sends it; a cap's (which carries none) is read from there.
+   */
+  private by(caller: Caller): Attribution {
+    const g = caller.grant;
+    const uid = g.kind === "user" || g.kind === "cap" ? g.uid : null;
+    // Only a person's actor carries a name (not token:<name>, guest:…, or the legacy "owner").
+    if (!uid || actorUserId(caller.by.actor) !== uid || !this.item.meta()) return caller.by;
+    if (caller.by.name) {
+      if (g.kind === "user") this.item.rememberPerson(uid, caller.by.name);
+      return caller.by;
+    }
+    const name = this.item.personName(uid);
+    return name ? { ...caller.by, name } : caller.by;
   }
 
   private async tokens(meta: ItemMeta): Promise<ShareTokens> {
@@ -132,10 +160,15 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     };
   }
 
-  /** `canWrite`: whether the caller may write; a read-only token gets no edit link to escalate with. */
-  private async ownerMeta(meta: ItemMeta, canWrite: boolean): Promise<OwnerItemMeta> {
+  /**
+   * The meta as the API returns it. Link tokens only for callers who manage
+   * sharing (role owner); the edit link only with write, so a read-only token
+   * gets nothing to escalate with.
+   */
+  private async ownerMeta(meta: ItemMeta, access: Pick<ResolvedAccess, "role" | "write">): Promise<OwnerItemMeta> {
+    if (access.role !== "owner") return toOwnerMeta(meta, NO_TOKENS);
     const tokens = await this.tokens(meta);
-    return toOwnerMeta(meta, canWrite ? tokens : { ...tokens, editToken: null });
+    return toOwnerMeta(meta, access.write ? tokens : { ...tokens, editToken: null });
   }
 
   // -------------------------------------------------------------------------
@@ -146,59 +179,66 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!r.ok) return r;
     this.scheduleAlarm();
     const meta = r.value;
+    const uid = actorUserId(input.by.actor);
+    if (uid && input.by.name) this.item.rememberPerson(uid, input.by.name);
     await this.pushIndexNow();
-    return ok({ meta: await this.ownerMeta(meta, true), tokens: await this.tokens(meta) });
+    return ok({ meta: await this.ownerMeta(meta, OWNER_ACCESS), tokens: await this.tokens(meta) });
   }
 
   async getMeta(caller: Caller): Promise<RpcResult<OwnerItemMeta>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true });
+    const c = this.check(caller.grant);
     if (!c.ok) return c;
-    return ok(await this.ownerMeta(c.value.meta, c.value.access.write));
+    return ok(await this.ownerMeta(c.value.meta, c.value.access));
   }
 
   async getItem(caller: Caller, opts: { body: boolean; data: boolean }): Promise<RpcResult<ItemSnapshot>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true });
+    const c = this.check(caller.grant);
     if (!c.ok) return c;
     const { meta } = c.value;
     const snap: Omit<ItemSnapshot, "meta"> = { access: c.value.access, files: this.item.files(), textRev: meta.textRev, dataRev: meta.dataRev };
     if (opts.body) snap.body = this.item.text();
     if (opts.data) snap.data = this.item.data().root;
-    return ok({ meta: await this.ownerMeta(meta, c.value.access.write), ...snap });
+    return ok({ meta: await this.ownerMeta(meta, c.value.access), ...snap });
   }
 
   async patchMeta(caller: Caller, patch: MetaPatch): Promise<RpcResult<OwnerItemMeta>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
-    const r = this.item.patchMeta(caller.by, patch, Date.now());
+    const r = this.item.patchMeta(this.by(caller), patch, Date.now());
     if (!r.ok) return r;
     this.scheduleAlarm();
     await this.pushIndexNow();
-    return ok(await this.ownerMeta(r.value, true));
+    return ok(await this.ownerMeta(r.value, c.value.access));
   }
 
   async share(caller: Caller, input: ShareInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, OWNER_WRITE);
     if (!c.ok) return c;
-    if (input.ownerId !== undefined || input.teamId !== undefined || input.teamAccess !== undefined || input.orgAccess !== undefined) {
-      return err("not_implemented", "team and org sharing is not implemented yet");
-    }
-    const { meta, accessChanged } = this.item.share(caller.by, input, Date.now());
+    const r = this.item.share(this.by(caller), input, Date.now());
+    if (!r.ok) return r;
+    const { meta, accessChanged } = r.value;
     if (accessChanged) {
       this.hub.fence(meta);
       this.scheduleAlarm();
       await this.pushIndexNow();
     }
-    return ok({ meta: await this.ownerMeta(meta, true), tokens: await this.tokens(meta) });
+    // The caller may have handed the item away: show what they can still see.
+    const after = resolveGrant(meta, caller.grant, null);
+    const access = after.ok ? after.value.access : { role: "view" as const, write: false };
+    return ok({ meta: await this.ownerMeta(meta, access), tokens: access.role === "owner" && access.write ? await this.tokens(meta) : NO_TOKENS });
   }
 
   async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: role === "write" });
+    const g = caller.grant;
+    if (g.kind !== "user" || g.uid === null) return err("forbidden", "only a signed-in user can open a capability");
+    const c = this.check(g, role === "write" ? WRITE : ANY);
     if (!c.ok) return c;
+    this.by(caller); // remembers the opener's name for the cap's sockets and writes
     return ok({ accessVersion: c.value.meta.accessVersion, role: role === "read" ? "view" : c.value.access.role });
   }
 
@@ -237,7 +277,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   async delete(caller: Caller): Promise<RpcResult<{ deletingAt: string }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, OWNER_WRITE);
     if (!c.ok) return c;
     const meta = this.startDeletion();
     return ok({ deletingAt: meta.deletingAt! });
@@ -256,16 +296,16 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   async listHistory(caller: Caller): Promise<RpcResult<HistoryEntry[]>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true });
+    const c = this.check(caller.grant);
     if (!c.ok) return c;
     return ok(this.item.listHistory());
   }
 
   async restore(caller: Caller, historyId: string): Promise<RpcResult<{ textRev: number; dataRev: number }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
-    return this.item.restore(caller.by, historyId);
+    return this.item.restore(this.by(caller), historyId);
   }
 
   // -------------------------------------------------------------------------
@@ -292,9 +332,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   async writeData(caller: Caller, write: DataWrite): Promise<RpcResult<DataWriteResult>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { write: true });
+    const c = this.check(caller.grant, WRITE);
     if (!c.ok) return c;
-    return this.item.writeData(caller.by, write);
+    return this.item.writeData(this.by(caller), write);
   }
 
   async getText(caller: Caller): Promise<RpcResult<{ text: string; textRev: number }>> {
@@ -306,16 +346,16 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   async putText(caller: Caller, input: { text: string; ifRev: number }): Promise<RpcResult<{ textRev: number }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { write: true });
+    const c = this.check(caller.grant, WRITE);
     if (!c.ok) return c;
-    return this.item.putText(caller.by, input.text, input.ifRev);
+    return this.item.putText(this.by(caller), input.text, input.ifRev);
   }
 
   async patchText(caller: Caller, input: { oldText: string; newText: string }): Promise<RpcResult<{ textRev: number }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { write: true });
+    const c = this.check(caller.grant, WRITE);
     if (!c.ok) return c;
-    return this.item.patchText(caller.by, input.oldText, input.newText);
+    return this.item.patchText(this.by(caller), input.oldText, input.newText);
   }
 
   // -------------------------------------------------------------------------
@@ -330,25 +370,25 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   async checkFileUpload(caller: Caller, input: { path: string; size: number | null }): Promise<RpcResult<{ ok: true }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
     return input.size === null ? ok({ ok: true }) : this.item.checkFileSize(input.path, input.size);
   }
 
   async putFile(caller: Caller, entry: FileEntry): Promise<RpcResult<FilesSummary>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
-    const r = this.item.putFile(caller.by, entry);
+    const r = this.item.putFile(this.by(caller), entry);
     if (r.ok) await this.pushIndexNow();
     return r;
   }
 
   async deleteFile(caller: Caller, path: string): Promise<RpcResult<FilesSummary>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, { owner: true, write: true });
+    const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
-    const r = this.item.deleteFile(caller.by, path);
+    const r = this.item.deleteFile(this.by(caller), path);
     if (r.ok) await this.pushIndexNow();
     return r;
   }
@@ -361,7 +401,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!fc) return errorResponse("bad_request", "missing item context");
     // Check access before reading a body, so strangers can't make us buffer one.
     await this.warm(fc.caller.grant);
-    const pre = this.check(fc.caller.grant, { write: isWriteRequest(request.method, fc.target) });
+    const pre = this.check(fc.caller.grant, isWriteRequest(request.method, fc.target) ? WRITE : ANY);
     if (!pre.ok) return errorResponse(pre.error.code, pre.error.message, pre.error.details ? { details: pre.error.details } : undefined);
     const parsed = await parseFacadeRequest(request, fc.target, {
       textBytes: this.limits.bodyBytes,
@@ -375,8 +415,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   private serve(caller: Caller, op: FacadeOp, capExpiresAt: number | null): Response {
     const write = op.kind === "data_write" || op.kind === "text_put" || op.kind === "text_patch";
-    const c = this.check(caller.grant, { write });
+    const c = this.check(caller.grant, write ? WRITE : ANY);
     if (!c.ok) return errorResponse(c.error.code, c.error.message, c.error.details ? { details: c.error.details } : undefined);
+    const by = this.by(caller);
     const fail = (r: { error: { code: Parameters<typeof errorResponse>[0]; message: string; details?: Record<string, unknown> } }) =>
       errorResponse(r.error.code, r.error.message, r.error.details ? { details: r.error.details } : undefined);
 
@@ -388,17 +429,17 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
         return r.ok ? jsonResponse(r.value.value, { etag: dataEtag(r.value.dataRev), head: op.head }) : fail(r);
       }
       case "data_write": {
-        const r = this.item.writeData(caller.by, op.write);
+        const r = this.item.writeData(by, op.write);
         return r.ok ? jsonResponse(r.value, { etag: dataEtag(r.value.dataRev) }) : fail(r);
       }
       case "text_get":
         return textResponse(this.item.text(), textEtag(c.value.meta.textRev), op.head);
       case "text_put": {
-        const r = this.item.putText(caller.by, op.text, op.ifRev);
+        const r = this.item.putText(by, op.text, op.ifRev);
         return r.ok ? jsonResponse(r.value, { etag: textEtag(r.value.textRev) }) : fail(r);
       }
       case "text_patch": {
-        const r = this.item.patchText(caller.by, op.oldText, op.newText);
+        const r = this.item.patchText(by, op.oldText, op.newText);
         return r.ok ? jsonResponse(r.value, { etag: textEtag(r.value.textRev) }) : fail(r);
       }
       case "upgrade": {
@@ -410,7 +451,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
         const att: SocketAttachment = {
           protocol: op.protocol,
           peerId: crypto.randomUUID().replace(/-/g, "").slice(0, 12),
-          by: caller.by,
+          by,
           basis: c.value.basis,
           role: c.value.access.role,
           write: c.value.access.write,
@@ -528,6 +569,10 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     else void this.ctx.storage.setAlarm(Math.min(...times));
   }
 }
+
+/** What a creator (or anyone managing sharing) sees. */
+const OWNER_ACCESS = { role: "owner", write: true } as const;
+const NO_TOKENS: ShareTokens = { viewToken: null, editToken: null };
 
 /** Whether a facade request writes (so the early access check needs write access). */
 function isWriteRequest(method: string, target: ItemFetchTarget): boolean {

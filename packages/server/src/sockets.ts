@@ -354,8 +354,8 @@ export class SocketHub implements Broadcaster {
   }
 
   /**
-   * Re-resolves one socket's access. Returns false when it was closed. A basis
-   * either keeps its role or loses access (access.ts), so nothing is downgraded.
+   * Re-resolves one socket's access. Returns false when it was closed. Cap and
+   * link bases either keep their role or lose access (access.ts).
    */
   private refence(ws: WebSocket, att: SocketAttachment, meta: ItemMeta): boolean {
     const access = accessForBasis(meta, att.basis);
@@ -364,6 +364,8 @@ export class SocketHub implements Broadcaster {
       return false;
     }
     att.accessVersion = access.accessVersion;
+    att.role = access.role;
+    att.write = access.write;
     ws.serializeAttachment(att);
     return true;
   }
@@ -434,7 +436,8 @@ export class SocketHub implements Broadcaster {
     return this.sockets("json", except).flatMap((ws) => {
       const att = ws.deserializeAttachment() as SocketAttachment | null;
       if (!att) return [];
-      return [{ id: att.peerId, actor: att.by.actor, role: att.role, state: this.presence.get(att.peerId) ?? att.presence ?? {} }];
+      const state = this.presence.get(att.peerId) ?? att.presence ?? {};
+      return [{ id: att.peerId, actor: att.by.actor, ...(att.by.name ? { name: att.by.name } : {}), role: att.role, state }];
     });
   }
 

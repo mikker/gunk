@@ -23,6 +23,7 @@ import {
 } from "@gunk/shared";
 import { bodyText, decodeYMessage, encodeAwareness, encodeAwarenessFrame, encodeStep1, encodeStep2, encodeUpdate, decodeAwareness } from "./body";
 import type { ItemDO } from "./item-do";
+import { SCHEMA_VERSION } from "./store";
 
 const key = await importSigningKey(env.SIGNING_KEY);
 /** A personal item of the legacy owner, as every item was before PLAN-AUTH. */
@@ -505,8 +506,11 @@ describe("access and fencing", () => {
     expect(value(await stub.openCapability(ro, "read")).accessVersion).toBe(m.accessVersion);
     const edit = linkCaller(m.editToken!.split(".")[1]!);
     expect(code(await stub.writeData(edit, { op: { op: "set", path: "/a", value: 1 } }))).toBe("ok");
-    expect(code(await stub.getMeta(edit))).toBe("forbidden");
+    // Any role reads the meta, but only those who manage sharing see the links.
+    expect(value(await stub.getMeta(edit))).toMatchObject({ viewToken: null, editToken: null });
     expect(code(await stub.delete(edit))).toBe("forbidden");
+    expect(code(await stub.patchMeta(edit, { title: "x" }))).toBe("forbidden");
+    expect(code(await stub.patchMeta(capCaller("write", m.accessVersion), { title: "x" }))).toBe("forbidden");
     expect(code(await stub.writeData(capCaller("read", m.accessVersion), { op: { op: "set", path: "/a", value: 1 } }))).toBe("read_only");
     const auth = value(await stub.authorize(edit.grant));
     expect(auth).toMatchObject({ role: "edit", write: true, fileCount: 0, hasIndexHtml: false });
@@ -655,7 +659,7 @@ describe("index excerpt", () => {
     value(await stub.getMeta(owner)); // wakes it
     await runDurableObjectAlarm(stub); // unless it already fired on its own (then it may still be running)
     expect(await rowWhen(id, (r) => r.metaVersion === 2)).toMatchObject({ excerpt: "new body" });
-    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(2);
+    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(SCHEMA_VERSION);
     expect(await outbox(stub)).toEqual([]);
   });
 
@@ -1026,5 +1030,147 @@ describe("review: index outbox and data root", () => {
     sock.ws.send(JSON.stringify({ type: "op", id: "r2", op: "set", path: "", value: { fresh: true }, ifRev: 1 }));
     await until(() => json(sock).some((m) => m.type === "ack"));
     expect(value(await stub.getData(owner, "")).value).toEqual({ fresh: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Users and teams (PLAN-AUTH)
+
+describe("users and teams", () => {
+  const T = "team_01jzzzzzzzzzzzzzzzzzzzzzzz";
+  const user = (uid: string | null, teams: Record<string, "owner" | "member"> = {}, scope: "rw" | "ro" = "rw", name?: string): Caller => ({
+    grant: { kind: "user", uid, admin: false, teams, scope },
+    by: { actor: uid ? `user:${uid}` : "token:bot", ...(name ? { name } : {}) },
+  });
+  const alice = user("usr_0aaaaaaaaaaaaaaaaaaaaaaaaa", {}, "rw", "Alice");
+  const member = user("usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", { [T]: "member" }, "rw", "Mo");
+  const teamOwner = user("usr_0ccccccccccccccccccccccccc", { [T]: "owner" }, "rw", "Lee");
+  const stranger = user("usr_0sssssssssssssssssssssssss", {}, "rw", "Sam");
+  const bot = user(null, { [T]: "member" });
+  const outbox = (stub: Stub) =>
+    inDO(stub, (_i, state) => state.storage.sql.exec<{ kind: string }>("SELECT kind FROM outbox ORDER BY kind").toArray().map((r) => r.kind));
+  const aliceItem = (over: Partial<CreateItemInput> = {}) =>
+    newItem({ ownerId: "usr_0aaaaaaaaaaaaaaaaaaaaaaaaa", teamId: null, teamAccess: "none", orgAccess: "none", by: alice.by, ...over });
+
+  test("a private item is not_found to other members, and to team owners", async () => {
+    const { stub } = await aliceItem({ teamId: T });
+    expect(code(await stub.getMeta(stranger))).toBe("not_found");
+    expect(code(await stub.getMeta(member))).toBe("not_found");
+    expect(code(await stub.getMeta(teamOwner))).toBe("not_found");
+    expect(code(await stub.openCapability(stranger, "read"))).toBe("not_found");
+    expect(value(await stub.getItem(alice, { body: false, data: false })).access).toMatchObject({ role: "owner", write: true, member: true });
+  });
+
+  test("method needs: members write but don't share or delete; read access can't write", async () => {
+    const { stub } = await aliceItem({ teamId: T, teamAccess: "write", orgAccess: "read" });
+    const snap = value(await stub.getItem(member, { body: false, data: false }));
+    expect(snap.access).toMatchObject({ role: "edit", write: true, member: true });
+    expect(snap.meta).toMatchObject({ viewToken: null, editToken: null });
+    expect(code(await stub.patchMeta(member, { title: "by Mo" }))).toBe("ok");
+    expect(code(await stub.putText(member, { text: "hi", ifRev: 0 }))).toBe("ok");
+    expect(code(await stub.share(member, { orgAccess: "write" }))).toBe("forbidden");
+    expect(code(await stub.delete(member))).toBe("forbidden");
+    expect(code(await stub.putText(stranger, { text: "no", ifRev: 1 }))).toBe("read_only");
+    expect(code(await stub.patchMeta(stranger, { title: "no" }))).toBe("read_only");
+    // The team owner manages it (U3): shares, and sees the links.
+    expect(code(await stub.share(teamOwner, { linkAccess: "read" }))).toBe("ok");
+    expect(value(await stub.getMeta(teamOwner)).viewToken).not.toBeNull();
+  });
+
+  test("team service tokens act in their team only and can't open capabilities", async () => {
+    const { stub } = await newItem({ ownerId: null, teamId: T, teamAccess: "write", orgAccess: "write", by: bot.by });
+    expect(value(await stub.getItem(bot, { body: false, data: false })).access.role).toBe("edit");
+    expect(code(await stub.openCapability(bot, "read"))).toBe("forbidden");
+    const other = user(null, { team_01jyyyyyyyyyyyyyyyyyyyyyyy: "member" });
+    expect(code(await stub.getMeta(other))).toBe("not_found");
+  });
+
+  test("openCapability returns the caller's role, lowered to view for read", async () => {
+    const { stub } = await aliceItem({ teamId: T, teamAccess: "write" });
+    expect(value(await stub.openCapability(member, "write")).role).toBe("edit");
+    expect(value(await stub.openCapability(member, "read")).role).toBe("view");
+    expect(value(await stub.openCapability(alice, "write")).role).toBe("owner");
+    const { stub: ro } = await aliceItem({ orgAccess: "read" });
+    expect(code(await ro.openCapability(stranger, "write"))).toBe("read_only");
+  });
+
+  test("share: invariants, one accessVersion bump, cap sockets fenced, link sockets kept", async () => {
+    const { id, stub } = await aliceItem({ linkAccess: "read" });
+    const m = value(await stub.getMeta(alice));
+    expect(code(await stub.share(alice, { ownerId: null }))).toBe("bad_request");
+    expect(code(await stub.share(alice, { teamAccess: "read" }))).toBe("bad_request");
+
+    const cap = await connect(stub, id, { grant: { kind: "cap", uid: "usr_0aaaaaaaaaaaaaaaaaaaaaaaaa", role: "owner", accessVersion: m.accessVersion }, by: { actor: "user:usr_0aaaaaaaaaaaaaaaaaaaaaaaaa" } }, "ws");
+    const link = await connect(stub, id, linkCaller(m.viewToken!.split(".")[1]!), "ws");
+    const r = value(await stub.share(alice, { teamId: T, teamAccess: "read", orgAccess: "read" }));
+    expect(r.meta).toMatchObject({ teamId: T, teamAccess: "read", orgAccess: "read", accessVersion: m.accessVersion + 1, metaVersion: m.metaVersion + 1 });
+    expect((await cap.closed).code).toBe(CLOSE.forbidden);
+    await new Promise((res) => setTimeout(res, 50));
+    expect(link.closeCode()).toBeNull();
+    expect(value(await stub.getItem(member, { body: false, data: false })).access.role).toBe("view");
+
+    // The same values again: no change, no bump.
+    expect(value(await stub.share(alice, { teamAccess: "read" })).meta.accessVersion).toBe(m.accessVersion + 1);
+
+    // Hand it to the team: Alice loses it (no team membership), the team owner manages it.
+    const handed = value(await stub.share(alice, { ownerId: null }));
+    expect(handed.meta.ownerId).toBeNull();
+    expect(handed.tokens).toEqual({ viewToken: null, editToken: null });
+    expect(code(await stub.getMeta(alice))).toBe("ok"); // org read
+    expect(value(await stub.getItem(teamOwner, { body: false, data: false })).access.role).toBe("owner");
+
+    // Leaving the team drops team access with it; a team-owned item can't leave.
+    expect(code(await stub.share(teamOwner, { teamId: null }))).toBe("bad_request");
+    const back = value(await stub.share(teamOwner, { ownerId: "usr_0ccccccccccccccccccccccccc", teamId: null }));
+    expect(back.meta).toMatchObject({ ownerId: "usr_0ccccccccccccccccccccccccc", teamId: null, teamAccess: "none" });
+    expect((await index().row(id))).toMatchObject({ ownerId: "usr_0ccccccccccccccccccccccccc", teamId: null, teamAccess: "none", orgAccess: "read" });
+  });
+
+  test("names: users' names are remembered and fill in caps, history and presence", async () => {
+    const { id, stub } = await aliceItem({ teamId: T, teamAccess: "write" });
+    const opened = value(await stub.openCapability(member, "write"));
+    const capMo: Caller = { grant: { kind: "cap", uid: "usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", role: opened.role, accessVersion: opened.accessVersion }, by: { actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm" } };
+    const sock = await connect(stub, id, capMo, "ws", "?subscribe=presence");
+    const hello = await until(() => json(sock).find((x) => x.type === "hello"));
+    expect(hello.type === "hello" && hello.peers).toEqual([expect.objectContaining({ actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", name: "Mo", role: "edit" })]);
+    value(await stub.putText(capMo, { text: "from Mo", ifRev: 0 }));
+    const m = value(await stub.getMeta(alice));
+    expect(m.updatedBy).toMatchObject({ actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", name: "Mo" });
+    // Force a snapshot attributed to Mo, then read the names back.
+    await inDO(stub, (i) => {
+      Object.assign(i.limits, { historyIntervalMs: 0 });
+      value(i.item.putText({ actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm" }, "again", 1));
+    });
+    const h = value(await stub.listHistory(alice));
+    expect(h.some((e) => e.actor === "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm" && e.actorName === "Mo")).toBe(true);
+    sock.ws.close();
+  });
+
+  test("a schema 2 item gets the people table on wake, without an index push", async () => {
+    const { stub } = await aliceItem();
+    await inDO(stub, (_i, state) => {
+      state.storage.sql.exec("DROP TABLE people");
+      state.storage.sql.exec("UPDATE schema_info SET version = 2");
+      state.storage.sql.exec("DELETE FROM outbox");
+    });
+    await evictDurableObject(stub);
+    expect(value(await stub.openCapability(alice, "read")).role).toBe("view");
+    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(3);
+    expect(await outbox(stub)).toEqual([]);
+    expect(await inDO(stub, (i) => i.item.personName("usr_0aaaaaaaaaaaaaaaaaaaaaaaaa"))).toBe("Alice");
+  });
+
+  test("a legacy meta (no ownerId) reads as the legacy owner's private item", async () => {
+    const { stub } = await newItem();
+    await inDO(stub, (_i, state) => {
+      const row = state.storage.sql.exec<{ json: string }>("SELECT json FROM meta").one();
+      const { ownerId: _o, teamId: _t, teamAccess: _a, orgAccess: _g, ...legacy } = JSON.parse(row.json);
+      state.storage.sql.exec("UPDATE meta SET json = ?", JSON.stringify(legacy));
+    });
+    await evictDurableObject(stub);
+    expect(value(await stub.getMeta(owner))).toMatchObject(PRIVATE);
+    expect(code(await stub.getMeta(stranger))).toBe("not_found");
+    const legacyOwner = user(LEGACY_OWNER_ID);
+    expect(value(await stub.getItem(legacyOwner, { body: false, data: false })).access.role).toBe("owner");
   });
 });

@@ -13,8 +13,11 @@
 import { LEGACY_OWNER_ID, type FileEntry, type FilesSummary, type ItemMeta } from "@gunk/shared";
 import { chunkBytes, concatBytes } from "./data";
 
-/** 2: index rows carry the body excerpt; migrate() queues a re-push for items made before. */
-export const SCHEMA_VERSION = 2;
+/**
+ * 2: index rows carry the body excerpt; migrate() queues a re-push for items made before.
+ * 3: the `people` table (PLAN-AUTH §1.3): display names of users seen here. No data to move.
+ */
+export const SCHEMA_VERSION = 3;
 
 type Sql = SqlStorage;
 type Value = ArrayBuffer | string | number | null;
@@ -68,6 +71,7 @@ export function createSchema(sql: Sql): void {
     `CREATE TABLE IF NOT EXISTS outbox (kind TEXT PRIMARY KEY, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
       next_at INTEGER NOT NULL)`,
   );
+  createPeople(sql);
   run(sql, `CREATE TABLE IF NOT EXISTS schema_info (version INTEGER NOT NULL)`);
   run(sql, `DELETE FROM schema_info`);
   run(sql, `INSERT INTO schema_info (version) VALUES (?)`, SCHEMA_VERSION);
@@ -83,6 +87,7 @@ export function migrate(sql: Sql, live: boolean, now: number): boolean {
   if (v === 0 || v >= SCHEMA_VERSION) return false;
   const queue = v < 2 && live;
   if (queue) markOutbox(sql, "index_body", now);
+  if (v < 3) createPeople(sql);
   run(sql, "UPDATE schema_info SET version = ?", SCHEMA_VERSION);
   return queue;
 }
@@ -110,6 +115,28 @@ export function normalizeMeta(m: StoredMeta): ItemMeta {
 
 export function writeMeta(sql: Sql, meta: ItemMeta): void {
   run(sql, "INSERT INTO meta (id, json) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET json = excluded.json", JSON.stringify(meta));
+}
+
+// ---------------------------------------------------------------------------
+// people: the display names of users who opened capabilities or wrote here, so
+// cap sockets and history show names without asking IndexDO (PLAN-AUTH §3.3)
+
+function createPeople(sql: Sql): void {
+  run(sql, `CREATE TABLE IF NOT EXISTS people (uid TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL)`);
+}
+
+export function getPersonName(sql: Sql, uid: string): string | null {
+  return sql.exec<{ name: string }>("SELECT name FROM people WHERE uid = ?", uid).toArray()[0]?.name ?? null;
+}
+
+export function putPersonName(sql: Sql, uid: string, name: string, now: number): void {
+  run(
+    sql,
+    "INSERT INTO people (uid, name, updated_at) VALUES (?, ?, ?) ON CONFLICT (uid) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+    uid,
+    name,
+    now,
+  );
 }
 
 // ---------------------------------------------------------------------------

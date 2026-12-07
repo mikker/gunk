@@ -5,6 +5,7 @@
 
 import * as Y from "yjs";
 import {
+  actorUserId,
   err,
   fromUtf8,
   INDEXED_FIELDS,
@@ -60,6 +61,9 @@ export const INDEX_RETRY_MS = 30_000;
  */
 export const INDEX_EDIT_PUSH_MS = 5_000;
 
+/** The meta fields whose change bumps accessVersion (PLAN-AUTH A5). */
+const ACCESS_FIELDS = ["linkAccess", "viewTokenGen", "editTokenGen", "ownerId", "teamId", "teamAccess", "orgAccess"] as const satisfies readonly (keyof ItemMeta)[];
+
 type YStats = { snapshotBytes: number; rows: number; bytes: number };
 
 export class Item {
@@ -91,6 +95,7 @@ export class Item {
   /** Forget everything in memory (after deleteAll). */
   reset(): void {
     this.metaCache = null;
+    this.people.clear();
     this.ydoc?.destroy();
     this.ydoc = null;
     this.dataCache = null;
@@ -264,17 +269,31 @@ export class Item {
     return ok(next);
   }
 
-  /** Returns the new meta and whether access changed (the caller fences sockets). */
-  share(by: Attribution, input: ShareInput, now: number): { meta: ItemMeta; accessChanged: boolean } {
+  /**
+   * One sharing change (links, rotation, owner, team, team and org access), one
+   * accessVersion bump. Returns the new meta and whether access changed (the
+   * caller fences sockets). bad_request when the result would break the
+   * invariants: ownerId null needs a team; no team means teamAccess "none".
+   */
+  share(by: Attribution, input: ShareInput, now: number): RpcResult<{ meta: ItemMeta; accessChanged: boolean }> {
     const meta = this.meta()!;
     const next: ItemMeta = { ...meta, linkAccess: input.linkAccess ?? meta.linkAccess };
     if (input.rotate === "view" || input.rotate === "both") next.viewTokenGen += 1;
     if (input.rotate === "edit" || input.rotate === "both") next.editTokenGen += 1;
-    const accessChanged =
-      next.linkAccess !== meta.linkAccess || next.viewTokenGen !== meta.viewTokenGen || next.editTokenGen !== meta.editTokenGen;
-    if (!accessChanged) return { meta, accessChanged };
+    if (input.ownerId !== undefined) next.ownerId = input.ownerId;
+    if (input.teamId !== undefined) {
+      next.teamId = input.teamId;
+      // Leaving a team drops its access unless the caller says otherwise (and that is refused below).
+      if (input.teamId === null && input.teamAccess === undefined) next.teamAccess = "none";
+    }
+    if (input.teamAccess !== undefined) next.teamAccess = input.teamAccess;
+    if (input.orgAccess !== undefined) next.orgAccess = input.orgAccess;
+    if (next.ownerId === null && next.teamId === null) return err("bad_request", "a team-owned item needs a team");
+    if (next.teamId === null && next.teamAccess !== "none") return err("bad_request", "teamAccess needs a team");
+    const accessChanged = ACCESS_FIELDS.some((f) => next[f] !== meta[f]);
+    if (!accessChanged) return ok({ meta, accessChanged });
     next.accessVersion += 1;
-    return { meta: this.saveMeta(meta, this.touched(next, by, now), now), accessChanged };
+    return ok({ meta: this.saveMeta(meta, this.touched(next, by, now), now), accessChanged });
   }
 
   /** Tombstones the item (PLAN §3.1 "Deletion and expiry: one path"). Idempotent. */
@@ -472,15 +491,45 @@ export class Item {
     store.deleteHistory(this.sql, prune);
   }
 
+  /** The entries, newest first, with the display names of the people in the `people` table. */
   listHistory(): HistoryEntry[] {
-    return store.listHistoryRows(this.sql).map((r) => ({
-      id: r.id,
-      createdAt: new Date(r.createdAt).toISOString(),
-      actor: r.actor,
-      textRev: r.textRev,
-      dataRev: r.dataRev,
-      preview: r.preview,
-    }));
+    const names = new Map<string, string | null>();
+    const nameOf = (actor: string): string | null => {
+      const uid = actorUserId(actor);
+      if (!uid) return null;
+      if (!names.has(uid)) names.set(uid, this.personName(uid));
+      return names.get(uid)!;
+    };
+    return store.listHistoryRows(this.sql).map((r) => {
+      const actorName = nameOf(r.actor);
+      return {
+        id: r.id,
+        createdAt: new Date(r.createdAt).toISOString(),
+        actor: r.actor,
+        ...(actorName ? { actorName } : {}),
+        textRev: r.textRev,
+        dataRev: r.dataRev,
+        preview: r.preview,
+      };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // people (PLAN-AUTH §3.3)
+
+  private people = new Map<string, string | null>();
+
+  /** The display name last seen for `uid` here, or null. */
+  personName(uid: string): string | null {
+    if (!this.people.has(uid)) this.people.set(uid, store.getPersonName(this.sql, uid));
+    return this.people.get(uid)!;
+  }
+
+  /** Remembers a user's display name. Writes only when it changed. */
+  rememberPerson(uid: string, name: string, now = Date.now()): void {
+    if (this.personName(uid) === name) return;
+    store.putPersonName(this.sql, uid, name, now);
+    this.people.set(uid, name);
   }
 
   /** Writes the entry's state as a new state: body diffed in, data replaced, both revs bumped. */
