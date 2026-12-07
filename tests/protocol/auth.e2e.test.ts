@@ -220,6 +220,19 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
     expect(snap.access).toMatchObject({ role: "owner", write: true, member: true });
   });
 
+  test("U1 needs admin scope: an admin's rw and ro tokens are plain members", async () => {
+    // usr_owner (an admin) mints its own tokens with the bootstrap token: no sign-up, so the login limiter is spared.
+    const token = async (scope: "rw" | "ro" | "admin") =>
+      new Api(base, (await admin.json<{ token: string }>("POST", "/api/tokens", { name: `u1-${scope}-${rand()}`, scope })).token);
+    for (const scope of ["rw", "ro"] as const) {
+      const t = await token(scope);
+      expect(await errorCode(t, "GET", item(alicePrivate.id))).toMatchObject({ status: 404, code: "not_found" });
+      expect(await status(t, "GET", "/api/items?scope=all")).toBe(403);
+    }
+    expect(await status(await token("rw"), "DELETE", item(alicePrivate.id))).toBe(404);
+    expect(await status(await token("admin"), "GET", item(alicePrivate.id))).toBe(200);
+  });
+
   test("U5 team read: members view; can't write; outsiders 404", async () => {
     const snap = await bob.api.json("GET", `${item(teamRead.id)}?body=0&data=0`);
     expect(snap.access).toMatchObject({ role: "view", write: false });
@@ -282,6 +295,48 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
     expect(await status(bob.session, "POST", "/api/tokens", { name: `svc-${R}`, scope: "rw", teamId: design.id })).toBe(403);
   });
 
+  test("team service tokens: no unreachable items; archiving the team stops them", async () => {
+    const t = teamOf(await admin.json("POST", "/api/teams", { slug: `bots-${R}`, name: "Bots" }));
+    expect(await status(admin, "PUT", `/api/teams/${t.id}/members/${alice.id}`, { role: "owner" })).toBe(200);
+    const svc = await alice.session.token("rw", { teamId: t.id });
+    expect(await errorCode(svc, "POST", "/api/items", { title: "x", teamAccess: "none" })).toMatchObject({ status: 400, code: "bad_request" });
+    expect(await create(svc, { teamAccess: "read" })).toMatchObject({ ownerId: null, teamId: t.id, teamAccess: "read" });
+    expect(await status(alice.session, "PATCH", `/api/teams/${t.id}`, { archived: true })).toBe(200);
+    // Within principalCacheMs (15 s) on every isolate; at once on the one that archived it.
+    await until(async () => (await status(svc, "GET", "/api/items")) === 401, 20_000, "the team token to stop");
+    expect(await status(svc, "POST", "/api/items", { title: "x" })).toBe(401);
+  }, 30_000);
+
+  test("`gunk push` and `gunk new --template` with a team token: done, without an owner link", async () => {
+    const svc = await alice.session.token("rw", { teamId: design.id });
+    const work = await mkdtemp(join(tmpdir(), "gunk-team-push-"));
+    const cli = join(import.meta.dir, "../../packages/cli/src/main.ts");
+    const env = { ...process.env, GUNK_CONFIG: join(work, "config.json"), GUNK_NO_UPDATE_NOTICE: "1", GUNK_URL: base, GUNK_TOKEN: svc.token };
+    const gunk = async (args: string[]) => {
+      const p = Bun.spawn(["bun", cli, ...args], { env, stdout: "pipe", stderr: "pipe" });
+      const timer = setTimeout(() => p.kill(9), 30_000);
+      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+      clearTimeout(timer);
+      return { out, err, code };
+    };
+    try {
+      await Bun.write(join(work, "site", "index.html"), "<!doctype html><title>bot</title>");
+      const pushed = await gunk(["push", join(work, "site"), "--json"]);
+      expect(pushed.code, pushed.err).toBe(0);
+      const p = JSON.parse(pushed.out);
+      expect(p).toMatchObject({ created: true, ownerUrl: null, item: { ownerId: null, teamId: design.id } });
+      const human = await gunk(["push", join(work, "site"), "--id", p.id]);
+      expect(human.code, human.err).toBe(0);
+      expect(human.out).toContain(p.id);
+      expect(human.out).not.toContain("open:");
+      const made = await gunk(["new", "--template", "canvas", `bot canvas ${R}`, "--json"]);
+      expect(made.code, made.err).toBe(0);
+      expect(JSON.parse(made.out)).toMatchObject({ template: "canvas", ownerUrl: null, item: { teamId: design.id } });
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   test("moving items: to a team the caller is in, to its team, to another user", async () => {
     const it = await create(carol.api, { title: `move ${R}` });
     // Carol isn't in design.
@@ -293,6 +348,14 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
     const given = await alice.api.json("POST", `${item(other.id)}/share`, { ownerId: bob.id });
     expect(given.item.ownerId).toBe(bob.id);
     expect(await status(alice.api, "GET", item(other.id))).toBe(404);
+  });
+
+  test("a team owner manages a member's team-shared item but can't take it over", async () => {
+    const it = await create(bob.api, { title: `bob's ${R}`, teamId: design.id, teamAccess: "read" });
+    expect(await status(alice.api, "POST", `${item(it.id)}/share`, { teamAccess: "write" })).toBe(200);
+    expect(await errorCode(alice.api, "POST", `${item(it.id)}/share`, { ownerId: alice.id })).toMatchObject({ status: 403 });
+    expect(await errorCode(alice.api, "POST", `${item(it.id)}/share`, { ownerId: null })).toMatchObject({ status: 403 });
+    expect((await admin.json("POST", `${item(it.id)}/share`, { ownerId: alice.id })).item.ownerId).toBe(alice.id);
   });
 
   describe("listing", () => {
@@ -420,6 +483,23 @@ describe.skipIf(!LANDED)("teams and guards", () => {
   });
 });
 
+/** A member who moved their email to a new hire's address (PATCH /api/me): the GitHub tests check it captures nothing. */
+let squatter: Person | null = null;
+const newhire = `newhire-${R}@corp.test`;
+
+describe.skipIf(!LANDED)("PATCH /api/me", () => {
+  test("a token renames, but email and password changes need the browser (and the current password)", async () => {
+    const p = await invitePerson(admin, { name: "Mia" });
+    expect(await status(p.api, "PATCH", "/api/me", { name: "Mia T" })).toBe(200);
+    const moved = newhire;
+    expect(await errorCode(p.api, "PATCH", "/api/me", { email: moved, currentPassword: p.password })).toMatchObject({ status: 403 });
+    expect(await errorCode(p.api, "PATCH", "/api/me", { password: { current: p.password, next: "a token's password" } })).toMatchObject({ status: 403 });
+    expect(await status(p.session, "PATCH", "/api/me", { email: moved })).toBe(403);
+    expect((await p.session.json("PATCH", "/api/me", { email: moved, currentPassword: p.password })).user.email).toBe(moved);
+    squatter = p;
+  });
+});
+
 describe.skipIf(!LANDED)("the device flow", () => {
   async function start(): Promise<{ deviceCode: string; userCode: string; verificationUrl: string; interval: number; expiresIn: number }> {
     const res = await fetch(`${base}/api/auth/device`, {
@@ -450,9 +530,12 @@ describe.skipIf(!LANDED)("the device flow", () => {
     // Without `approve` it's a peek, for the approval page.
     const peek = await bob.session.json("POST", "/api/auth/device/approve", { userCode: d.userCode.toLowerCase() });
     expect(peek.device).toMatchObject({ userCode: d.userCode, clientName: `e2e ${R}`, status: "pending" });
-    // A read-only token can't approve.
-    const ro = await bob.session.token("ro");
-    expect(await status(ro, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toBe(403);
+    // Tokens can't approve (or even peek): only a browser session mints a token.
+    for (const scope of ["rw", "ro"] as const) {
+      const token = await bob.session.token(scope);
+      expect(await errorCode(token, "POST", "/api/auth/device/approve", { userCode: d.userCode })).toMatchObject({ status: 403 });
+      expect(await errorCode(token, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toMatchObject({ status: 403 });
+    }
     expect(await status(bob.session, "POST", "/api/auth/device/approve", { userCode: d.userCode, approve: true })).toBe(200);
     // Wait out a possible slow_down from polling twice within the interval.
     const done = await until(async () => {
@@ -568,6 +651,26 @@ describe.skipIf(!GITHUB)("GitHub sign-in (fake GitHub)", () => {
     const s = await githubFlow(base, sneaky);
     expect(s.session).toBeNull();
     expect(errorOf(s.location)).toBe("not_invited");
+  });
+
+  test("a passwordless (GitHub) user's token can't set an email or a password", async () => {
+    const email = `nopw-${R}@e2e.test`;
+    const login = await ghUser("nopw", [{ email, verified: true }]);
+    const inv = await admin.json<{ url: string }>("POST", "/api/invites", {});
+    const r = await githubFlow(base, login, { query: { invite: inviteCode(inv.url) } });
+    const token = await r.session!.token("rw");
+    expect(await errorCode(token, "PATCH", "/api/me", { email: `taken-${R}@e2e.test` })).toMatchObject({ status: 403 });
+    expect(await errorCode(token, "PATCH", "/api/me", { password: { next: "set by a token!" } })).toMatchObject({ status: 403 });
+    expect((await r.session!.whoami()).user).toMatchObject({ email, hasPassword: false });
+  });
+
+  test("an email a member typed in doesn't capture that person's GitHub sign-in", async () => {
+    if (!squatter) throw new Error("needs the PATCH /api/me test, which moves a member to the new hire's email");
+    const login = await ghUser("newhire", [{ email: newhire, verified: true }]);
+    const r = await githubFlow(base, login);
+    expect(r.session).toBeNull();
+    expect(errorOf(r.location)).toBe("not_invited");
+    expect((await squatter.session.whoami()).user).toMatchObject({ email: newhire, identities: [] });
   });
 
   test("mode=link attaches GitHub to the signed-in user", async () => {
