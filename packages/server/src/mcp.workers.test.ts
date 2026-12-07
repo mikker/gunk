@@ -450,6 +450,25 @@ describe("tools", () => {
     expect(none).toMatchObject({ viewUrl: null, editUrl: null });
     await fails("item_share", { item: id, linkAccess: "public" }, "bad_request");
   });
+
+  it("team and org access: item_create, item_share and item_list take them", async () => {
+    const slug = uid("team").toLowerCase();
+    const t = await SELF.fetch(`${ORIGIN}/api/teams`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ADMIN}` },
+      body: JSON.stringify({ slug, name: "MCP team" }),
+    });
+    expect(t.status).toBe(201);
+    const created = await ok("item_create", { title: "Team doc", team: slug, orgAccess: "read" });
+    expect(created).toMatchObject({ ownerId: "usr_owner", teamAccess: "write", orgAccess: "read" });
+    expect(created.teamId).toMatch(/^team_/);
+    const shared = await ok("item_share", { item: created.id, teamAccess: "read", orgAccess: "none" });
+    expect(shared).toMatchObject({ id: created.id, teamId: created.teamId, teamAccess: "read", orgAccess: "none", linkAccess: "none" });
+    const listed = await ok("item_list", { team: slug, scope: "team" });
+    expect(listed.items).toMatchObject([{ id: created.id, team: slug, owner: "Owner", teamAccess: "read" }]);
+    await fails("item_create", { title: "x", team: "no-such-team" }, "not_found");
+    await fails("item_share", { item: created.id, orgAccess: "everyone" }, "bad_request");
+  });
 });
 
 describe("token scopes", () => {

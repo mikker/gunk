@@ -13,7 +13,7 @@ import {
   type ErrorCode,
   type FileEntry,
   type HttpMethod,
-  type IndexRow,
+  type ListRow,
   isErrorBody,
   normalizeFilePath,
   type OwnerItemMeta,
@@ -61,6 +61,16 @@ const LINK_ACCESS = {
   enum: ["none", "read", "write"],
 } as const;
 
+const MEMBER_ACCESS = {
+  type: "string",
+  enum: ["none", "read", "write"],
+} as const;
+
+const TEAM = {
+  type: "string",
+  description: 'A team\'s slug (e.g. "design") or ID. You must be a member of it.',
+} as const;
+
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 export const TOOLS: readonly ToolDef[] = [
@@ -69,7 +79,7 @@ export const TOOLS: readonly ToolDef[] = [
     title: "Create an item",
     description: `Create a new item: a Markdown body and/or a JSON data document, with a title. Returns the new item's id (use it in later calls) and url, its page in the owner's dashboard. Give the url to the human.
 
-Items are private by default (linkAccess "none"). Set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit. Share those only when the human wants a public link.`,
+Items are private by default: only you (and admins) can open them. Inside the org, give access with team (file it in a team; its members can edit by default, see teamAccess) and orgAccess (everyone in the org). Outside it, set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit. Share by link only when the human wants a public link. A team token always creates items owned by its team.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -82,6 +92,9 @@ Items are private by default (linkAccess "none"). Set linkAccess "read" to get a
         },
         tags: { type: "array", items: { type: "string" }, description: "Tags, for filtering in item_list." },
         linkAccess: { ...LINK_ACCESS, description: 'Who can open it by link. Default "none" (owner only).' },
+        team: { ...TEAM, description: `${TEAM.description} The item is filed in that team.` },
+        teamAccess: { ...MEMBER_ACCESS, description: 'What the team\'s members get. Default "write" with a team.' },
+        orgAccess: { ...MEMBER_ACCESS, description: 'What everyone in the org gets. Default: the org\'s setting (usually "none").' },
         pinned: { type: "boolean", description: "Pin it (pinned items can't have a ttl)." },
         ttl: { type: "string", description: 'Delete it automatically after this long: "30m", "2h", "7d", "4w" (at most 365d).' },
       },
@@ -117,7 +130,7 @@ With a pointer, returns only that part of data (e.g. "/todos/t1") and its dataRe
     name: "item_list",
     title: "List items",
     description:
-      "List items, most recently updated first. Each row has the item's id, slug, title, tags and url (for the human). Pass the returned cursor to get the next page; a null cursor means there are no more.",
+      "List items you can open, most recently updated first. Each row has the item's id, slug, title, tags, owner, team, access and url (for the human). Pass the returned cursor to get the next page; a null cursor means there are no more.",
     inputSchema: {
       type: "object",
       properties: {
@@ -125,6 +138,12 @@ With a pointer, returns only that part of data (e.g. "/todos/t1") and its dataRe
         tag: { type: "string", description: "Only items with this tag." },
         linkAccess: { ...LINK_ACCESS, description: "Only items shared this way." },
         pinned: { type: "boolean", description: "Only pinned (true) or unpinned (false) items." },
+        scope: {
+          type: "string",
+          enum: ["visible", "mine", "team", "org", "all"],
+          description: 'Which items: "visible" (default) everything you can open, "mine" what you own, "team" your teams\' items, "org" items shared with the whole org, "all" every item (admins only).',
+        },
+        team: { ...TEAM, description: "Only this team's items." },
         limit: { type: "integer", minimum: 1, maximum: 200, description: "Page size. Default 50." },
         cursor: { type: "string", description: "The cursor from the previous page." },
       },
@@ -210,22 +229,27 @@ The content type comes from the file extension; contentType is used only when th
   },
   {
     name: "item_share",
-    title: "Share an item by link",
-    description: `Set who can open an item by link, and return the links:
-- "none": only the owner (links stop working).
-- "read": anyone with viewUrl can view it.
-- "write": anyone with viewUrl can view it, and anyone with editUrl can edit it.
-rotate ("view", "edit" or "both") replaces a link with a new one, so the old link stops working.
+    title: "Share an item",
+    description: `Change who can open an item. Only its owner (or a team owner, for team items) can. Absent fields stay as they are.
+Inside the org:
+- team: file it in a team you belong to; teamAccess: what that team's members get ("none", "read", "write").
+- orgAccess: what everyone in the org gets.
+By link, for people outside:
+- linkAccess "none": links stop working; "read": anyone with viewUrl can view it; "write": anyone with editUrl can also edit it.
+- rotate ("view", "edit" or "both") replaces a link with a new one, so the old link stops working.
 
-Returns viewUrl and editUrl (null while inactive). They are for the human: show them. Only make an item public when the human asked for it.`,
+Returns the item's access and viewUrl and editUrl (null while inactive). They are for the human: show them. Only make an item public when the human asked for it.`,
     inputSchema: {
       type: "object",
       properties: {
         item: ITEM,
         linkAccess: LINK_ACCESS,
         rotate: { type: "string", enum: ["view", "edit", "both"], description: "Replace these links with new ones." },
+        team: TEAM,
+        teamAccess: MEMBER_ACCESS,
+        orgAccess: MEMBER_ACCESS,
       },
-      required: ["item", "linkAccess"],
+      required: ["item"],
       additionalProperties: false,
     },
     write: true,
@@ -268,7 +292,7 @@ const DATA_METHODS = new Map<string, HttpMethod>([
 async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promise<unknown> {
   switch (name) {
     case "item_create": {
-      const body = pick(a, ["title", "body", "data", "slug", "tags", "linkAccess", "pinned", "ttl"]);
+      const body = pick(a, ["title", "body", "data", "slug", "tags", "linkAccess", "team", "teamAccess", "orgAccess", "pinned", "ttl"]);
       const r = (await api(c, { name: "items.create" }, "POST", { json: body })) as {
         item: OwnerItemMeta;
         viewUrl: string | null;
@@ -305,7 +329,7 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
 
     case "item_list": {
       const query: Record<string, string> = {};
-      for (const k of ["q", "tag", "linkAccess", "cursor"] as const) {
+      for (const k of ["q", "tag", "linkAccess", "scope", "team", "cursor"] as const) {
         const v = str(a, k);
         if (v !== undefined) query[k] = v;
       }
@@ -313,13 +337,17 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       if (pinned !== undefined) query.pinned = String(pinned);
       const limit = int(a, "limit");
       if (limit !== undefined) query.limit = String(limit);
-      const r = (await api(c, { name: "items.list" }, "GET", { query })) as { items: IndexRow[]; cursor: string | null };
+      const r = (await api(c, { name: "items.list" }, "GET", { query })) as { items: ListRow[]; cursor: string | null };
       return {
         items: r.items.map((i) => ({
           id: i.id,
           slug: i.slug,
           title: i.title,
           tags: i.tags,
+          owner: i.ownerName,
+          team: i.teamSlug,
+          teamAccess: i.teamAccess,
+          orgAccess: i.orgAccess,
           linkAccess: i.linkAccess,
           pinned: i.pinned,
           expiresAt: i.expiresAt,
@@ -398,12 +426,24 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
 
     case "item_share": {
       const item = str(a, "item", true);
-      const r = (await api(c, { name: "item.share", item }, "POST", { json: pick(a, ["linkAccess", "rotate"]) })) as {
+      const r = (await api(c, { name: "item.share", item }, "POST", {
+        json: pick(a, ["linkAccess", "rotate", "team", "teamAccess", "orgAccess"]),
+      })) as {
         item: OwnerItemMeta;
         viewUrl: string | null;
         editUrl: string | null;
       };
-      return { id: r.item.id, linkAccess: r.item.linkAccess, viewUrl: r.viewUrl, editUrl: r.editUrl, url: dashboardUrl(c, r.item.id) };
+      const m = r.item;
+      return {
+        id: m.id,
+        teamId: m.teamId,
+        teamAccess: m.teamAccess,
+        orgAccess: m.orgAccess,
+        linkAccess: m.linkAccess,
+        viewUrl: r.viewUrl,
+        editUrl: r.editUrl,
+        url: dashboardUrl(c, m.id),
+      };
     }
   }
   throw new GunkError("not_found", `no tool named ${name}`);
@@ -415,6 +455,10 @@ function summary(c: Ctx, m: OwnerItemMeta) {
     slug: m.slug,
     title: m.title,
     tags: m.tags,
+    ownerId: m.ownerId,
+    teamId: m.teamId,
+    teamAccess: m.teamAccess,
+    orgAccess: m.orgAccess,
     linkAccess: m.linkAccess,
     pinned: m.pinned,
     expiresAt: m.expiresAt,
@@ -458,7 +502,9 @@ export function hint(tool: string, args: Record<string, unknown>, code: ErrorCod
   if (tool === "item_update_data" && code === "precondition_required") {
     return 'Replacing an object or the whole document needs ifRev (the dataRev from item_get). Or use op "merge" to change only some fields.';
   }
-  if (code === "not_found" && "item" in args) return "No such item. Check the ID or slug with item_list.";
+  if (code === "not_found" && "item" in args) return "No such item, or you can't open it. Check the ID or slug with item_list.";
+  if (code === "not_found" && "team" in args) return "No such team. Check its slug.";
+  if (code === "forbidden" && tool === "item_share") return "Only the item's owner (or an owner of its team) can change its sharing, and only into teams you belong to.";
   if (code === "gone") return "The item was deleted.";
   return undefined;
 }
