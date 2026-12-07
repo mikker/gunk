@@ -1,24 +1,31 @@
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
+import { ACCESS_FLAGS, ACCESS_HELP, createAccessInput, shareAccessInput } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
 import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
 import { bytes } from "../format";
 import { collectFiles, type LocalFile } from "../walk";
-import { lifecycleInput, urlLines } from "./items";
+import { lifecycleInput, sharedWith, urlLines } from "./items";
 
 const CONCURRENCY = 4;
 
 export const push: Command = {
   name: "push",
-  usage: "<file-or-dir> [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync] [--dry-run]",
+  usage:
+    "<file-or-dir> [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync] [--dry-run]\n" +
+    "       [--team <team>] [--team-access none|read|write] [--org-access none|read|write] [--private]",
   summary: "Upload a file or a folder (an HTML app, images, …) to an item; creates one without --id",
   help:
     "Overlays by default; --sync (folders only) also deletes remote files that aren't here, and lists them.\n" +
     "--dry-run lists what would be uploaded and deleted, and changes nothing. A folder's index.html is served at the item's URL.\n" +
-    "Skips .git, node_modules, .DS_Store, and symlinks that lead outside the folder.",
+    "Skips .git, node_modules, .DS_Store, and symlinks that lead outside the folder.\n" +
+    ACCESS_HELP +
+    "\nWith --id, --team/--team-access/--org-access change the item's sharing like `gunk share` (the default team isn't used).",
   flags: {
+    ...ACCESS_FLAGS,
+    private: { type: "boolean" },
     id: { type: "string" },
     title: { type: "string" },
     slug: { type: "string" },
@@ -40,6 +47,9 @@ export const push: Command = {
     const files = await collectFiles(target, { warn: (m) => ctx.warn(m) });
     if (files.length === 0) throw new UsageError(`nothing to push in ${target}`);
     const access = oneOf(ctx.args, ["none", "read", "write"] as const);
+    const priv = bool(ctx.args, "private");
+    if (priv && (access === "read" || access === "write")) throw new UsageError(`--private can't go with --${access}`);
+    if (priv && str(ctx.args, "id")) throw new UsageError("--private only applies when creating an item (use `gunk share` to change one)");
     const client = await ctx.client();
     const idArg = str(ctx.args, "id");
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -80,6 +90,7 @@ export const push: Command = {
       if (slug) input.slug = slug;
       const tags = strs(ctx.args, "tag");
       if (tags.length) input.tags = tags;
+      Object.assign(input, await createAccessInput(ctx, client));
       const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
       id = r.item.id;
       created = true;
@@ -104,15 +115,19 @@ export const push: Command = {
     }
 
     let item: OwnerItemMeta;
-    if (idArg && access) item = (await client.json<ShareResult>("POST", itemPath(id, "/share"), { json: { linkAccess: access } })).item;
-    else item = (await getItem(client, id)).item;
+    const members = idArg ? await shareAccessInput(ctx, client) : {};
+    if (idArg && (access || Object.keys(members).length)) {
+      const share = { ...members, ...(access ? { linkAccess: access } : {}) };
+      item = (await client.json<ShareResult>("POST", itemPath(id, "/share"), { json: share })).item;
+    } else item = (await getItem(client, id)).item;
     const urls = shareUrls(client.baseUrl, item);
     const open = await openCapability(client, id);
 
     const result = { id, created, item, files: uploaded, deleted, bytes: total, ownerUrl: open.url, ownerUrlExpiresAt: open.expiresAt, ...urls };
     ctx.result(result, () => [
       `${created ? "Created" : "Updated"} ${id}  ${item.title}: ${files.length} file${files.length === 1 ? "" : "s"}, ${bytes(total)}` +
-        (deleted.length ? `, ${deleted.length} deleted` : ""),
+        (deleted.length ? `, ${deleted.length} deleted` : "") +
+        sharedWith(item),
       ...deleted.map((p) => `deleted ${p}`),
       `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
       ...urlLines(urls),

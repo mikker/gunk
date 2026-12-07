@@ -132,10 +132,14 @@ test(
     // login with the owner password mints an API token and saves it
     const login = await ok(["login", base, "--password-stdin", "--name", "local", "--json"], { stdin: PASSWORD + "\n" });
     expect(login.json).toMatchObject({ name: "local", url: base, scope: "admin", default: true });
-    expect(login.json.actor).toStartWith("token:cli-");
+    // A server from before PLAN-AUTH names the token's actor; one after, the owner user it acts as.
+    expect(login.json.actor).toMatch(/^(token:cli-|user:usr_owner$)/);
     const config = await Bun.file(join(work, "config.json")).json();
     expect(config.default).toBe("local");
     expect(config.servers.local.token).toStartWith("gk_");
+    // whoami: the session behind the saved token
+    const me = await ok(["whoami", "--json"]);
+    expect(me.json).toMatchObject({ authenticated: true, scope: "admin", server: { name: "local", url: base } });
     // an existing token, from stdin
     const viaStdin = await ok(["login", base, "--token-stdin", "--name", "stdin", "--json"], { stdin: config.servers.local.token + "\n" });
     expect(viaStdin.json).toMatchObject({ name: "stdin", url: base, default: false });

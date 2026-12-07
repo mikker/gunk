@@ -1,6 +1,7 @@
 // Human output helpers.
 
 import type { OwnerItemMeta } from "@gunk/shared";
+import { audience } from "./access";
 
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -53,7 +54,10 @@ export function lifecycle(m: Pick<OwnerItemMeta, "pinned" | "expiresAt">): strin
 export function itemSummary(m: OwnerItemMeta): string[] {
   const lines = [`${m.title}  ${m.id}${m.slug ? `  (${m.slug})` : ""}`];
   if (m.tags.length) lines.push(`tags:    ${m.tags.join(", ")}`);
-  lines.push(`access:  ${m.linkAccess}   ${lifecycle(m)}`);
+  if (m.ownerId !== undefined) {
+    lines.push(`owner:   ${m.ownerId ?? "its team"}${m.teamId ? `   team ${m.teamId}` : ""}`);
+    lines.push(`shared:  ${audience(m)}   ${lifecycle(m)}`);
+  } else lines.push(`access:  ${m.linkAccess}   ${lifecycle(m)}`);
   lines.push(`revs:    text ${m.textRev}, data ${m.dataRev}`);
   lines.push(`files:   ${m.fileCount} (${bytes(m.totalBytes)})${m.hasIndexHtml ? ", has index.html" : ""}`);
   lines.push(`updated: ${relTime(m.updatedAt)} by ${m.updatedBy.actor}${m.updatedBy.harness ? ` via ${m.updatedBy.harness}` : ""}`);

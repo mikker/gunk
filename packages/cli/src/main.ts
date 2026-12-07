@@ -6,13 +6,17 @@ import { ApiError } from "./client";
 import { append, del, merge, set } from "./commands/data";
 import { history, restore } from "./commands/history";
 import { get, ls, newItem, pin, rm, templates } from "./commands/items";
+import { invite } from "./commands/invite";
 import { login } from "./commands/login";
 import { push } from "./commands/push";
 import { open, share } from "./commands/share";
+import { teams } from "./commands/teams";
 import { text } from "./commands/text";
+import { tokens } from "./commands/tokens";
 import { exportCmd, importCmd } from "./commands/transfer";
 import { update } from "./commands/update";
 import { watch } from "./commands/watch";
+import { config, whoami } from "./commands/whoami";
 import { VERSION } from "./build-info";
 import { type Command, Ctx, GLOBAL_FLAGS, type Io, processIo } from "./context";
 import { noticeEnabled, startNotice } from "./notice";
@@ -39,6 +43,11 @@ export const COMMANDS: Command[] = [
   exportCmd,
   importCmd,
   rm,
+  whoami,
+  teams,
+  invite,
+  tokens,
+  config,
   update,
 ];
 

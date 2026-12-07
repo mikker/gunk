@@ -1,7 +1,7 @@
 // ~/.config/gunk/config.json: named servers and a default.
 //
 //   { "default": "gunk.work",
-//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "gk_…" } } }
+//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "gk_…", "defaultTeam": "design" } } }
 //
 // GUNK_CONFIG overrides the path (tests use it); XDG_CONFIG_HOME is honoured.
 // GUNK_URL and GUNK_TOKEN override the resolved server.
@@ -10,7 +10,8 @@ import { chmod, mkdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-export type ServerEntry = { url: string; token: string };
+/** `defaultTeam`: the team slug (or ID) `new` and `push` file items in when no --team is given. */
+export type ServerEntry = { url: string; token: string; defaultTeam?: string };
 
 export type Config = {
   default?: string;
@@ -47,7 +48,8 @@ export function normalizeConfig(raw: unknown, path = "config"): Config {
     for (const [name, v] of Object.entries(rs as Record<string, unknown>)) {
       const s = v as Partial<ServerEntry> | null;
       if (!s || typeof s.url !== "string" || typeof s.token !== "string") throw new Error(`${path}: server "${name}" needs url and token`);
-      servers[name] = { url: s.url, token: s.token };
+      if (s.defaultTeam !== undefined && typeof s.defaultTeam !== "string") throw new Error(`${path}: server "${name}": "defaultTeam" must be a string`);
+      servers[name] = s.defaultTeam ? { url: s.url, token: s.token, defaultTeam: s.defaultTeam } : { url: s.url, token: s.token };
     }
   }
   const def = typeof o.default === "string" ? o.default : undefined;
@@ -81,14 +83,19 @@ export function defaultServerName(url: string): string {
   return new URL(url).host;
 }
 
-/** Adds or replaces a server. The first one, or one added with makeDefault, becomes the default. */
+/**
+ * Adds or replaces a server. The first one, or one added with makeDefault, becomes the default.
+ * Logging in again to the same URL keeps its defaultTeam unless `entry` sets one.
+ */
 export function addServer(config: Config, name: string, entry: ServerEntry, makeDefault = false): Config {
-  const servers = { ...config.servers, [name]: entry };
+  const prev = config.servers[name];
+  const keep = prev && prev.url === entry.url && prev.defaultTeam && entry.defaultTeam === undefined ? { defaultTeam: prev.defaultTeam } : {};
+  const servers = { ...config.servers, [name]: { ...entry, ...keep } };
   const def = makeDefault || !config.default || !config.servers[config.default] ? name : config.default;
   return { default: def, servers };
 }
 
-export type Resolved = { name: string | null; url: string; token: string };
+export type Resolved = { name: string | null; url: string; token: string; defaultTeam?: string };
 
 /**
  * The server to talk to.
@@ -104,33 +111,33 @@ export function resolveServer(config: Config, opts: { server?: string; env?: Env
   const env = opts.env ?? process.env;
   if (opts.server) {
     const named = config.servers[opts.server];
-    if (named) return checked(opts.server, named.url, named.token);
+    if (named) return checked(opts.server, named.url, named.token, named.defaultTeam);
     const url = safeNormalize(opts.server);
     const found = url ? Object.entries(config.servers).find(([, s]) => s.url === url) : undefined;
     if (!found) throw new Error(`no server named "${opts.server}" (see \`gunk login\`)`);
-    return checked(found[0], found[1].url, found[1].token);
+    return checked(found[0], found[1].url, found[1].token, found[1].defaultTeam);
   }
   if (env.GUNK_URL) {
     const url = normalizeUrl(env.GUNK_URL);
     if (env.GUNK_TOKEN) {
       const found = Object.entries(config.servers).find(([, s]) => s.url === url);
-      return checked(found?.[0] ?? null, url, env.GUNK_TOKEN);
+      return checked(found?.[0] ?? null, url, env.GUNK_TOKEN, found?.[1].defaultTeam);
     }
     const found = Object.entries(config.servers).find(([, s]) => s.url === url);
     if (!found) throw new Error(`no token for ${url}: set GUNK_TOKEN too, or run \`gunk login ${url}\``);
-    return checked(found[0], url, found[1].token);
+    return checked(found[0], url, found[1].token, found[1].defaultTeam);
   }
   const def = config.default ? config.servers[config.default] : undefined;
   if (!def) {
     if (env.GUNK_TOKEN) throw new Error("GUNK_TOKEN is set but no server is: set GUNK_URL too, or run `gunk login <url>`");
     throw new Error("not logged in: run `gunk login <url>`, or set GUNK_URL and GUNK_TOKEN");
   }
-  return checked(config.default!, def.url, env.GUNK_TOKEN || def.token);
+  return checked(config.default!, def.url, env.GUNK_TOKEN || def.token, def.defaultTeam);
 }
 
-function checked(name: string | null, url: string, token: string): Resolved {
+function checked(name: string | null, url: string, token: string, defaultTeam?: string): Resolved {
   if (!token) throw new Error(`no token for ${url}: run \`gunk login ${url}\`, or set GUNK_TOKEN`);
-  return { name, url, token };
+  return defaultTeam ? { name, url, token, defaultTeam } : { name, url, token };
 }
 
 function safeNormalize(s: string): string | null {

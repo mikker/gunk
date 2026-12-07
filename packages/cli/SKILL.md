@@ -11,7 +11,8 @@ shared. `<item>` is an ID, a slug, or a dashboard URL.
 
 Add `--json` to any command for machine-readable output (errors go to stderr as `{"error":{code,message,hint?}}`; exit
 1 for errors, 2 for usage). Run `gunk <command> --help` for options. If `gunk ls` says "not logged in", ask the user
-to run `gunk login <url>`, or set `GUNK_URL` and `GUNK_TOKEN`.
+to run `gunk login <url>` (it prints a code and a link to approve in their browser), or set `GUNK_URL` and `GUNK_TOKEN`.
+`gunk whoami` shows who you act as, your teams and the token's scope.
 
 If `gunk` isn't installed: `curl -fsSL https://gunk.work/install.sh | bash` (or `<server>/install.sh`); `gunk update`
 updates it. `gunk --skill` prints this skill, matching the installed version.
@@ -123,6 +124,26 @@ gunk open <item> [--print]   # short-lived owner link for the user, in their bro
 ```
 
 Default is `none`. Only hand out the `edit:` link to people who should write.
+
+## People, teams and the org
+
+Items are private to their owner (and admins) unless shared. Inside the org there are two more audiences, each
+`none|read|write`: the item's **team** (`--team-access`) and **everyone in the org** (`--org-access`). Org-visible
+items show up for every user of the server: don't open something to the org unless the user asked.
+
+```sh
+gunk new "Retro" --team design                  # filed in a team; its members can edit (--team-access read to limit)
+gunk push ./app --team design --org-access read # whole org can view
+gunk new "Scratch" --private                    # only you, even with a default team
+gunk share <item> --team-access read --org-access none   # change it later; --owner <email> / --to-team hands it over
+gunk ls --mine | --team design | --org          # slices of what you can see (default: all of it)
+gunk teams; gunk teams members design           # your teams; who's in one
+gunk config team design                         # default --team for new/push on this server
+```
+
+Admins and team owners also have `gunk teams create|add|rm`, `gunk invite create [<email>] [--team t]` (prints a
+link to send; nothing is emailed) and `gunk tokens create <name> [--team t] [--scope ro|rw]` (`--team` makes a team
+service token whose items belong to the team).
 
 ## Lifetime
 

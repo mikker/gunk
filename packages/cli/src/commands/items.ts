@@ -1,5 +1,6 @@
-import type { IndexRow, JsonObject, OwnerItemMeta } from "@gunk/shared";
+import type { JsonObject, ListRow, OwnerItemMeta } from "@gunk/shared";
 import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@gunk/templates";
+import { ACCESS_FLAGS, ACCESS_HELP, audience, createAccessInput, ownerLabel } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
 import { type Command, type Ctx, getItem, itemRef, openCapability, type ShareResult } from "../context";
@@ -9,12 +10,17 @@ import { uploadFile } from "./push";
 
 export const newItem: Command = {
   name: "new",
-  usage: "[title] [--template <name>|list] [--body <md>|-] [--data <json>|-] [--slug s] [--tag t]... [--ttl 30d|--pin] [--read|--write]",
+  usage:
+    "[title] [--template <name>|list] [--body <md>|-] [--data <json>|-] [--slug s] [--tag t]... [--ttl 30d|--pin] [--read|--write]\n" +
+    "       [--team <team>] [--team-access none|read|write] [--org-access none|read|write] [--private]",
   summary: "Create an item (a note, a JSON doc, a home for files, or an app from a template)",
   help:
     "--template <name> makes the template's app (its index.html and seed data); `--template list` (or `gunk templates`)\n" +
-    "lists them. With a template, --data merges over its seed data's top level and --tag adds to its tags.",
+    "lists them. With a template, --data merges over its seed data's top level and --tag adds to its tags.\n" +
+    ACCESS_HELP,
   flags: {
+    ...ACCESS_FLAGS,
+    private: { type: "boolean" },
     template: { type: "string" },
     body: { type: "string" },
     data: { type: "string" },
@@ -43,12 +49,13 @@ export const newItem: Command = {
     if (slug) input.slug = slug;
     const tags = strs(ctx.args, "tag");
     if (tags.length) input.tags = tags;
-    const access = oneOf(ctx.args, ["read", "write"] as const);
+    const access = linkAccessFlag(ctx);
     if (access) input.linkAccess = access;
 
     const client = await ctx.client();
+    Object.assign(input, await createAccessInput(ctx, client));
     const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
-    ctx.result(r, () => [`Created ${r.item.id}  ${r.item.title}`, ...urlLines(r)]);
+    ctx.result(r, () => [`Created ${r.item.id}  ${r.item.title}${sharedWith(r.item)}`, ...urlLines(r)]);
   },
 };
 
@@ -91,10 +98,11 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
   };
   const slug = str(ctx.args, "slug");
   if (slug) input.slug = slug;
-  const access = oneOf(ctx.args, ["read", "write"] as const);
+  const access = linkAccessFlag(ctx);
   if (access) input.linkAccess = access;
 
   const client = await ctx.client();
+  Object.assign(input, await createAccessInput(ctx, client));
   const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
   const id = r.item.id;
   try {
@@ -107,11 +115,25 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
   const open = await openCapability(client, id);
   const result = { ...r, template: t.name, files: t.files.map((f) => f.path), ownerUrl: open.url, ownerUrlExpiresAt: open.expiresAt };
   ctx.result(result, () => [
-    `Created ${id}  ${r.item.title} (from the ${t.name} template)`,
+    `Created ${id}  ${r.item.title} (from the ${t.name} template)${sharedWith(r.item)}`,
     `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
     ...urlLines(r),
     ...(r.viewUrl ? [] : [`(not shared: \`gunk share ${id} --write\` for links others can use)`]),
   ]);
+}
+
+/** --read / --write (link access) for new; --private rules both out. */
+function linkAccessFlag(ctx: Ctx): "read" | "write" | undefined {
+  const access = oneOf(ctx.args, ["read", "write"] as const);
+  if (access && bool(ctx.args, "private")) throw new UsageError(`--private can't go with --${access}`);
+  return access;
+}
+
+/** " (team:write org:read)", or "" for a private item or a server from before teams. */
+export function sharedWith(m: Parameters<typeof audience>[0]): string {
+  if (m.teamAccess === undefined && m.orgAccess === undefined) return "";
+  const a = audience(m);
+  return a === "private" ? "  (private)" : `  (${a})`;
 }
 
 /** --ttl / --pin, shared by new, push and import. */
@@ -131,9 +153,17 @@ export function urlLines(r: { viewUrl: string | null; editUrl: string | null }):
 
 export const ls: Command = {
   name: "ls",
-  usage: "[--q <text>] [--tag t] [--pinned|--unpinned] [--access none|read|write] [--limit n] [--cursor c]",
+  usage: "[--mine|--org|--all|--scope <scope>] [--team <team>] [--q <text>] [--tag t] [--pinned|--unpinned] [--access none|read|write] [--limit n] [--cursor c]",
   summary: "List items, newest first",
+  help:
+    "By default lists everything you can open. --mine: what you own; --team <team>: that team's items; --org: items open\n" +
+    "to the whole org; --all (admins): every item. --scope visible|mine|team|org|all says the same. --access filters on link access.",
   flags: {
+    scope: { type: "string" },
+    mine: { type: "boolean" },
+    org: { type: "boolean" },
+    all: { type: "boolean" },
+    team: { type: "string" },
     q: { type: "string" },
     tag: { type: "string" },
     pinned: { type: "boolean" },
@@ -145,9 +175,12 @@ export const ls: Command = {
   args: [0, 0],
   async run(ctx) {
     const pinned = oneOf(ctx.args, ["pinned", "unpinned"] as const);
+    const scope = listScope(ctx);
     const client = await ctx.client();
-    const r = await client.json<{ items: IndexRow[]; cursor: string | null }>("GET", "/api/items", {
+    const r = await client.json<{ items: Row[]; cursor: string | null }>("GET", "/api/items", {
       query: {
+        scope,
+        team: str(ctx.args, "team"),
         q: str(ctx.args, "q"),
         tag: str(ctx.args, "tag"),
         pinned: pinned ? pinned === "pinned" : undefined,
@@ -158,20 +191,37 @@ export const ls: Command = {
     });
     ctx.result(r, () => {
       if (r.items.length === 0) return "No items.";
+      const teams = r.items.some((i) => i.teamAccess !== undefined);
       const rows = r.items.map((i) => [
         i.id,
         i.slug ?? "",
         i.title,
-        i.linkAccess,
+        ...(teams ? [ownerLabel(i), i.teamSlug ?? i.teamId ?? "", audience(i)] : [i.linkAccess]),
         lifecycle(i),
         i.fileCount ? `${i.fileCount} files, ${bytes(i.totalBytes)}` : "",
         relTime(i.updatedAt),
       ]);
-      const out = table(rows, ["ID", "SLUG", "TITLE", "ACCESS", "LIFETIME", "FILES", "UPDATED"]);
+      const head = teams ? ["OWNER", "TEAM", "SHARED"] : ["ACCESS"];
+      const out = table(rows, ["ID", "SLUG", "TITLE", ...head, "LIFETIME", "FILES", "UPDATED"]);
       return r.cursor ? `${out}\n(more: --cursor ${r.cursor})` : out;
     });
   },
 };
+
+/** A listed row: a ListRow, or an IndexRow from a server from before teams (no access columns). */
+type Row = Omit<ListRow, "ownerId" | "teamId" | "teamAccess" | "orgAccess" | "ownerName" | "teamSlug"> &
+  Partial<Pick<ListRow, "ownerId" | "teamId" | "teamAccess" | "orgAccess" | "ownerName" | "teamSlug">>;
+
+const SCOPES = ["visible", "mine", "team", "org", "all"] as const;
+
+/** --scope, or one of its shorthands --mine, --org, --all. */
+export function listScope(ctx: Ctx): (typeof SCOPES)[number] | undefined {
+  const short = oneOf(ctx.args, ["mine", "org", "all"] as const);
+  const scope = str(ctx.args, "scope");
+  if (short && scope !== undefined) throw new UsageError(`use --scope or --${short}, not both`);
+  if (scope !== undefined && !(SCOPES as readonly string[]).includes(scope)) throw new UsageError(`--scope must be one of ${SCOPES.join(", ")}`);
+  return (short ?? scope) as (typeof SCOPES)[number] | undefined;
+}
 
 export const get: Command = {
   name: "get",
