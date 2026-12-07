@@ -6,6 +6,8 @@
 //            to test the Worker on its own.
 //   item-do  the real ItemDO with a recording IndexDO stand-in
 //            (src/testing/entry.ts), to test ItemDO on its own.
+//   limits   the real Worker with the storage limits overridden through
+//            MAX_*_BYTES (LIMIT_ENV), as a deployment would set them.
 
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
@@ -14,6 +16,13 @@ export const TEST_SECRETS = {
   OWNER_PASSWORD: "test-password",
   BOOTSTRAP_TOKEN: "gk_test_bootstrap",
   SIGNING_KEY: "test-signing-key-0123456789abcdef",
+};
+
+/** Storage limit overrides for the `limits` project: tiny files, a raised body. */
+export const LIMIT_ENV = {
+  MAX_FILE_BYTES: "1KB",
+  MAX_ITEM_BYTES: "1.5 KB",
+  MAX_BODY_BYTES: "6MB",
 };
 
 const fake = process.env.GUNK_FAKE_ITEMDO === "1";
@@ -29,7 +38,7 @@ export default defineConfig({
             miniflare: { bindings: TEST_SECRETS },
           }),
         ],
-        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts"] },
+        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts"] },
       },
       {
         plugins: [
@@ -40,6 +49,15 @@ export default defineConfig({
           }),
         ],
         test: { name: "item-do", include: ["src/item-do.workers.test.ts"] },
+      },
+      {
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: { bindings: { ...TEST_SECRETS, ...LIMIT_ENV } },
+          }),
+        ],
+        test: { name: "limits", include: ["src/limits.workers.test.ts"] },
       },
     ],
   },

@@ -68,6 +68,7 @@ import {
 import { type Ctx, indexStub, itemStub, json, readJsonObject, rpcError, unwrap } from "./context";
 import { deleteFile, putFile } from "./files";
 import { withPrivateCache } from "./headers";
+import { maxJsonBodyBytes } from "./limits";
 
 export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   switch (route.name) {
@@ -134,7 +135,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
     case "item.file":
       return withPrivateCache(
         c.request.method === "PUT"
-          ? await putFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller, rpcError })
+          ? await putFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller, rpcError, maxBytes: c.limits.fileBytes })
           : await deleteFile({ bucket: c.env.FILES, item, id, path: route.path, caller, rpcError }),
       );
     case "item.data":
@@ -222,7 +223,7 @@ export async function resolveItem(c: Ctx, idOrSlug: string): Promise<string> {
 }
 
 async function createItem(c: Ctx, p: Principal): Promise<Response> {
-  const b = await readJsonObject(c.request);
+  const b = await readJsonObject(c.request, maxJsonBodyBytes(c.limits));
   const title = parseTitle(b.title) ?? "Untitled";
   const tags = parseTags(b.tags) ?? [];
   const slug = parseSlug(b.slug) ?? null;

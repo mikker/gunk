@@ -5,6 +5,7 @@ import {
   INDEX_DO_NAME,
   LIMITS,
   type IndexDORpc,
+  type Limits,
   type ItemDORpc,
   type RpcError,
   type SigningKey,
@@ -22,6 +23,7 @@ import {
 } from "./auth";
 import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
+import { envLimits, maxJsonBodyBytes } from "./limits";
 
 export type Ctx = {
   request: Request;
@@ -34,6 +36,8 @@ export type Ctx = {
   key: () => Promise<SigningKey>;
   /** Isolate-wide state (token cache, login limiter). */
   state: IsolateState;
+  /** LIMITS with this deployment's storage overrides (MAX_*_BYTES, limits.ts). */
+  limits: Limits;
 };
 
 export type IsolateState = { tokens: TokenVerifier; logins: LoginGate };
@@ -64,6 +68,7 @@ export function makeCtx(request: Request, env: Env, exec: ExecutionContext): Ctx
     origin: publicOrigin(env.PUBLIC_ORIGIN, url),
     key: () => signingKey(env.SIGNING_KEY),
     state: isolateState(),
+    limits: envLimits(env),
   };
 }
 
@@ -98,15 +103,18 @@ export function unwrap<T>(r: { ok: true; value: T } | { ok: false; error: RpcErr
   throw new GunkError(r.error.code, r.error.message, r.error.details);
 }
 
-/** Largest JSON request body the control API reads (body 5 MB + data 2 MB + envelope). */
-const MAX_JSON_BODY = 8 * 1024 * 1024;
+/** Largest JSON request body the control API reads by default (body 5 MB + data 2 MB + envelope). */
+const MAX_JSON_BODY = maxJsonBodyBytes(LIMITS);
 
-/** Reads a JSON object body. Throws bad_request / too_large. An empty body is {}. */
-export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+/**
+ * Reads a JSON object body. Throws bad_request / too_large. An empty body is {}.
+ * Routes that carry a body and data pass maxJsonBodyBytes(c.limits).
+ */
+export async function readJsonObject(request: Request, max = MAX_JSON_BODY): Promise<Record<string, unknown>> {
   const len = Number(request.headers.get("Content-Length") ?? "0");
-  if (len > MAX_JSON_BODY) throw new GunkError("too_large", "request body too large");
+  if (len > max) throw new GunkError("too_large", "request body too large");
   const text = await request.text();
-  if (text.length > MAX_JSON_BODY) throw new GunkError("too_large", "request body too large");
+  if (text.length > max) throw new GunkError("too_large", "request body too large");
   if (text.trim() === "") return {};
   let v: unknown;
   try {

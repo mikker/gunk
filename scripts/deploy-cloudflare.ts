@@ -13,14 +13,15 @@
 // 2. Builds the web UI.
 // 3. Writes packages/server/wrangler.deploy.cloudflare.json (git-ignored): the
 //    committed config plus account_id, the custom-domain route, PUBLIC_ORIGIN
-//    and observability, which celld wouldn't accept in wrangler.jsonc.
+//    and observability, which celld wouldn't accept in wrangler.jsonc, and
+//    any MAX_*_BYTES storage limits (environment, else the secrets file).
 // 4. Creates the R2 bucket if it's missing.
 // 5. wrangler deploy, uploading the secrets with the new version.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, ensureSecrets, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, ensureSecrets, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun } = readTarget();
 
@@ -34,7 +35,7 @@ const config = {
   ...base,
   account_id: accountId,
   routes: [{ pattern: domain, custom_domain: true }],
-  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin },
+  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)) },
   observability: { enabled: true },
 };
 const configPath = await writeDeployConfig("cloudflare", config);

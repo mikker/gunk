@@ -9,7 +9,6 @@ import {
   type FileEntry,
   filesKey,
   type ItemDORpc,
-  LIMITS,
   type RpcError,
 } from "@gunk/shared";
 
@@ -72,10 +71,10 @@ export async function putFile(opts: {
   path: string;
   caller: Caller;
   rpcError: RpcErrorResponder;
-  maxBytes?: number;
+  /** The single-file limit in force: Limits.fileBytes (MAX_FILE_BYTES). */
+  maxBytes: number;
 }): Promise<Response> {
-  const { request, bucket, item, id, path, caller, rpcError } = opts;
-  const max = opts.maxBytes ?? LIMITS.fileBytes;
+  const { request, bucket, item, id, path, caller, rpcError, maxBytes: max } = opts;
   const key = filesKey(id, path);
   if (!keyFits(key)) {
     const limit = maxPathBytes(id);

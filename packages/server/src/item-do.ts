@@ -21,7 +21,6 @@ import {
   deriveLinkSecret,
   INDEX_DO_NAME,
   ok,
-  resolveLimits,
   textEtag,
   toOwnerMeta,
   type CapabilityRole,
@@ -53,6 +52,7 @@ import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
+import { envLimits } from "./limits";
 import { guestPeerLimit, SocketHub, type SocketAttachment } from "./sockets";
 import * as store from "./store";
 
@@ -60,8 +60,8 @@ type Need = { owner?: boolean; write?: boolean };
 type Checked = Resolved & { meta: ItemMeta };
 
 export class ItemDO extends DurableObject<Env> implements ItemDORpc {
-  /** A per-instance copy, so tests can tighten limits on a live instance. */
-  readonly limits: Limits = resolveLimits();
+  /** LIMITS with the storage overrides in env (limits.ts): a per-instance copy, so tests can tighten limits on a live instance. */
+  readonly limits: Limits;
   readonly item: Item;
   private readonly hub: SocketHub;
   private key: Promise<SigningKey> | null = null;
@@ -69,6 +69,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.limits = envLimits(env);
     this.hub = new SocketHub(ctx, this.limits);
     this.item = new Item(ctx.storage, this.limits, this.hub, () => this.scheduleAlarm());
     this.hub.item = this.item;

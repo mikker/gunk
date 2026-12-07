@@ -5,6 +5,7 @@ import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { LIMIT_VARS, parseByteSize } from "../packages/server/src/limits";
 import { WORDS } from "./words";
 
 export const ROOT = join(import.meta.dir, "..");
@@ -53,6 +54,30 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
   }
   await chmod(path, 0o600);
   return { OWNER_PASSWORD: existing.OWNER_PASSWORD!, BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!, SIGNING_KEY: existing.SIGNING_KEY! };
+}
+
+/**
+ * The storage limit vars (MAX_FILE_BYTES, …; packages/server/src/limits.ts) to
+ * deploy: each from the environment, else from the secrets file, so a redeploy
+ * keeps them. Invalid values stop the deploy here rather than fall back at
+ * runtime.
+ */
+export async function limitVars(secretsFile: string): Promise<Record<string, string>> {
+  const file = Bun.file(secretsFile);
+  const saved = (await file.exists()) ? parseEnv(await file.text()) : {};
+  const out: Record<string, string> = {};
+  for (const name of Object.keys(LIMIT_VARS)) {
+    const value = process.env[name] || saved[name];
+    if (!value) continue;
+    try {
+      parseByteSize(value);
+    } catch (e) {
+      throw new Error(`${name}: ${(e as Error).message}`);
+    }
+    out[name] = value;
+  }
+  if (Object.keys(out).length > 0) console.log(`Storage limits: ${Object.entries(out).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  return out;
 }
 
 /**
