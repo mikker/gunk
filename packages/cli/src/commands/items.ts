@@ -3,7 +3,7 @@ import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } fro
 import { ACCESS_FLAGS, ACCESS_HELP, audience, createAccessInput, ownerLabel } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
-import { type Command, type Ctx, getItem, itemRef, openCapability, type ShareResult } from "../context";
+import { type Command, type Ctx, getItem, itemRef, type ShareResult, tryOpenCapability } from "../context";
 import { bytes, itemSummary, lifecycle, relTime, table } from "../format";
 import { jsonArg, pointerArg, revFromEtag } from "../json-arg";
 import { uploadFile } from "./push";
@@ -112,11 +112,12 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
     await client.request("DELETE", itemPath(id)).catch(() => {});
     throw e;
   }
-  const open = await openCapability(client, id);
-  const result = { ...r, template: t.name, files: t.files.map((f) => f.path), ownerUrl: open.url, ownerUrlExpiresAt: open.expiresAt };
+  // A team token can't open an owner link: the app stands, the line is left out.
+  const open = await tryOpenCapability(client, id);
+  const result = { ...r, template: t.name, files: t.files.map((f) => f.path), ownerUrl: open?.url ?? null, ownerUrlExpiresAt: open?.expiresAt ?? null };
   ctx.result(result, () => [
     `Created ${id}  ${r.item.title} (from the ${t.name} template)${sharedWith(r.item)}`,
-    `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
+    ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
     ...urlLines(r),
     ...(r.viewUrl ? [] : [`(not shared: \`gunk share ${id} --write\` for links others can use)`]),
   ]);

@@ -2,7 +2,7 @@
 
 import type { FileEntry, ItemSnapshot, OwnerItemMeta } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str } from "./args";
-import { attributionHeaders, Client, itemPath } from "./client";
+import { ApiError, attributionHeaders, Client, itemPath } from "./client";
 import { configPath, type Env, loadConfig, type Resolved, resolveServer } from "./config";
 
 export type Command = {
@@ -130,6 +130,20 @@ export type OpenResult = { url: string; expiresAt: string; role: "read" | "write
 
 export async function openCapability(client: Client, item: string, opts: { role?: "read" | "write"; ttl?: string } = {}): Promise<OpenResult> {
   return client.json<OpenResult>("POST", itemPath(item, "/open"), { json: opts });
+}
+
+/**
+ * openCapability, or null when the server won't mint one for this caller (403:
+ * a team token, which acts for a team and can't open capabilities). For commands
+ * that already did their work and only offer the owner link on top.
+ */
+export async function tryOpenCapability(client: Client, item: string, opts: { role?: "read" | "write"; ttl?: string } = {}): Promise<OpenResult | null> {
+  try {
+    return await openCapability(client, item, opts);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 403 || e.code === "forbidden")) return null;
+    throw e;
+  }
 }
 
 export type { FileEntry };

@@ -4,7 +4,7 @@ import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
 import { ACCESS_FLAGS, ACCESS_HELP, createAccessInput, shareAccessInput } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
-import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
+import { type Command, getItem, itemRef, type ShareResult, shareUrls, tryOpenCapability } from "../context";
 import { bytes } from "../format";
 import { collectFiles, type LocalFile } from "../walk";
 import { lifecycleInput, sharedWith, urlLines } from "./items";
@@ -121,15 +121,16 @@ export const push: Command = {
       item = (await client.json<ShareResult>("POST", itemPath(id, "/share"), { json: share })).item;
     } else item = (await getItem(client, id)).item;
     const urls = shareUrls(client.baseUrl, item);
-    const open = await openCapability(client, id);
+    // A team token can't open an owner link: the upload stands, the line is left out.
+    const open = await tryOpenCapability(client, id);
 
-    const result = { id, created, item, files: uploaded, deleted, bytes: total, ownerUrl: open.url, ownerUrlExpiresAt: open.expiresAt, ...urls };
+    const result = { id, created, item, files: uploaded, deleted, bytes: total, ownerUrl: open?.url ?? null, ownerUrlExpiresAt: open?.expiresAt ?? null, ...urls };
     ctx.result(result, () => [
       `${created ? "Created" : "Updated"} ${id}  ${item.title}: ${files.length} file${files.length === 1 ? "" : "s"}, ${bytes(total)}` +
         (deleted.length ? `, ${deleted.length} deleted` : "") +
         sharedWith(item),
       ...deleted.map((p) => `deleted ${p}`),
-      `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
+      ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
       ...urlLines(urls),
       ...(urls.viewUrl ? [] : ["(not shared: `gunk share " + id + " --read` for a link)"]),
     ]);
