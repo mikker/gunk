@@ -62,6 +62,21 @@ rejects at once).
 Viewers (read link) can read and subscribe but not write. Keep collections as **keyed maps** (`/todos/<id>`), not arrays:
 indices shift under concurrent edits. Seed initial data with `gunk new --data` or `gunk merge`.
 
+## Start from a template
+
+```sh
+gunk templates                                    # what there is (also: gunk new --template list)
+gunk new "Logo ideas" --template canvas --write   # the app + its seed data; prints open:/view:/edit: links
+```
+
+**canvas** is a board of rounds (the brief, Round 1, 2, …) with Markdown notes and image frames that people pin, circle
+and draw on, live. Its data is keyed maps (`rounds`, `cards`, `frames`, `images`, `marks`; the comment at the top of
+its `index.html` has the shapes). To add a round of frames: `gunk merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"Merge A and B"}'`,
+`gunk push ./shots --id <item>` with the images under `frames/`, then `gunk merge <item> /frames/<id>
+'{"id":"<id>","round":"r2","src":"./frames/a.png","label":"Dense rows"}'` (unplaced `frames/` images also show up on
+their own). Read feedback with `gunk get <item> /marks`: each mark is `on` a frame, with `text`, a `shape` in 0–1
+fractions of it, and `status` `pending`/`resolved`; resolve with `gunk merge <item> /marks/<id> '{"status":"resolved"}'`.
+
 ## Notes and docs
 
 ```sh

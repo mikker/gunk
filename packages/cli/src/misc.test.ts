@@ -44,7 +44,7 @@ test("describeDelta", () => {
 test("every PLAN §7 command exists, and help works", async () => {
   const names = COMMANDS.map((c) => c.name).sort();
   expect(names).toEqual(
-    ["login", "new", "push", "ls", "get", "set", "merge", "append", "del", "text", "watch", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update"].sort(),
+    ["login", "new", "push", "ls", "get", "set", "merge", "append", "del", "text", "watch", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update", "templates"].sort(),
   );
   let out = "";
   let err = "";
@@ -60,6 +60,23 @@ test("every PLAN §7 command exists, and help works", async () => {
   err = "";
   expect(await main(["ls"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
+});
+
+test("templates are listed without a server, and an unknown one is a usage error", async () => {
+  let out = "";
+  let err = "";
+  const io = { stdout: (s: string) => void (out += s), stderr: (s: string) => void (err += s), stdin: async () => "", isTTY: false };
+  const env = { GUNK_CONFIG: "/nonexistent/c.json" };
+  expect(await main(["templates", "--json"], io, env)).toBe(0);
+  expect(JSON.parse(out).templates.map((t: { name: string }) => t.name)).toContain("canvas");
+  out = "";
+  expect(await main(["new", "--template", "LIST"], io, env)).toBe(0);
+  expect(out).toContain("canvas");
+  expect(await main(["new", "--template", "nope"], io, env)).toBe(2);
+  expect(err).toContain('no template called "nope"');
+  err = "";
+  expect(await main(["new", "--template", "canvas", "--data", "[1]"], io, env)).toBe(2);
+  expect(err).toContain("JSON object");
 });
 
 test("watch: which failures reconnect and which end it", async () => {

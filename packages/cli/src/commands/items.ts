@@ -1,15 +1,21 @@
-import type { IndexRow, OwnerItemMeta } from "@gunk/shared";
+import type { IndexRow, JsonObject, OwnerItemMeta } from "@gunk/shared";
+import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@gunk/templates";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
-import { type Command, type Ctx, getItem, itemRef, type ShareResult } from "../context";
+import { type Command, type Ctx, getItem, itemRef, openCapability, type ShareResult } from "../context";
 import { bytes, itemSummary, lifecycle, relTime, table } from "../format";
 import { jsonArg, pointerArg, revFromEtag } from "../json-arg";
+import { uploadFile } from "./push";
 
 export const newItem: Command = {
   name: "new",
-  usage: "[title] [--body <md>|-] [--data <json>|-] [--slug s] [--tag t]... [--ttl 30d|--pin] [--read|--write]",
-  summary: "Create an item (a note, a JSON doc, or a home for files)",
+  usage: "[title] [--template <name>|list] [--body <md>|-] [--data <json>|-] [--slug s] [--tag t]... [--ttl 30d|--pin] [--read|--write]",
+  summary: "Create an item (a note, a JSON doc, a home for files, or an app from a template)",
+  help:
+    "--template <name> makes the template's app (its index.html and seed data); `--template list` (or `gunk templates`)\n" +
+    "lists them. With a template, --data merges over its seed data's top level and --tag adds to its tags.",
   flags: {
+    template: { type: "string" },
     body: { type: "string" },
     data: { type: "string" },
     slug: { type: "string" },
@@ -21,12 +27,18 @@ export const newItem: Command = {
   },
   args: [0, 1],
   async run(ctx) {
+    const templateArg = str(ctx.args, "template");
+    if (templateArg !== undefined && templateArg.trim().toLowerCase() === "list") return listTemplates(ctx);
+    const template = templateArg !== undefined ? await templateNamed(templateArg) : null;
     const bodyArg = str(ctx.args, "body");
     const dataArg = str(ctx.args, "data");
     if (bodyArg === "-" && dataArg === "-") throw new UsageError("only one of --body and --data can read stdin");
+    const body = bodyArg === undefined ? undefined : bodyArg === "-" ? await ctx.readStdin() : bodyArg;
+    const data = dataArg === undefined ? undefined : await jsonArg(dataArg, "--data", () => ctx.readStdin());
+    if (template) return newFromTemplate(ctx, template, body, data);
     const input: Record<string, unknown> = { title: ctx.args.positionals[0] ?? "Untitled", ...lifecycleInput(ctx) };
-    if (bodyArg !== undefined) input.body = bodyArg === "-" ? await ctx.readStdin() : bodyArg;
-    if (dataArg !== undefined) input.data = await jsonArg(dataArg, "--data", () => ctx.readStdin());
+    if (body !== undefined) input.body = body;
+    if (data !== undefined) input.data = data;
     const slug = str(ctx.args, "slug");
     if (slug) input.slug = slug;
     const tags = strs(ctx.args, "tag");
@@ -39,6 +51,68 @@ export const newItem: Command = {
     ctx.result(r, () => [`Created ${r.item.id}  ${r.item.title}`, ...urlLines(r)]);
   },
 };
+
+export const templates: Command = {
+  name: "templates",
+  usage: "",
+  summary: "List the templates `gunk new --template <name>` makes",
+  flags: {},
+  args: [0, 0],
+  async run(ctx) {
+    listTemplates(ctx);
+  },
+};
+
+function listTemplates(ctx: Ctx): void {
+  const list = TEMPLATES.map((t) => ({ name: t.name, title: t.title, description: t.description }));
+  ctx.result({ templates: list }, () => [table(list.map((t) => [t.name, t.description]), ["NAME", "DESCRIPTION"]), "", "gunk new --template <name> [title]"]);
+}
+
+async function templateNamed(name: string): Promise<Template> {
+  if (!findTemplate(name)) {
+    throw new UsageError(`no template called "${name}"; there's ${TEMPLATES.map((t) => t.name).join(", ")} (gunk templates)`);
+  }
+  return loadTemplate(name);
+}
+
+/** `gunk new --template`: the item with the template's seed data, then its files, then an owner link to open it. */
+async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, data: unknown): Promise<void> {
+  if (data !== undefined && (data === null || typeof data !== "object" || Array.isArray(data))) {
+    throw new UsageError("with --template, --data must be a JSON object (it merges over the template's data)");
+  }
+  const input: Record<string, unknown> = {
+    ...createInput(t, {
+      ...(ctx.args.positionals[0] !== undefined ? { title: ctx.args.positionals[0] } : {}),
+      tags: strs(ctx.args, "tag"),
+      ...(body !== undefined ? { body } : {}),
+      ...(data !== undefined ? { data: data as JsonObject } : {}),
+    }),
+    ...lifecycleInput(ctx),
+  };
+  const slug = str(ctx.args, "slug");
+  if (slug) input.slug = slug;
+  const access = oneOf(ctx.args, ["read", "write"] as const);
+  if (access) input.linkAccess = access;
+
+  const client = await ctx.client();
+  const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+  const id = r.item.id;
+  try {
+    for (const f of t.files) await uploadFile(client, id, f.path, new Blob([f.content], { type: f.contentType }));
+  } catch (e) {
+    // A half-made app is worse than none.
+    await client.request("DELETE", itemPath(id)).catch(() => {});
+    throw e;
+  }
+  const open = await openCapability(client, id);
+  const result = { ...r, template: t.name, files: t.files.map((f) => f.path), ownerUrl: open.url, ownerUrlExpiresAt: open.expiresAt };
+  ctx.result(result, () => [
+    `Created ${id}  ${r.item.title} (from the ${t.name} template)`,
+    `open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`,
+    ...urlLines(r),
+    ...(r.viewUrl ? [] : [`(not shared: \`gunk share ${id} --write\` for links others can use)`]),
+  ]);
+}
 
 /** --ttl / --pin, shared by new, push and import. */
 export function lifecycleInput(ctx: Ctx): { ttl?: string; pinned?: true } {

@@ -147,6 +147,23 @@ test(
     expect(created.json.item).toMatchObject({ title: "E2E note", tags: ["e2e"], linkAccess: "none" });
     expect(created.json.item.createdBy).toMatchObject({ harness: "cli", thread: THREAD });
 
+    // new --template: the template's app and seed data; the list of them
+    expect((await ok(["templates", "--json"])).json.templates.map((t: { name: string }) => t.name)).toContain("canvas");
+    expect((await ok(["new", "--template", "list"])).stdout).toContain("canvas");
+    const board = await ok(["new", "Board", "--template", "Canvas", "--tag", "e2e", "--data", '{"canvas":{"v":1,"title":"Logos"}}', "--write", "--json"]);
+    expect(board.json).toMatchObject({ template: "canvas", files: ["index.html"] });
+    expect(board.json.item).toMatchObject({ title: "Board", tags: ["canvas", "e2e"], linkAccess: "write" });
+    expect(board.json.editUrl).toBeString();
+    const boardGot = await ok(["get", board.json.item.id, "--json"]);
+    expect(boardGot.json.files.map((f: { path: string }) => f.path)).toEqual(["index.html"]);
+    expect(boardGot.json.item.hasIndexHtml).toBe(true);
+    expect(boardGot.json.data).toMatchObject({ canvas: { title: "Logos" }, rounds: { brief: { n: 0 } }, frames: {}, marks: {} });
+    const html = await (await get(board.json.ownerUrl)).text();
+    expect(html).toContain('<script src="/_sdk.js"></script>');
+    const unknown = await gunk(["new", "--template", "nope"]);
+    expect(unknown.code).toBe(2);
+    expect(unknown.stderr).toContain("canvas");
+
     // data ops
     expect((await ok(["set", id, "/todos/t1", '{"title":"x"}', "--json"])).json.dataRev).toBeGreaterThan(0);
     await ok(["merge", id, "/todos/t1", '{"done":true}']);
