@@ -11,6 +11,7 @@
 //   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
+import { type FakeGithub, startFakeGithub } from "./lib/fake-github";
 import { runtime, startServer } from "./lib/server";
 
 const here = import.meta.dir;
@@ -19,6 +20,8 @@ const only = args.includes("--protocol") ? "protocol" : args.includes("--browser
 const started = performance.now();
 const children = new Set<{ kill(signal?: number): void }>();
 let server: Awaited<ReturnType<typeof startServer>> | null = null;
+// The server's GitHub (PLAN-AUTH §2.3): a fake the auth tests program over HTTP.
+let github: FakeGithub | null = null;
 
 // A watchdog for the whole run: a hang anywhere fails it instead of stalling.
 const limitS = Number(process.env.GUNK_E2E_TIMEOUT ?? 300);
@@ -26,6 +29,7 @@ const watchdog = setTimeout(async () => {
   console.error(`e2e: FAILED: timed out after ${limitS} s (GUNK_E2E_TIMEOUT)`);
   for (const c of children) c.kill(9);
   await Promise.race([server?.stop(), Bun.sleep(10_000)]);
+  await github?.stop();
   process.exit(1);
 }, limitS * 1000);
 
@@ -39,12 +43,17 @@ async function step(cmd: string[], extra: Record<string, string | undefined> = {
 }
 
 try {
-  if (!process.env.GUNK_E2E_URL) server = await startServer();
+  if (!process.env.GUNK_E2E_URL) {
+    github = await startFakeGithub();
+    server = await startServer({ vars: github.vars });
+  }
 } catch (e) {
   console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);
+  await github?.stop();
   process.exit(1);
 }
-const env = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base };
+// GUNK_E2E_GITHUB: the fake GitHub's URL, only when this run wired the server to it.
+const env: Record<string, string> = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base, ...(github ? { GUNK_E2E_GITHUB: github.url } : {}) };
 console.log(`e2e: server at ${env.GUNK_E2E_URL}${runtime() === "wrangler" ? "" : ` (${runtime()})`}`);
 
 let failed = false;
@@ -61,6 +70,7 @@ try {
   console.error(String(e));
 } finally {
   await server?.stop();
+  await github?.stop();
   clearTimeout(watchdog);
 }
 

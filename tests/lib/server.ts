@@ -50,12 +50,14 @@ export function runtime(): "wrangler" | "workerd" | "celld" {
  *
  * `state` (wrangler only) is the --persist-to folder, e.g. one a test filled
  * first with `wrangler r2 object put --local --persist-to`; it isn't removed.
+ * `vars` are more env vars beside SECRETS (e.g. a fake GitHub's, fake-github.ts).
  */
-export async function startServer(opts: { state?: string } = {}): Promise<Server> {
+export async function startServer(opts: { state?: string; vars?: Record<string, string> } = {}): Promise<Server> {
   const port = 20000 + Math.floor(Math.random() * 10000);
   const base = `http://127.0.0.1:${port}`;
   const work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
-  const vars = Object.entries(SECRETS).map(([k, v]) => `${k}=${v}\n`).join("");
+  const allVars: Record<string, string> = { ...SECRETS, ...opts.vars };
+  const vars = Object.entries(allVars).map(([k, v]) => `${k}=${v}\n`).join("");
   const bin = join(serverDir, "node_modules/.bin");
   const env = { ...process.env, NO_COLOR: "1", CI: "1", PATH: `${bin}:${process.env.PATH ?? ""}` };
   const kind = runtime();
@@ -63,7 +65,7 @@ export async function startServer(opts: { state?: string } = {}): Promise<Server
   await buildWeb(join(assets, "_"));
   let proc: ChildProcess;
   if (kind === "workerd") {
-    const config = await writeWorkerdProject(work, { vars: SECRETS, serverDir });
+    const config = await writeWorkerdProject(work, { vars: allVars, serverDir });
     const args = serveArgs(config, { listen: `127.0.0.1:${port}`, dataDir: opts.state ?? join(work, "state") });
     proc = spawn(workerdBin(serverDir), args, { cwd: work, stdio: ["ignore", "pipe", "pipe"], env: { ...env, ...workerdEnv(serverDir) } });
   } else if (kind === "celld") {
