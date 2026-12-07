@@ -18,6 +18,8 @@ test("inviteCode", () => {
   expect(inviteCode("#inv_abc.def")).toBe("inv_abc.def");
   expect(inviteCode("")).toBeNull();
   expect(inviteCode("#")).toBeNull();
+  // A malformed escape is kept as it is, not thrown.
+  expect(inviteCode("#inv_abc.%E0%A4%A")).toBe("inv_abc.%E0%A4%A");
 });
 
 test("passwordProblem", () => {

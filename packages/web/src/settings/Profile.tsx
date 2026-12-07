@@ -35,15 +35,23 @@ function Details() {
   const me = useMe()!;
   const [name, setName] = useState(me.name);
   const [email, setEmail] = useState(me.email ?? "");
+  const [current, setCurrent] = useState("");
   const [busy, run] = useAction();
-  const changed = name.trim() !== me.name || email.trim().toLowerCase() !== (me.email ?? "");
+  const emailChanged = email.trim().toLowerCase() !== (me.email ?? "");
+  const changed = name.trim() !== me.name || emailChanged;
+  // A new email needs the password, when there is one.
+  const askPassword = emailChanged && (me.user?.hasPassword ?? true);
 
   const save = (e: Event) => {
     e.preventDefault();
     const em = email.trim();
     if (em && !isValidEmail(em)) return toast("Enter a valid email.", "error");
     void run(async () => {
-      await Api.patchMe({ name: name.trim(), email: em || null });
+      await Api.patchMe({
+        name: name.trim(),
+        ...(emailChanged ? { email: em || null, ...(askPassword ? { currentPassword: current } : {}) } : {}),
+      });
+      setCurrent("");
       await refreshMe();
     }, "Saved");
   };
@@ -59,6 +67,12 @@ function Details() {
           <span>Email</span>
           <input type="email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} autoComplete="email" />
         </label>
+        {askPassword && (
+          <label class="set-row">
+            <span>Password</span>
+            <input type="password" value={current} onInput={(e) => setCurrent(e.currentTarget.value)} autoComplete="current-password" required />
+          </label>
+        )}
         <div class="set-actions">
           <Button type="submit" variant="primary" disabled={busy || !changed || !name.trim()}>
             Save

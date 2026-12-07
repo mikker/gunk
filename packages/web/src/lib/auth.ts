@@ -29,7 +29,14 @@ export function loginError(code: string | null): string | null {
 
 /** The invite code from `location.hash`. */
 export function inviteCode(hash: string): string | null {
-  const code = decodeURIComponent(hash.replace(/^#/, "")).trim();
+  const raw = hash.replace(/^#/, "");
+  let code: string;
+  try {
+    code = decodeURIComponent(raw).trim();
+  } catch {
+    // A stray "%": use it as it is (the server says whether it's a code).
+    code = raw.trim();
+  }
   return code || null;
 }
 
