@@ -191,6 +191,9 @@ export class Item {
     const dataJson = JSON.stringify(data);
     if (utf8ByteLength(dataJson) > this.limits.dataBytes) return err("too_large", "data is over the size limit");
 
+    if (input.ownerId === null && input.teamId === null) return err("bad_request", "a team-owned item needs a team");
+    if (input.teamId === null && input.teamAccess !== "none") return err("bad_request", "teamAccess needs a team");
+
     const iso = new Date(now).toISOString();
     const meta: ItemMeta = {
       id: input.id,
@@ -201,6 +204,10 @@ export class Item {
       viewTokenGen: 0,
       editTokenGen: 0,
       accessVersion: 1,
+      ownerId: input.ownerId,
+      teamId: input.teamId,
+      teamAccess: input.teamAccess,
+      orgAccess: input.orgAccess,
       pinned: input.pinned,
       expiresAt: input.pinned ? null : input.expiresAt,
       deletingAt: null,
@@ -260,7 +267,7 @@ export class Item {
   /** Returns the new meta and whether access changed (the caller fences sockets). */
   share(by: Attribution, input: ShareInput, now: number): { meta: ItemMeta; accessChanged: boolean } {
     const meta = this.meta()!;
-    const next: ItemMeta = { ...meta, linkAccess: input.linkAccess };
+    const next: ItemMeta = { ...meta, linkAccess: input.linkAccess ?? meta.linkAccess };
     if (input.rotate === "view" || input.rotate === "both") next.viewTokenGen += 1;
     if (input.rotate === "edit" || input.rotate === "both") next.editTokenGen += 1;
     const accessChanged =

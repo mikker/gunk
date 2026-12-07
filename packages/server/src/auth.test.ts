@@ -192,7 +192,18 @@ test("bearer: bootstrap is admin, unknown is null, known tokens are cached for 6
   let t = Date.parse("2026-06-01T00:00:00Z");
   const v = createTokenVerifier(() => t);
   const token = mintApiToken();
-  const rec: ApiTokenRecord = { id: "tok_1", name: "ci", scope: "ro", actor: "token:ci", createdAt: "", lastUsedAt: null };
+  const rec: ApiTokenRecord = {
+    id: "tok_1",
+    name: "ci",
+    scope: "ro",
+    actor: "token:ci",
+    userId: "usr_owner",
+    teamId: null,
+    createdBy: "usr_owner",
+    createdAt: "",
+    expiresAt: null,
+    lastUsedAt: null,
+  };
   const { index, calls } = fakeIndex(new Map([[await hashApiToken(token), rec]]));
   const waits: Promise<unknown>[] = [];
   const deps = { bootstrapToken: "gk_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };

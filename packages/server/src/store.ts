@@ -10,7 +10,7 @@
 // `PRAGMA user_version` as PLAN §3.1 suggests: workerd refuses that pragma
 // (SQLITE_AUTH).
 
-import type { FileEntry, FilesSummary, ItemMeta } from "@gunk/shared";
+import { LEGACY_OWNER_ID, type FileEntry, type FilesSummary, type ItemMeta } from "@gunk/shared";
 import { chunkBytes, concatBytes } from "./data";
 
 /** 2: index rows carry the body excerpt; migrate() queues a re-push for items made before. */
@@ -93,7 +93,19 @@ export function migrate(sql: Sql, live: boolean, now: number): boolean {
 export function readMeta(sql: Sql): ItemMeta | null {
   if (schemaVersion(sql) === 0) return null;
   const row = sql.exec<{ json: string }>("SELECT json FROM meta WHERE id = 1").toArray()[0];
-  return row ? (JSON.parse(row.json) as ItemMeta) : null;
+  return row ? normalizeMeta(JSON.parse(row.json) as StoredMeta) : null;
+}
+
+/** A meta row as written before PLAN-AUTH: no ownership or org access fields. */
+type StoredMeta = Omit<ItemMeta, "ownerId" | "teamId" | "teamAccess" | "orgAccess"> & Partial<ItemMeta>;
+
+/**
+ * Lazy normalisation (PLAN-AUTH §1.3): a meta without `ownerId` is the legacy
+ * owner's private item. It is written back with the next meta write.
+ */
+export function normalizeMeta(m: StoredMeta): ItemMeta {
+  if (m.ownerId !== undefined) return m as ItemMeta;
+  return { ...m, ownerId: LEGACY_OWNER_ID, teamId: null, teamAccess: "none", orgAccess: "none" };
 }
 
 export function writeMeta(sql: Sql, meta: ItemMeta): void {

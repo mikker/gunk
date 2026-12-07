@@ -17,6 +17,27 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   type ApiTokenRecord,
+  type CreateDeviceInput,
+  type CreateInviteInput,
+  type CreateTokenInput,
+  type CreateUserInput,
+  type DevicePeek,
+  type DevicePoll,
+  type IdentityRecord,
+  type InviteRecord,
+  LEGACY_OWNER_ID,
+  type ListRow,
+  type OrgSettings,
+  type PrincipalRecord,
+  type RedeemInviteInput,
+  type TeamMember,
+  type TeamRecord,
+  type TeamRole,
+  type TokenFilter,
+  type UserPatch,
+  type UserRecord,
+  type UserStatus,
+  type Viewer,
   b64urlDecode,
   b64urlEncode,
   err,
@@ -171,7 +192,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   // -------------------------------------------------------------------------
   // List and search
 
-  async list(query: ListQuery): Promise<ListPage> {
+  /** Every item is the legacy owner's for now, so the viewer (always that admin) sees them all. */
+  async list(query: ListQuery, _viewer: Viewer): Promise<ListPage> {
     const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50) || 50));
     const where: string[] = [];
     const args: (string | number)[] = [];
@@ -207,7 +229,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     const sql = `SELECT * FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}
                  ORDER BY updated_at DESC, id DESC LIMIT ?`;
     const rows = this.sql.exec<ItemSqlRow>(sql, ...args, limit + 1).toArray();
-    const page = rows.slice(0, limit).map(toIndexRow);
+    const page = rows.slice(0, limit).map(toListRow);
     const last = page[page.length - 1];
     return { items: page, cursor: rows.length > limit && last ? encodeCursor(last.updatedAt, last.id) : null };
   }
@@ -255,7 +277,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   // -------------------------------------------------------------------------
   // API tokens
 
-  async createToken(input: { name: string; scope: TokenScope }): Promise<RpcResult<{ token: string; record: ApiTokenRecord }>> {
+  /** Every token is still the legacy owner's (PLAN-AUTH Wave 0): userId, teamId and expiresAt are not stored yet. */
+  async createToken(input: CreateTokenInput): Promise<RpcResult<{ token: string; record: ApiTokenRecord }>> {
     const { name, scope } = input;
     if (typeof name !== "string" || !TOKEN_NAME_RE.test(name)) {
       return err("bad_request", "name must be 1-64 chars of [A-Za-z0-9._-], starting with a letter or digit");
@@ -273,7 +296,9 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
       name,
       scope,
       actor: `token:${name}`,
+      ...LEGACY_TOKEN_OWNER,
       createdAt: new Date().toISOString(),
+      expiresAt: null,
       lastUsedAt: null,
     };
     this.sql.exec(
@@ -288,7 +313,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     return ok({ token, record });
   }
 
-  async listTokens(): Promise<ApiTokenRecord[]> {
+  /** Every token belongs to the legacy owner for now, so the filter changes nothing. */
+  async listTokens(_filter: TokenFilter): Promise<ApiTokenRecord[]> {
     return this.sql.exec<TokenSqlRow>("SELECT * FROM tokens ORDER BY created_at, id").toArray().map(toTokenRecord);
   }
 
@@ -306,13 +332,109 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     this.sql.exec("UPDATE tokens SET last_used_at = ? WHERE id = ?", at, id);
   }
 
+  // -------------------------------------------------------------------------
+  // Users, teams, invites, device codes, settings (PLAN-AUTH §1.2): not yet.
+
+  async principal(_uid: string): Promise<PrincipalRecord | null> {
+    throw notImplemented();
+  }
+  async loginLookup(_email: string): Promise<{ uid: string; passwordHash: string | null; status: UserStatus } | null> {
+    throw notImplemented();
+  }
+  async setPassword(_uid: string, _passwordHash: string | null): Promise<RpcResult<{ sessionVersion: number }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async createUser(_input: CreateUserInput): Promise<RpcResult<UserRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async updateUser(_uid: string, _patch: UserPatch): Promise<RpcResult<UserRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async listUsers(): Promise<UserRecord[]> {
+    throw notImplemented();
+  }
+  async findIdentity(_provider: string, _subject: string): Promise<IdentityRecord | null> {
+    throw notImplemented();
+  }
+  async linkIdentity(_input: Omit<IdentityRecord, "createdAt">): Promise<RpcResult<IdentityRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async unlinkIdentity(_uid: string, _provider: string): Promise<RpcResult<{ unlinked: true }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async createInvite(_input: CreateInviteInput): Promise<RpcResult<InviteRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async peekInvite(_id: string, _secretHash: string): Promise<RpcResult<{ invite: InviteRecord; teamName: string | null }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async redeemInvite(_input: RedeemInviteInput): Promise<RpcResult<{ user: UserRecord; sessionVersion: number }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async listInvites(_filter: { teamId?: string }): Promise<InviteRecord[]> {
+    throw notImplemented();
+  }
+  async revokeInvite(_id: string): Promise<RpcResult<{ revoked: true }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async createTeam(_input: { slug: string; name: string; ownerId: string }): Promise<RpcResult<TeamRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async updateTeam(_teamId: string, _patch: { name?: string; slug?: string; archived?: boolean }): Promise<RpcResult<TeamRecord>> {
+    return NOT_IMPLEMENTED;
+  }
+  async listTeams(_opts: { archived?: boolean }): Promise<TeamRecord[]> {
+    throw notImplemented();
+  }
+  async getTeam(_idOrSlug: string): Promise<RpcResult<{ team: TeamRecord; members: TeamMember[] }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async setMember(_teamId: string, _uid: string, _role: TeamRole): Promise<RpcResult<TeamMember>> {
+    return NOT_IMPLEMENTED;
+  }
+  async removeMember(_teamId: string, _uid: string): Promise<RpcResult<{ removed: true }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async createDevice(_input: CreateDeviceInput): Promise<RpcResult<{ expiresAt: string }>> {
+    return NOT_IMPLEMENTED;
+  }
+  async peekDevice(_userCode: string): Promise<RpcResult<DevicePeek>> {
+    return NOT_IMPLEMENTED;
+  }
+  async approveDevice(
+    _userCode: string,
+    _decision: { approve: false } | { approve: true; uid: string; admin: boolean },
+  ): Promise<RpcResult<DevicePeek>> {
+    return NOT_IMPLEMENTED;
+  }
+  async pollDevice(_deviceHash: string): Promise<RpcResult<DevicePoll>> {
+    return NOT_IMPLEMENTED;
+  }
+  async getSettings(): Promise<OrgSettings> {
+    throw notImplemented();
+  }
+  async patchSettings(_patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>> {
+    return NOT_IMPLEMENTED;
+  }
+
   /** Test hook: the token hash stored for an ID. */
   async tokenHashOf(id: string): Promise<string | null> {
     return this.sql.exec<{ token_hash: string }>("SELECT token_hash FROM tokens WHERE id = ?", id).toArray()[0]?.token_hash ?? null;
   }
 }
 
-function toIndexRow(r: ItemSqlRow): IndexRow {
+const NOT_IMPLEMENTED = err<never>("not_implemented", "users and teams are not implemented yet");
+
+/** For the stubs that return plain values: an RPC throw surfaces as a 500. */
+function notImplemented(): Error {
+  return new Error("not implemented: users and teams (PLAN-AUTH Wave 1)");
+}
+
+/** Every token belongs to the legacy owner until IndexDO stores owners (PLAN-AUTH §1.2). */
+const LEGACY_TOKEN_OWNER = { userId: LEGACY_OWNER_ID, teamId: null, createdBy: LEGACY_OWNER_ID } as const;
+
+/** Every row is the legacy owner's private item until IndexDO stores access columns (PLAN-AUTH §1.2). */
+function toListRow(r: ItemSqlRow): ListRow {
   return {
     id: r.id,
     slug: r.slug,
@@ -320,6 +442,10 @@ function toIndexRow(r: ItemSqlRow): IndexRow {
     excerpt: r.excerpt,
     tags: JSON.parse(r.tags_json) as string[],
     linkAccess: r.link_access as LinkAccess,
+    ownerId: LEGACY_OWNER_ID,
+    teamId: null,
+    teamAccess: "none",
+    orgAccess: "none",
     pinned: r.pinned === 1,
     expiresAt: r.expires_at,
     hasIndexHtml: r.has_index_html === 1,
@@ -329,6 +455,8 @@ function toIndexRow(r: ItemSqlRow): IndexRow {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     metaVersion: r.meta_version,
+    ownerName: null,
+    teamSlug: null,
   };
 }
 
@@ -347,7 +475,9 @@ function toTokenRecord(r: TokenSqlRow): ApiTokenRecord {
     name: r.name,
     scope: r.scope as TokenScope,
     actor: r.actor,
+    ...LEGACY_TOKEN_OWNER,
     createdAt: r.created_at,
+    expiresAt: null,
     lastUsedAt: r.last_used_at,
   };
 }

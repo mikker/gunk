@@ -21,6 +21,10 @@
 //   GET    /api/tokens               { tokens }              (admin)
 //   DELETE /api/tokens/:id           { deleted: true }       (admin)
 //
+//   /api/auth/*, /api/me*, /api/users*, /api/invites*, /api/teams*, /api/settings
+//                                    501 not_implemented (PLAN-AUTH Wave 1)
+//
+// Every principal acts as LEGACY_OWNER_ID with admin for now (PLAN-AUTH Wave 0).
 // Attribution: actor "owner" (cookie, harness "web"), "token:<name>", or
 // "token:bootstrap". Clients may add `Gunk-Harness` and `Gunk-Thread` headers.
 
@@ -54,6 +58,9 @@ import {
   verifyId,
   setItemFetchContext,
   type ItemFetchTarget,
+  LEGACY_OWNER_ID,
+  type Grant,
+  type Viewer,
 } from "@gunk/shared";
 import {
   attribution,
@@ -72,6 +79,31 @@ import { maxJsonBodyBytes } from "./limits";
 
 export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   switch (route.name) {
+    case "auth.providers":
+    case "auth.login":
+    case "auth.github":
+    case "auth.github_callback":
+    case "auth.invite":
+    case "auth.register":
+    case "auth.device":
+    case "auth.device_token":
+    case "auth.device_approve":
+    case "me.patch":
+    case "me.identity":
+    case "users.list":
+    case "user.patch":
+    case "user.reset":
+    case "invites.list":
+    case "invites.create":
+    case "invite.delete":
+    case "teams.list":
+    case "teams.create":
+    case "team.get":
+    case "team.patch":
+    case "team.member":
+    case "settings.get":
+    case "settings.patch":
+      throw new GunkError("not_implemented", "users and teams are not implemented yet");
     case "session.get":
       return sessionGet(c);
     case "session.login":
@@ -99,7 +131,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
 
   const id = await resolveItem(c, route.item);
   const item = itemStub(c.env, id);
-  const caller: Caller = { grant: { kind: "owner", scope: p.scope }, by: p.by };
+  const caller: Caller = { grant: ownerGrant(p), by: p.by };
 
   switch (route.name) {
     case "item.get": {
@@ -150,6 +182,16 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
 // ---------------------------------------------------------------------------
 // Authentication
 
+/**
+ * Every principal is still the single owner (PLAN-AUTH Wave 0): LEGACY_OWNER_ID
+ * with admin, at the scope of its token or session.
+ */
+function ownerGrant(p: Principal): Grant {
+  return { kind: "user", uid: LEGACY_OWNER_ID, admin: true, teams: {}, scope: p.scope };
+}
+
+const OWNER_VIEWER: Viewer = { uid: LEGACY_OWNER_ID, admin: true, teams: {} };
+
 /** Bearer token first; else the session cookie with the same-origin checks. Throws 401/403. */
 export async function authenticate(c: Ctx): Promise<Principal> {
   const bearer = parseBearer(c.request.headers.get("Authorization"));
@@ -196,7 +238,7 @@ async function sessionLogin(c: Ctx): Promise<Response> {
     });
   }
   if (!right) throw new GunkError("unauthorized", "wrong password");
-  const value = await signSession(await c.key(), Date.now() + LIMITS.sessionTtlMs);
+  const value = await signSession(await c.key(), { uid: LEGACY_OWNER_ID, version: 0, expiresAtMs: Date.now() + LIMITS.sessionTtlMs });
   return json({ authenticated: true, actor: "owner", scope: "admin", via: "session" }, 200, {
     "Set-Cookie": sessionSetCookie(value, { secure: isHttps(c.origin), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 }),
   });
@@ -245,6 +287,10 @@ async function createItem(c: Ctx, p: Principal): Promise<Response> {
     slug,
     tags,
     linkAccess,
+    ownerId: LEGACY_OWNER_ID,
+    teamId: null,
+    teamAccess: "none",
+    orgAccess: "none",
     pinned,
     expiresAt: expiresAt ?? null,
     by: p.by,
@@ -284,7 +330,7 @@ async function listItems(c: Ctx): Promise<Response> {
   }
   const cursor = q.get("cursor");
   if (cursor) query.cursor = cursor;
-  return json(await indexStub(c.env).list(query));
+  return json(await indexStub(c.env).list(query, OWNER_VIEWER));
 }
 
 async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> {
@@ -334,9 +380,9 @@ async function openItem(c: Ctx, id: string, caller: Caller, p: Principal): Promi
     if (ms === null) throw new GunkError("bad_request", "ttl must look like 30m, 2h or 7d (at most 30d)");
     ttlMs = ms;
   }
-  const { accessVersion } = unwrap(await itemStub(c.env, id).openCapability(caller, role));
+  const opened = unwrap(await itemStub(c.env, id).openCapability(caller, role));
   const e = Math.floor((Date.now() + ttlMs) / 1000);
-  const cap = await signCapability(await c.key(), { i: id, r: role, v: accessVersion, e });
+  const cap = await signCapability(await c.key(), { i: id, r: opened.role, v: opened.accessVersion, e, u: LEGACY_OWNER_ID });
   return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
 }
 
@@ -360,12 +406,13 @@ async function tokens(route: Extract<ApiRoute, { name: `tokens.${string}` }>, c:
   const index = indexStub(c.env);
   switch (route.name) {
     case "tokens.list":
-      return json({ tokens: await index.listTokens() });
+      return json({ tokens: await index.listTokens({ all: true }) });
     case "tokens.create": {
       const b = await readJsonObject(c.request);
       if (typeof b.name !== "string") throw new GunkError("bad_request", "name is required");
       const scope = (b.scope ?? "rw") as TokenScope;
-      return json(unwrap(await index.createToken({ name: b.name, scope })), 201);
+      const owner = { userId: LEGACY_OWNER_ID, teamId: null, createdBy: LEGACY_OWNER_ID };
+      return json(unwrap(await index.createToken({ name: b.name, scope, ...owner })), 201);
     }
     case "tokens.delete": {
       const r = unwrap(await index.deleteToken(route.tokenId));

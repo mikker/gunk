@@ -43,6 +43,7 @@ import {
   type OwnerItemMeta,
   type PublicItemMeta,
   type ResolvedAccess,
+  type Role,
   type RpcResult,
   type ShareInput,
   type ShareTokens,
@@ -161,7 +162,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     const c = this.check(caller.grant, { owner: true });
     if (!c.ok) return c;
     const { meta } = c.value;
-    const snap: Omit<ItemSnapshot, "meta"> = { files: this.item.files(), textRev: meta.textRev, dataRev: meta.dataRev };
+    const snap: Omit<ItemSnapshot, "meta"> = { access: c.value.access, files: this.item.files(), textRev: meta.textRev, dataRev: meta.dataRev };
     if (opts.body) snap.body = this.item.text();
     if (opts.data) snap.data = this.item.data().root;
     return ok({ meta: await this.ownerMeta(meta, c.value.access.write), ...snap });
@@ -182,6 +183,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, { owner: true, write: true });
     if (!c.ok) return c;
+    if (input.ownerId !== undefined || input.teamId !== undefined || input.teamAccess !== undefined || input.orgAccess !== undefined) {
+      return err("not_implemented", "team and org sharing is not implemented yet");
+    }
     const { meta, accessChanged } = this.item.share(caller.by, input, Date.now());
     if (accessChanged) {
       this.hub.fence(meta);
@@ -191,11 +195,11 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return ok({ meta: await this.ownerMeta(meta, true), tokens: await this.tokens(meta) });
   }
 
-  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number }>> {
+  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>> {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, { owner: true, write: role === "write" });
     if (!c.ok) return c;
-    return ok({ accessVersion: c.value.meta.accessVersion });
+    return ok({ accessVersion: c.value.meta.accessVersion, role: role === "read" ? "view" : c.value.access.role });
   }
 
   async authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>> {

@@ -60,6 +60,10 @@ export class FakeItem implements ItemDORpc {
       viewTokenGen: 0,
       editTokenGen: 0,
       accessVersion: 0,
+      ownerId: input.ownerId,
+      teamId: input.teamId,
+      teamAccess: input.teamAccess,
+      orgAccess: input.orgAccess,
       pinned: input.pinned,
       expiresAt: input.expiresAt,
       deletingAt: null,
@@ -102,8 +106,9 @@ export class FakeItem implements ItemDORpc {
     const rotated = input.rotate !== undefined;
     if (input.rotate === "view" || input.rotate === "both") m.viewTokenGen++;
     if (input.rotate === "edit" || input.rotate === "both") m.editTokenGen++;
-    if (input.linkAccess !== m.linkAccess || rotated) m.accessVersion++;
-    m.linkAccess = input.linkAccess;
+    const linkAccess = input.linkAccess ?? m.linkAccess;
+    if (linkAccess !== m.linkAccess || rotated) m.accessVersion++;
+    m.linkAccess = linkAccess;
     return this.tokens();
   }
 
@@ -114,18 +119,19 @@ export class FakeItem implements ItemDORpc {
     if (m.deletingAt) return err("gone", "item deleted");
     const av = m.accessVersion;
     switch (grant.kind) {
-      case "owner":
-        return ok({ role: "owner", write: grant.scope !== "ro", accessVersion: av });
+      case "user":
+        if (!grant.admin && grant.uid !== m.ownerId) return err("not_found", "no such item");
+        return ok({ role: "owner", write: grant.scope !== "ro", member: true, accessVersion: av });
       case "cap":
         if (grant.accessVersion !== av) return err("forbidden", "capability revoked");
-        return ok(grant.role === "write" ? { role: "owner", write: true, accessVersion: av } : { role: "view", write: false, accessVersion: av });
+        return ok({ role: grant.role, write: grant.role !== "view", member: false, accessVersion: av });
       case "link": {
         const k = await this.key();
         if (m.linkAccess === "write" && (await linkSecretMatches(k, m.id, "edit", m.editTokenGen, grant.secret))) {
-          return ok({ role: "edit", write: true, accessVersion: av });
+          return ok({ role: "edit", write: true, member: false, accessVersion: av });
         }
         if (m.linkAccess !== "none" && (await linkSecretMatches(k, m.id, "view", m.viewTokenGen, grant.secret))) {
-          return ok({ role: "view", write: false, accessVersion: av });
+          return ok({ role: "view", write: false, member: false, accessVersion: av });
         }
         return err("forbidden", "invalid link");
       }
@@ -156,6 +162,7 @@ export class FakeItem implements ItemDORpc {
     const m = this.meta!;
     return ok({
       meta: await this.ownerMeta(),
+      access: r.value,
       files: [...this.files.values()],
       textRev: m.textRev,
       dataRev: m.dataRev,
@@ -176,9 +183,9 @@ export class FakeItem implements ItemDORpc {
     const tokens = await this.applyShare(input);
     return ok({ meta: await this.ownerMeta(), tokens });
   }
-  async openCapability(caller: Caller, _role: CapabilityRole): Promise<RpcResult<{ accessVersion: number }>> {
+  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>> {
     const r = await this.need(caller, { owner: true });
-    return r.ok ? ok({ accessVersion: this.meta!.accessVersion }) : r;
+    return r.ok ? ok({ accessVersion: this.meta!.accessVersion, role: role === "read" ? "view" : r.value.role }) : r;
   }
   async authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>> {
     const r = await this.resolve(grant);

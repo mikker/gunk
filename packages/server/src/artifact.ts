@@ -75,8 +75,8 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
       if (v.reason === "expired") throw new GunkError("forbidden", "This link expired. Open the item again from Gunk.");
       throw new GunkError("not_found", "Not found.");
     }
-    const { i: id, r: role, v: accessVersion } = v.payload;
-    return { id, caller: { grant: { kind: "cap", role, accessVersion }, by: attribution("owner", c.request, "web") } };
+    const { i: id, r: role, v: accessVersion, u: uid } = v.payload;
+    return { id, caller: { grant: { kind: "cap", uid, role, accessVersion }, by: attribution("owner", c.request, "web") } };
   }
   if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "Not found.");
   const actor = await guestActor(c.env.SIGNING_KEY, auth.id, c.request);

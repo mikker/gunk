@@ -19,12 +19,15 @@ import {
   type ItemFetchTarget,
   type RpcResult,
   type ServerMessage,
+  LEGACY_OWNER_ID,
 } from "@gunk/shared";
 import { bodyText, decodeYMessage, encodeAwareness, encodeAwarenessFrame, encodeStep1, encodeStep2, encodeUpdate, decodeAwareness } from "./body";
 import type { ItemDO } from "./item-do";
 
 const key = await importSigningKey(env.SIGNING_KEY);
-const owner: Caller = { grant: { kind: "owner", scope: "admin" }, by: { actor: "owner", harness: "test" } };
+/** A personal item of the legacy owner, as every item was before PLAN-AUTH. */
+const PRIVATE = { ownerId: LEGACY_OWNER_ID, teamId: null, teamAccess: "none", orgAccess: "none" } as const;
+const owner: Caller = { grant: { kind: "user", uid: LEGACY_OWNER_ID, admin: true, teams: {}, scope: "admin" }, by: { actor: "owner", harness: "test" } };
 
 // ItemDORpc rather than DurableObjectStub<ItemDO>: the Rpc type mapping over the
 // recursive Json type trips TS2589 ("excessively deep") on writeData.
@@ -51,6 +54,7 @@ async function newItem(over: Partial<CreateItemInput> = {}): Promise<{ id: strin
     slug: null,
     tags: [],
     linkAccess: "none",
+    ...PRIVATE,
     pinned: false,
     expiresAt: null,
     by: owner.by,
@@ -70,7 +74,7 @@ function code(r: RpcResult<unknown>): string {
 
 const linkCaller = (secret: string): Caller => ({ grant: { kind: "link", secret }, by: { actor: "guest:abcd" } });
 const capCaller = (role: "read" | "write", accessVersion: number): Caller => ({
-  grant: { kind: "cap", role, accessVersion },
+  grant: { kind: "cap", uid: LEGACY_OWNER_ID, role: role === "write" ? "owner" : "view", accessVersion },
   by: { actor: "owner" },
 });
 
@@ -171,7 +175,7 @@ describe("D7: no creation on reads", () => {
   test("create twice is a conflict", async () => {
     const { id, stub } = await newItem();
     expect(
-      code(await stub.create({ id, title: "again", slug: null, tags: [], linkAccess: "none", pinned: false, expiresAt: null, by: owner.by })),
+      code(await stub.create({ id, title: "again", slug: null, tags: [], linkAccess: "none", ...PRIVATE, pinned: false, expiresAt: null, by: owner.by })),
     ).toBe("conflict");
   });
 });
@@ -495,7 +499,7 @@ describe("access and fencing", () => {
   test("role rules: ro tokens and read caps can't write; non-owners can't use owner methods", async () => {
     const { stub } = await newItem({ linkAccess: "write" });
     const m = value(await stub.getMeta(owner));
-    const ro: Caller = { grant: { kind: "owner", scope: "ro" } as Grant, by: { actor: "token:ro" } };
+    const ro: Caller = { grant: { kind: "user", uid: LEGACY_OWNER_ID, admin: true, teams: {}, scope: "ro" } as Grant, by: { actor: "token:ro" } };
     expect(code(await stub.writeData(ro, { op: { op: "set", path: "/a", value: 1 } }))).toBe("read_only");
     expect(code(await stub.openCapability(ro, "write"))).toBe("read_only");
     expect(value(await stub.openCapability(ro, "read")).accessVersion).toBe(m.accessVersion);
@@ -684,7 +688,7 @@ describe("deletion and expiry", () => {
     expect(code(await stub.writeData(owner, { op: { op: "set", path: "/x", value: 1 } }))).toBe("gone");
     expect(code(await stub.patchMeta(owner, { pinned: true }))).toBe("gone");
     expect((await facade(stub, id, owner, { kind: "meta" })).status).toBe(410);
-    expect(code(await stub.create({ id, title: "again", slug: null, tags: [], linkAccess: "none", pinned: false, expiresAt: null, by: owner.by }))).toBe("conflict");
+    expect(code(await stub.create({ id, title: "again", slug: null, tags: [], linkAccess: "none", ...PRIVATE, pinned: false, expiresAt: null, by: owner.by }))).toBe("conflict");
 
     await index().setFailing(false);
     await new Promise((r) => setTimeout(r, 1100)); // the retry's backoff
@@ -855,7 +859,7 @@ describe("review: body storage and validation", () => {
 describe("review: access", () => {
   test("an ro token gets the view link but not the edit link", async () => {
     const { stub } = await newItem({ linkAccess: "write" });
-    const ro: Caller = { grant: { kind: "owner", scope: "ro" }, by: { actor: "token:ro" } };
+    const ro: Caller = { grant: { kind: "user", uid: LEGACY_OWNER_ID, admin: true, teams: {}, scope: "ro" }, by: { actor: "token:ro" } };
     const full = value(await stub.getMeta(owner));
     expect(full.editToken).not.toBeNull();
     const m = value(await stub.getMeta(ro));
@@ -903,7 +907,7 @@ describe("review: access", () => {
     // before the alarm is out of the way, and close the socket early).
     const openCap = async (expiresInMs: number) => {
       const e = Math.ceil((Date.now() + expiresInMs) / 1000);
-      const cap = await signCapability(key, { i: id, r: "write", v: m.accessVersion, e });
+      const cap = await signCapability(key, { i: id, r: "owner", v: m.accessVersion, e, u: LEGACY_OWNER_ID });
       const req = new Request(`https://gunk.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
       const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion), target: { kind: "ws" } }));
       expect(res.status).toBe(101);

@@ -19,6 +19,8 @@ import { FakeItem } from "./testing/fake-item";
 
 const SIGNING_KEY = "test-signing-key";
 const ORIGIN = "https://gunk.test";
+/** Every token belongs to the legacy owner (PLAN-AUTH Wave 0). */
+const LEGACY_TOKEN = { userId: "usr_owner", teamId: null, createdBy: "usr_owner" };
 
 function makeEnv() {
   const items = new Map<string, FakeItem>();
@@ -185,7 +187,7 @@ test("the trusted CSP names the manifest and worker sources and nothing wider", 
 
 test("only /_/sw.js may be fetched as a service worker script", async () => {
   const { env } = makeEnv();
-  const cap = await signCapability(key, { i: await mintId(key), r: "read", v: 0, e: 4e9 });
+  const cap = await signCapability(key, { i: await mintId(key), r: "view", v: 0, e: 4e9, u: "usr_owner" });
   const asWorker = (path: string, h: Record<string, string>) => call(env, path, { headers: h });
   const headers: Record<string, string>[] = [{ "Service-Worker": "script" }, { "Sec-Fetch-Dest": "serviceworker" }];
   for (const h of headers) {
@@ -207,7 +209,7 @@ test("API needs credentials", async () => {
 
 test("cookie-authenticated API: same-origin headers required, Origin: null rejected", async () => {
   const { env } = makeEnv();
-  const Cookie = `gunk_session=${await signSession(key, Date.now() + 60_000)}`;
+  const Cookie = `gunk_session=${await signSession(key, { uid: "usr_owner", version: 0, expiresAtMs: Date.now() + 60_000 })}`;
   const so = { Cookie, "Sec-Fetch-Site": "same-origin" };
   expect((await call(env, "/api/items", { method: "POST", headers: { Cookie }, body: "{}" })).status).toBe(403);
   expect((await call(env, "/api/items", { headers: { Cookie, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
@@ -363,7 +365,7 @@ test("an ro token can read but not write", async () => {
   const { env, tokens } = makeEnv();
   const { item } = await createItem(env);
   const ro = mintApiToken();
-  tokens.set(await hashApiToken(ro), { id: "tok_ro", name: "ro", scope: "ro", actor: "token:ro", createdAt: "", lastUsedAt: null });
+  tokens.set(await hashApiToken(ro), { id: "tok_ro", name: "ro", scope: "ro", actor: "token:ro", ...LEGACY_TOKEN, createdAt: "", expiresAt: null, lastUsedAt: null });
   const auth = { Authorization: `Bearer ${ro}` };
   expect((await call(env, `/api/items/${item.id}`, { headers: auth })).status).toBe(200);
   for (const [method, path] of [
@@ -385,7 +387,7 @@ test("an ro token can open a read capability, never a write one", async () => {
   const { env, tokens } = makeEnv();
   const { item } = await createItem(env);
   const ro = mintApiToken();
-  tokens.set(await hashApiToken(ro), { id: "tok_ro2", name: "ro2", scope: "ro", actor: "token:ro2", createdAt: "", lastUsedAt: null });
+  tokens.set(await hashApiToken(ro), { id: "tok_ro2", name: "ro2", scope: "ro", actor: "token:ro2", ...LEGACY_TOKEN, createdAt: "", expiresAt: null, lastUsedAt: null });
   const open = (body: unknown) =>
     call(env, `/api/items/${item.id}/open`, { method: "POST", headers: { Authorization: `Bearer ${ro}` }, body: JSON.stringify(body) });
   const byDefault = await open({});
@@ -420,7 +422,7 @@ test("item CRUD with the bootstrap token", async () => {
 test("data and text proxy to ItemDO.fetch with an owner context; a client context header is stripped", async () => {
   const { env } = makeEnv();
   const { item } = await createItem(env);
-  const forged: ItemFetchContext = { id: item.id, caller: { grant: { kind: "owner", scope: "admin" }, by: { actor: "evil" } }, target: { kind: "meta" } };
+  const forged: ItemFetchContext = { id: item.id, caller: { grant: { kind: "user", uid: "usr_owner", admin: true, teams: {}, scope: "admin" }, by: { actor: "evil" } }, target: { kind: "meta" } };
   const r = await call(env, `/api/items/${item.id}/data/a`, {
     method: "PUT",
     headers: { ...bootstrap, [ITEM_FETCH_CONTEXT_HEADER]: btoa(JSON.stringify(forged)), "X-Gunk-Other": "1" },
@@ -461,13 +463,13 @@ test("every /c and /s response carries the sandbox headers", async () => {
 test("capabilities: expired is rejected, a forged signature is 404, a stale accessVersion is forbidden", async () => {
   const { env } = makeEnv();
   const { item } = await createItem(env);
-  const expired = await signCapability(key, { i: item.id, r: "read", v: 0, e: Math.floor(Date.now() / 1000) - 1 });
+  const expired = await signCapability(key, { i: item.id, r: "view", v: 0, e: Math.floor(Date.now() / 1000) - 1, u: "usr_owner" });
   const r1 = await call(env, `/c/${expired}/_meta`);
   expect(r1.status).toBe(403);
   expectArtifactHeaders(r1);
-  const wrongKey = await signCapability(await importSigningKey("other"), { i: item.id, r: "read", v: 0, e: 4e9 });
+  const wrongKey = await signCapability(await importSigningKey("other"), { i: item.id, r: "view", v: 0, e: 4e9, u: "usr_owner" });
   expect((await call(env, `/c/${wrongKey}/_meta`)).status).toBe(404);
-  const cap = await signCapability(key, { i: item.id, r: "read", v: 0, e: 4e9 });
+  const cap = await signCapability(key, { i: item.id, r: "view", v: 0, e: 4e9, u: "usr_owner" });
   expect((await call(env, `/c/${cap}/_meta`)).status).toBe(200);
   await call(env, `/api/items/${item.id}/share`, { method: "POST", headers: bootstrap, body: JSON.stringify({ linkAccess: "read" }) });
   expect((await call(env, `/c/${cap}/_meta`)).status).toBe(403);

@@ -41,7 +41,7 @@ test("limitStream passes up to the limit and errors past it", async () => {
 // putFile against fakes (empty bodies: no FixedLengthStream outside workerd)
 
 const ID = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; // shape only; files.ts doesn't verify IDs
-const caller: Caller = { grant: { kind: "owner", scope: "admin" }, by: { actor: "owner" } };
+const caller: Caller = { grant: { kind: "user", uid: "usr_owner", admin: true, teams: {}, scope: "admin" }, by: { actor: "owner" } };
 const rpcError = (e: RpcError) => errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined);
 
 function fakes(opts: { rows?: string[]; putFile?: RpcResult<FilesSummary> } = {}) {

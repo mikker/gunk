@@ -8,6 +8,7 @@ import {
   type IndexRow,
   mintId,
   signCapability,
+  type Viewer,
 } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import { ARTIFACT_HEADERS } from "./headers";
@@ -15,6 +16,8 @@ import { IndexDO } from "./index-do";
 
 const ORIGIN = "https://gunk.test";
 const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
+/** The viewer every list ran as before PLAN-AUTH: the single owner, an admin. */
+const ADMIN: Viewer = { uid: "usr_owner", admin: true, teams: {} };
 
 function call(path: string, init?: RequestInit): Promise<Response> {
   return SELF.fetch(ORIGIN + path, { redirect: "manual", ...init });
@@ -57,7 +60,7 @@ describe("D7: forged IDs never touch a Durable Object", () => {
     const real = await mintId(key);
     const forged = real.slice(0, 26) + (real.endsWith("A") ? "BBBBBB" : "AAAAAA");
     const otherKey = await importSigningKey("not-the-key");
-    const forgedCap = await signCapability(otherKey, { i: real, r: "write", v: 0, e: 4e9 });
+    const forgedCap = await signCapability(otherKey, { i: real, r: "owner", v: 0, e: 4e9, u: "usr_owner" });
 
     expect((await call(`/api/items/${forged}`, { headers: admin })).status).toBe(404);
     expect((await call(`/api/items/${forged}/data`, { headers: admin })).status).toBe(404);
@@ -152,7 +155,7 @@ describe("owner capabilities", () => {
   it("rejects an expired capability", async () => {
     const { item } = await createItem();
     const key = await importSigningKey(env.SIGNING_KEY);
-    const cap = await signCapability(key, { i: item.id, r: "read", v: 0, e: Math.floor(Date.now() / 1000) - 5 });
+    const cap = await signCapability(key, { i: item.id, r: "view", v: 0, e: Math.floor(Date.now() / 1000) - 5, u: "usr_owner" });
     const r = await call(`/c/${cap}/_meta`);
     expect(r.status).toBe(403);
     expectSandbox(r, "expired");
@@ -309,6 +312,10 @@ describe("IndexDO", () => {
     excerpt: "",
     tags: [],
     linkAccess: "none",
+    ownerId: "usr_owner",
+    teamId: null,
+    teamAccess: "none",
+    orgAccess: "none",
     pinned: false,
     expiresAt: null,
     hasIndexHtml: false,
@@ -328,7 +335,7 @@ describe("IndexDO", () => {
     expect(await ix.upsert(row(A, 2, { title: "same" }))).toEqual({ applied: false });
     expect(await ix.upsert(row(A, 1, { title: "older" }))).toEqual({ applied: false });
     expect(await ix.upsert(row(A, 3, { title: "newer" }))).toEqual({ applied: true });
-    const own = async () => (await ix.list({})).items.filter((r) => r.id === A);
+    const own = async () => (await ix.list({}, ADMIN)).items.filter((r) => r.id === A);
     expect((await own()).map((r) => r.title)).toEqual(["newer"]);
 
     await ix.tombstone(A, "2026-01-02T00:00:00.000Z");
@@ -353,20 +360,20 @@ describe("IndexDO", () => {
       );
     }
     const ids = (p: { items: IndexRow[] }) => p.items.map((r) => r.id);
-    const p1 = await ix.list({ tag: run, limit: 2 });
+    const p1 = await ix.list({ tag: run, limit: 2 }, ADMIN);
     expect(ids(p1)).toEqual([id(5), id(4)]);
-    const p2 = await ix.list({ tag: run, limit: 2, cursor: p1.cursor! });
+    const p2 = await ix.list({ tag: run, limit: 2, cursor: p1.cursor! }, ADMIN);
     expect(ids(p2)).toEqual([id(3), id(2)]);
-    const p3 = await ix.list({ tag: run, limit: 2, cursor: p2.cursor! });
+    const p3 = await ix.list({ tag: run, limit: 2, cursor: p2.cursor! }, ADMIN);
     expect(ids(p3)).toEqual([id(1)]);
     expect(p3.cursor).toBeNull();
 
-    expect(ids(await ix.list({ tag: `odd-${run}` }))).toEqual([id(5), id(3), id(1)]);
-    expect(ids(await ix.list({ tag: run, pinned: true }))).toEqual([id(4)]);
-    expect(ids(await ix.list({ tag: run, linkAccess: "write" }))).toEqual([id(5)]);
-    expect(ids(await ix.list({ tag: run, q: "50%" }))).toEqual([id(3)]);
-    expect(ids(await ix.list({ tag: run, q: "%" }))).toEqual([id(3)]);
-    expect(ids(await ix.list({ q: `EVEN-${run}`.toUpperCase() }))).toEqual([id(4), id(2)]);
+    expect(ids(await ix.list({ tag: `odd-${run}` }, ADMIN))).toEqual([id(5), id(3), id(1)]);
+    expect(ids(await ix.list({ tag: run, pinned: true }, ADMIN))).toEqual([id(4)]);
+    expect(ids(await ix.list({ tag: run, linkAccess: "write" }, ADMIN))).toEqual([id(5)]);
+    expect(ids(await ix.list({ tag: run, q: "50%" }, ADMIN))).toEqual([id(3)]);
+    expect(ids(await ix.list({ tag: run, q: "%" }, ADMIN))).toEqual([id(3)]);
+    expect(ids(await ix.list({ q: `EVEN-${run}`.toUpperCase() }, ADMIN))).toEqual([id(4), id(2)]);
   });
 
   it("stores the excerpt, searches it, and takes rows queued before it existed", async () => {
@@ -376,9 +383,9 @@ describe("IndexDO", () => {
     await ix.upsert(row(A, 1, { excerpt: `# Notes\n\nAbout the ${word} crossing.` }));
     const { excerpt: _, ...old } = row(B, 1);
     await ix.upsert(old as IndexRow);
-    const own = (await ix.list({})).items.filter((r) => r.id === A || r.id === B);
+    const own = (await ix.list({}, ADMIN)).items.filter((r) => r.id === A || r.id === B);
     expect(Object.fromEntries(own.map((r) => [r.id, r.excerpt]))).toEqual({ [A]: `# Notes\n\nAbout the ${word} crossing.`, [B]: "" });
-    expect((await ix.list({ q: word.toUpperCase() })).items.map((r) => r.id)).toEqual([A]);
+    expect((await ix.list({ q: word.toUpperCase() }, ADMIN)).items.map((r) => r.id)).toEqual([A]);
   });
 
   it("adds the excerpt column to an existing database", async () => {
@@ -394,10 +401,10 @@ describe("IndexDO", () => {
     });
     await runInDurableObject(stub, async (_instance: IndexDO, state) => {
       const fresh = new IndexDO(state, env); // what the next wake runs
-      expect((await fresh.list({})).items).toMatchObject([{ id: "old", excerpt: "" }]);
+      expect((await fresh.list({}, ADMIN)).items).toMatchObject([{ id: "old", excerpt: "" }]);
       new IndexDO(state, env); // and again: a no-op
       expect(await fresh.upsert(row("old", 2, { excerpt: "new" }))).toEqual({ applied: true });
-      expect((await fresh.list({})).items).toMatchObject([{ id: "old", excerpt: "new" }]);
+      expect((await fresh.list({}, ADMIN)).items).toMatchObject([{ id: "old", excerpt: "new" }]);
     });
   });
 
