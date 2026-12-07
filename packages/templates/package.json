@@ -1,0 +1,14 @@
+{
+  "name": "@gunk/templates",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Starter items (an index.html app and its seed data) for `gunk new --template` and the dashboard. No runtime deps.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
+  }
+}

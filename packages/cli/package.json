@@ -15,6 +15,7 @@
     "build": "bun build src/main.ts --compile --outfile dist/gunk"
   },
   "dependencies": {
-    "@gunk/shared": "workspace:*"
+    "@gunk/shared": "workspace:*",
+    "@gunk/templates": "workspace:*"
   }
 }

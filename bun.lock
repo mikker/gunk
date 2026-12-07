@@ -17,6 +17,7 @@
       },
       "dependencies": {
         "@gunk/shared": "workspace:*",
+        "@gunk/templates": "workspace:*",
       },
     },
     "packages/server": {
@@ -40,6 +41,10 @@
       "name": "@gunk/shared",
       "version": "0.0.0",
     },
+    "packages/templates": {
+      "name": "@gunk/templates",
+      "version": "0.0.0",
+    },
     "packages/web": {
       "name": "@gunk/web",
       "version": "0.0.0",
@@ -49,6 +54,7 @@
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.44.2",
         "@gunk/shared": "workspace:*",
+        "@gunk/templates": "workspace:*",
         "@lezer/highlight": "^1.2.5",
         "@lezer/markdown": "^1.8.3",
         "dompurify": "^3.5.1",
@@ -169,6 +175,8 @@
     "@gunk/server": ["@gunk/server@workspace:packages/server"],
 
     "@gunk/shared": ["@gunk/shared@workspace:packages/shared"],
+
+    "@gunk/templates": ["@gunk/templates@workspace:packages/templates"],
 
     "@gunk/tests": ["@gunk/tests@workspace:tests"],
 
