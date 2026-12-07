@@ -113,9 +113,25 @@ export async function limitVars(secretsFile: string): Promise<Record<string, str
       throw new Error(`${name}: ${(e as Error).message}`);
     }
     out[name] = value;
+    const warning = limitWarning(name, parseByteSize(value));
+    if (warning) console.warn(`warning: ${warning}`);
   }
   if (Object.keys(out).length > 0) console.log(`Storage limits: ${Object.entries(out).map(([k, v]) => `${k}=${v}`).join(", ")}`);
   return out;
+}
+
+/** Below this, a limit is almost certainly a unit typo ("1K" for "1MB"). */
+const SUSPICIOUSLY_SMALL = 1024;
+/** data and the body live in the Durable Object's SQLite and are sent whole to clients: past this they hurt. */
+const LARGE_IN_DO = 100 * 1024 * 1024;
+
+/** A warning for a valid but likely mistaken storage limit, else null. Deploys go on either way. */
+export function limitWarning(name: string, bytes: number): string | null {
+  if (bytes < SUSPICIOUSLY_SMALL) return `${name}=${bytes} bytes is under 1 KiB: almost nothing will fit. Did you mean a size like 1MB?`;
+  if ((name === "MAX_DATA_BYTES" || name === "MAX_BODY_BYTES") && bytes > LARGE_IN_DO) {
+    return `${name} is over 100 MB: data and bodies live in the Durable Object's SQLite and go to every client whole, so they get slow well before that.`;
+  }
+  return null;
 }
 
 /**

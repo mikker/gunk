@@ -20,6 +20,7 @@
 // 3. Writes the project to <state>/project (wrangler.json, mode 0600, beside
 //    symlinks to packages/server/src and public). <state> defaults to
 //    ~/.local/share/gunk/<domain>; Durable Objects and R2 live in <state>/data.
+//    <state>, data/ and project/ are created (or tightened to) mode 0700.
 // 4. workerd serve --experimental, listening on --listen (default 127.0.0.1:8080).
 //
 // workerd doesn't terminate TLS: front it with Caddy, `tailscale serve` or
@@ -27,7 +28,7 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serveArgs, workerdBin, workerdEnv, writeWorkerdProject } from "../packages/server/scripts/workerd";
+import { privateDir, serveArgs, workerdBin, workerdEnv, writeWorkerdProject } from "../packages/server/scripts/workerd";
 import { buildWeb, ensureSecrets, githubVars, limitVars, readTarget, SERVER_DIR } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun, rest, values } = readTarget({ listen: { type: "string" }, state: { type: "string" } });
@@ -40,6 +41,9 @@ const github = await githubVars(secretsFile, secrets);
 await buildWeb();
 
 const config = await writeWorkerdProject(join(state, "project"), { vars: { PUBLIC_ORIGIN: origin, ...limits, ...github, ...secrets } });
+// Owner-only: data/ holds every item's SQLite database and files, project/ the secrets.
+await privateDir(state);
+await privateDir(join(state, "data"));
 const cmd = [workerdBin(SERVER_DIR), ...serveArgs(config, { listen, dataDir: join(state, "data") }), ...rest];
 console.log(`$ ${cmd.join(" ")}`);
 if (dryRun) process.exit(0);

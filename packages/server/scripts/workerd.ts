@@ -39,6 +39,16 @@ export async function readServerConfig(serverDir = SERVER_DIR): Promise<Record<s
 }
 
 /**
+ * Creates `dir` (and missing parents) owner-only, mode 0700, and tightens it
+ * if it already exists: a project holds the secrets, a data dir every item's
+ * SQLite database and files.
+ */
+export async function privateDir(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await chmod(dir, 0o700);
+}
+
+/**
  * Writes a workerd project into `dir`: wrangler.json (wrangler.jsonc plus
  * `vars`, mode 0600 since they may hold secrets), a symlink to src/ and,
  * unless `dir/public` exists already, a symlink to `assets` (default
@@ -49,7 +59,7 @@ export async function writeWorkerdProject(
   opts: { vars: Record<string, string>; assets?: string; serverDir?: string },
 ): Promise<string> {
   const serverDir = opts.serverDir ?? SERVER_DIR;
-  await mkdir(dir, { recursive: true });
+  await privateDir(dir);
   const base = await readServerConfig(serverDir);
   delete base.$schema; // its path is relative to packages/server
   const config = { ...base, vars: { ...(base.vars as Record<string, string> | undefined), ...opts.vars } };
