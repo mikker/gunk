@@ -7,11 +7,10 @@
 // checked against the text before replacing; if they moved some other way, the
 // nearest copy of the text is used.
 
-import { LIMITS, type FileEntry } from "@gunk/shared";
+import type { FileEntry } from "@gunk/shared";
 import type { Extension } from "@codemirror/state";
 import { dropCursor, EditorView } from "@codemirror/view";
 import { uploadFile } from "../lib/api";
-import { formatBytes } from "../lib/format";
 import { toast } from "../ui/kit";
 import { blockSpot, isGenericPasteName, isImage, markdownFor, pasteName, placeholderFor, type Range, replacement, sanitizeName, uniquePath } from "./media";
 
@@ -75,13 +74,10 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
     if (change) view.dispatch({ changes: change, userEvent: "input.upload" });
   };
 
+  // No size check here: the limit is per deployment (MAX_FILE_BYTES), and the
+  // server's too_large error names the one in force.
   function upload(view: EditorView, files: File[], pos: number | null, pasted: boolean): void {
-    const fits = files.filter((f) => {
-      if (f.size <= LIMITS.fileBytes) return true;
-      toast(`${f.name} is ${formatBytes(f.size)}. The limit is ${formatBytes(LIMITS.fileBytes)}.`, "error");
-      return false;
-    });
-    if (!fits.length) return;
+    if (!files.length) return;
 
     const sel = view.state.selection.main;
     let at = pos ?? sel.from;
@@ -89,13 +85,13 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
     const { doc } = view.state;
     const first = doc.lineAt(at);
     const last = doc.lineAt(to);
-    const pad = blockSpot(doc.sliceString(first.from, at), doc.sliceString(to, last.to), fits.some((f) => isImage(f.type)));
+    const pad = blockSpot(doc.sliceString(first.from, at), doc.sliceString(to, last.to), files.some((f) => isImage(f.type)));
     // Mid-line: to the line's end; over a selection, in its place on a line of its own.
     if (pad.toEnd && at === to) at = to = last.to;
     else if (pad.toEnd) pad.after = "\n\n";
 
     const taken = new Set([...opts.files().map((f) => f.path), ...reserved]);
-    const jobs = fits.map((file, i) => {
+    const jobs = files.map((file, i) => {
       const name = pasted && isGenericPasteName(file.name) ? pasteName(file.type) : file.name || pasteName(file.type);
       const path = uniquePath(sanitizeName(name), taken);
       taken.add(path);
@@ -103,7 +99,7 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
       // Several files go on separate lines; each owns the line break before it,
       // and the first and last any padding, so a failed one leaves no trace.
       const before = i ? "\n" : pad.before;
-      const after = i === fits.length - 1 ? pad.after : "";
+      const after = i === files.length - 1 ? pad.after : "";
       return { file, name, path, before, after, text: before + placeholderFor(name) + after };
     });
     const insert = jobs.map((j) => j.text).join("");
