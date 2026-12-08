@@ -1595,11 +1595,27 @@ button { font: inherit; color: inherit; }
     e.preventDefault();
     var b = board.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
     var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+    if (e.ctrlKey && safariPinch) return;
     if (e.ctrlKey || e.metaKey) zoomAbout(px, py, view.z * Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.004)));
     else if (e.shiftKey && !dx) setView({ z: view.z, x: view.x - dy, y: view.y });
     else setView({ z: view.z, x: view.x - dx, y: view.y - dy });
   }, { passive: false });
-  ["gesturestart", "gesturechange", "gestureend"].forEach(function (t) { board.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+  // Safari trackpad pinch fires gesturestart/gesturechange/gestureend and suppresses ctrl+wheel once prevented.
+  var safariPinch = null;
+  board.addEventListener("gesturestart", function (e) {
+    e.preventDefault();
+    var b = board.getBoundingClientRect();
+    safariPinch = { z0: view.z, px: (e.clientX || (b.left + b.width / 2)) - b.left, py: (e.clientY || (b.top + b.height / 2)) - b.top };
+  }, { passive: false });
+  board.addEventListener("gesturechange", function (e) {
+    e.preventDefault();
+    if (!safariPinch) return;
+    var b = board.getBoundingClientRect();
+    var px = typeof e.clientX === "number" ? e.clientX - b.left : safariPinch.px;
+    var py = typeof e.clientY === "number" ? e.clientY - b.top : safariPinch.py;
+    zoomAbout(px, py, safariPinch.z0 * (e.scale || 1));
+  }, { passive: false });
+  board.addEventListener("gestureend", function (e) { e.preventDefault(); safariPinch = null; }, { passive: false });
 
   // Keys: tools, delete, zoom, escape.
   function inField(e) { return Boolean(e.target.closest && e.target.closest("textarea, input, [contenteditable='true']")); }
