@@ -1,6 +1,6 @@
-// The Canvas template: a board of rounds (the brief, then Round 1, 2, …) with
-// notes and image frames to mark up with pins, circles and pen strokes, live
-// for everyone on the link. Its app is one file, ../canvas/index.html; the
+// The Canvas template: a board of notes and image frames to mark up with
+// pins, circles and pen strokes, live for everyone on the link (agents may
+// group frames in rounds). Its app is one file, ../canvas/index.html; the
 // comment at its top describes its data.
 
 /// <reference path="./html.d.ts" />

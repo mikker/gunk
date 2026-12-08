@@ -1,15 +1,17 @@
 <!doctype html>
 <!--
-  Gunk Canvas: a board of rounds (the brief, then Round 1, 2, …) holding notes and image frames to mark up with pins,
-  circles and pen strokes, live for everyone on the link. One file, no build, no dependencies beyond /_sdk.js.
+  Gunk Canvas: a board of notes and image frames to mark up with pins, circles and pen strokes, live for everyone on
+  the link. One file, no build, no dependencies beyond /_sdk.js. People add notes and images; agents may group frames
+  in rounds (r1, r2, …), which get a "Round n" head only once there are several.
 
   Its data (gunk.data), every collection a keyed map so concurrent edits never shift each other:
 
     canvas  { v: 1, title }                                  title "" → the item's title
     rounds  { <id>: { id, n, kind, at, ask?, askPos? } }    "brief" is n 0 (its `ask` the sticky); then "r1", "r2", …
     cards   { <id>: { id, round, text, pos, at, by } }       Markdown notes
-    frames  { <id>: { id, round, src, label, size?, pos?, pick?, at, by } }
-              src: "./frames/a.png" (a file of the item; frames/ files nobody placed are added by themselves),
+    frames  { <id>: { id, round, src, label, size?, pos?, pick?, auto?, at, by } }
+              src: "./frames/a.png" (a file of the item; frames/ files nobody placed are added by themselves, as
+                   "p…" frames with auto: true, and dropped again if another frame turns up for the same file),
                    "image:<id>" (an image dropped or pasted, kept as a data URL in images/<id>), or an https URL
               size: { w, h } natural pixels; pick: "chosen" | "dropped"
     images  { <id>: "data:image/webp;base64,…" }            dropped/pasted images, resized to fit the size guard
@@ -19,7 +21,8 @@
                                                       | { kind: "pen", points: [[x, y], …] }
 
   pos is { x, y, w } in world units (CSS px at 100%); without one, an item is laid out in its round's row.
-  An agent can add a round of frames with: gunk push ./frames --id <item>  then  gunk merge <item> /frames/<id> '{…}'.
+  An agent can add a round of frames with: gunk push ./frames --id <item>  then  gunk merge <item> /frames/<id> '{…}'
+  (and gunk merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"…"}' for a new round).
 -->
 <html lang="en">
 <head>
@@ -82,7 +85,6 @@ button { font: inherit; color: inherit; }
 .sc-head { position: absolute; display: flex; gap: 8px; align-items: baseline; height: 20px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .sc-head b { color: var(--ink); font-weight: 600; }
 .sc-head .sc-head__kind { min-width: 1ch; }
-.sc-head .sc-head__kind:empty::before { content: attr(data-placeholder); opacity: .55; }
 .sc:not(.is-readonly) .sc-head__kind { cursor: text; }
 
 .sc-sticky { position: absolute; padding: 16px 18px 18px; background: var(--sticky); color: var(--sticky-ink); border-radius: 2px;
@@ -300,11 +302,6 @@ button { font: inherit; color: inherit; }
     </span>
     <span class="sc-pill" id="status" hidden></span>
     <span class="sc-spacer"></span>
-    <div class="sc-bar" id="addbar">
-      <button type="button" class="sc-btn" id="add-note" title="Add a note (N)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6h6M5 9h4"/></svg><span class="sc-btn__label">Note</span></button>
-      <button type="button" class="sc-btn" id="add-image" title="Add images (or drop and paste them)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3"/></svg><span class="sc-btn__label">Image</span></button>
-      <button type="button" class="sc-btn" id="add-round" title="Start a new round"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M3 8h10"/></svg><span class="sc-btn__label">Round</span></button>
-    </div>
     <div class="sc-bar">
       <button type="button" class="sc-btn" id="marks-toggle" aria-pressed="false" title="Marks"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 13.5c3.3 0 5.5-2.2 5.5-5S11.3 3.5 8 3.5 2.5 5.7 2.5 8.5c0 1.2.4 2.2 1.1 3l-.6 2.2 2.4-.8c.8.4 1.7.6 2.6.6z"/></svg><span class="sc-btn__label">Marks</span><span class="sc-count" id="marks-count"></span></button>
     </div>
@@ -378,6 +375,7 @@ button { font: inherit; color: inherit; }
   var peers = [];
   var me = { cid: rid(8), name: "", color: "" };
   var layout = null;
+  var dataReady = false;        // this connection's data has come: only then can pushed files be told from placed ones
   var hidden = new Set();       // marks hidden from the board (resolved, when they're hidden)
 
   function rid(n) {
@@ -456,6 +454,8 @@ button { font: inherit; color: inherit; }
     return rs.sort(function (a, b) { return num(a.n, 0) - num(b.n, 0) || num(a.at, 0) - num(b.at, 0); });
   }
   function latestRound() { var rs = roundsSorted(); return rs[rs.length - 1]; }
+  /** Rounds only show as such once there are several besides the brief (an agent's rounds of exploration). */
+  function manyRounds() { return roundsSorted().filter(function (r) { return r.id !== "brief"; }).length > 1; }
   function byAt(a, b) { return num(a.at, 0) - num(b.at, 0) || String(a.id).localeCompare(String(b.id)); }
   function letter(i) { var s = ""; i += 1; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
   function frameSize(f) {
@@ -481,8 +481,8 @@ button { font: inherit; color: inherit; }
     var last = rounds[rounds.length - 1].id;
     var per = {};
     rounds.forEach(function (r) { per[r.id] = { round: r, items: [] }; });
-    var letters = {};
-    vals(doc.frames).filter(function (f) { return typeof f.id === "string" && !f.removed; }).sort(byAt).forEach(function (f) {
+    var letters = {}, dups = new Set(autoDuplicates(doc).map(function (x) { return x.id; }));
+    vals(doc.frames).filter(function (f) { return typeof f.id === "string" && !f.removed && !dups.has(f.id); }).sort(byAt).forEach(function (f) {
       var rid = known.has(f.round) ? f.round : last;
       letters[rid] = (letters[rid] || 0) + 1;
       per[rid].items.push({ key: "f:" + f.id, kind: "frame", id: f.id, rec: f, letter: letter(letters[rid] - 1) });
@@ -582,25 +582,27 @@ button { font: inherit; color: inherit; }
     a.items.forEach(function (it) { rects.set(it.key, liveRect(it)); });
     layout.rects = rects;
 
-    // Rounds' heads: screen-sized over the world, above their items (and above a top row of frames' labels).
-    keyed(over, headEls, a.heads.map(function (h) { return { key: h.round.id, h: h }; }), function () {
+    // Rounds' heads: screen-sized over the world, above their items (and above a top row of frames' labels). Only
+    // where they say something: "Round n" once an agent has made several rounds, else a round's name if it has one.
+    var multi = a.rounds.filter(function (r) { return r.id !== "brief"; }).length > 1;
+    var heads = a.heads.filter(function (h) {
+      var r = h.round;
+      return r.id !== "brief" && (multi || (typeof r.kind === "string" && r.kind.trim()) || (editing && editing.kind === "kind" && editing.key === r.id));
+    });
+    keyed(over, headEls, heads.map(function (h) { return { key: h.round.id, h: h }; }), function () {
       var e = el("div", "sc-head");
       e.appendChild(el("b"));
-      var kind = el("span", "sc-head__kind");
-      kind.dataset.placeholder = "What's this round?";
-      e.appendChild(kind);
+      e.appendChild(el("span", "sc-head__kind"));
       return e;
     }, function (e, x) {
       var r = x.h.round;
       var at = toScreen(x.h.x, x.h.y);
       e.style.left = at[0] + "px"; e.style.top = (at[1] - (x.h.framed ? 30 : 0) - 26) + "px";
       e.dataset.round = r.id;
-      e.firstChild.textContent = r.n ? "Round " + r.n : "Brief";
+      e.firstChild.textContent = multi ? "Round " + num(r.n, 0) : "";
+      e.firstChild.hidden = !multi;
       var k = e.lastChild;
-      if (!(editing && editing.kind === "kind" && editing.key === r.id)) {
-        k.textContent = typeof r.kind === "string" ? r.kind : "";
-        k.dataset.placeholder = editable ? (r.n ? "What's this round?" : "") : "";
-      }
+      if (!(editing && editing.kind === "kind" && editing.key === r.id)) k.textContent = typeof r.kind === "string" ? r.kind : "";
     });
 
     keyed(itemsEl, itemEls, a.items, makeItem, updateItem);
@@ -683,7 +685,7 @@ button { font: inherit; color: inherit; }
   function srcOf(f) {
     var s = typeof f.src === "string" ? f.src : "";
     if (s.indexOf("image:") === 0) { var d = doc.images[s.slice(6)]; return typeof d === "string" && d.indexOf("data:image/") === 0 ? d : ""; }
-    if (/^(\.\/|frames\/)/.test(s)) return s.indexOf("./") === 0 ? s : "./" + s;
+    if (/^(\.\/|\/?frames\/)/.test(s)) return "./" + s.replace(/^\.?\//, "");
     if (/^https:\/\//.test(s) || /^data:image\//.test(s)) return s;
     return "";
   }
@@ -855,7 +857,7 @@ button { font: inherit; color: inherit; }
     var sel = selected.has(l.key);
     e.className = "sc-label" + (sel ? " is-selected" : "") + (f.pick === "chosen" ? " is-chosen" : f.pick === "dropped" ? " is-dropped" : "");
     e.children[0].textContent = l.it.letter;
-    e.children[0].title = l.it.round.n ? "Frame " + l.it.letter + " of round " + l.it.round.n : "Frame " + l.it.letter;
+    e.children[0].title = "Frame " + l.it.letter + (manyRounds() ? " of round " + num(l.it.round.n, 0) : "");
     var text = e.children[1];
     text.hidden = l.w < 90 && !(editing && editing.key === l.key);
     if (!(editing && editing.kind === "label" && editing.key === l.key)) text.textContent = typeof f.label === "string" ? f.label : "";
@@ -991,19 +993,27 @@ button { font: inherit; color: inherit; }
     { id: "select", label: "Select", key: "V", svg: '<path d="M3.5 2.5l9 4.2-3.9 1.2-1.6 3.8z" fill="currentColor"/>' },
     { id: "hand", label: "Hand", key: "H", svg: '<path d="M5 8V4a1 1 0 012 0v3m0-4a1 1 0 012 0v4m0-3a1 1 0 012 0v5c0 2.5-1.5 4-4 4-1.8 0-2.7-.8-3.6-2.2L2.6 9.4a1 1 0 011.6-1.2L5 9"/>' },
     { sep: true },
-    { id: "comment", label: "Pin a note", key: "C", edit: true, svg: '<path d="M8 13.5c3.3 0 5.5-2.2 5.5-5S11.3 3.5 8 3.5 2.5 5.7 2.5 8.5c0 1.2.4 2.2 1.1 3l-.6 2.2 2.4-.8c.8.4 1.7.6 2.6.6z"/>' },
+    { id: "comment", label: "Pin note", key: "C", edit: true, svg: '<path d="M8 13.5c3.3 0 5.5-2.2 5.5-5S11.3 3.5 8 3.5 2.5 5.7 2.5 8.5c0 1.2.4 2.2 1.1 3l-.6 2.2 2.4-.8c.8.4 1.7.6 2.6.6z"/>' },
     { id: "ellipse", label: "Circle", key: "O", edit: true, svg: '<ellipse cx="8" cy="8" rx="5.5" ry="4.5"/>' },
     { id: "pen", label: "Pen", key: "P", edit: true, svg: '<path d="M3 13c2-1 2.5-4 4.5-6s4-2.5 5.5-4M3 13l1-3"/>' },
+    { sep: true },
+    // Actions, not modes: a note in view, or the image picker (images can be dropped and pasted too).
+    { action: "add-note", label: "Add note", key: "N", edit: true, svg: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5 6h6M5 9h4"/>' },
+    { action: "add-image", label: "Add image", hint: "or drop and paste them", edit: true, svg: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3"/>' },
   ];
   (function buildTools() {
     var bar = $("tools");
     TOOLS.forEach(function (t) {
       if (t.sep) { var hr = el("hr"); hr.dataset.edit = ""; bar.appendChild(hr); return; }
-      var b = el("button"); b.type = "button"; b.dataset.tool = t.id;
+      var b = el("button"); b.type = "button";
+      if (t.action) b.id = t.action; else b.dataset.tool = t.id;
       if (t.edit) b.dataset.edit = "";
-      b.title = t.label + " (" + t.key + ")"; b.setAttribute("aria-label", t.label); b.setAttribute("aria-keyshortcuts", t.key);
-      b.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + t.svg + '</svg><kbd class="sc__key" aria-hidden="true">' + t.key + "</kbd>";
-      b.addEventListener("click", function () { setTool(t.id); });
+      b.title = t.label + (t.key ? " (" + t.key + ")" : "") + (t.hint ? ", " + t.hint : "");
+      b.setAttribute("aria-label", t.label);
+      if (t.key) b.setAttribute("aria-keyshortcuts", t.key);
+      b.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + t.svg + "</svg>"
+        + (t.key ? '<kbd class="sc__key" aria-hidden="true">' + t.key + "</kbd>" : "");
+      if (!t.action) b.addEventListener("click", function () { setTool(t.id); });
       bar.appendChild(b);
     });
   })();
@@ -1015,7 +1025,7 @@ button { font: inherit; color: inherit; }
 
   function titleText() { return (doc.canvas.title && String(doc.canvas.title)) || (meta && meta.title) || "Canvas"; }
   function renderChrome() {
-    document.querySelectorAll("#tools button").forEach(function (b) {
+    document.querySelectorAll("#tools [data-tool]").forEach(function (b) {
       var on = b.dataset.tool === tool; b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on));
     });
     var t = $("title");
@@ -1028,7 +1038,6 @@ button { font: inherit; color: inherit; }
     st.hidden = !words[status] || (status === "connecting" && Date.now() - started < 1500);
     st.textContent = words[status] || "";
     st.classList.toggle("is-warn", status === "revoked" || status === "gone");
-    $("addbar").hidden = !editable;
     var marks = markList(), open = marks.filter(function (m) { return m.status !== "resolved"; }).length;
     $("marks-count").textContent = open ? String(open) : "";
     $("marks-toggle").setAttribute("aria-pressed", String(trayOpen));
@@ -1037,7 +1046,7 @@ button { font: inherit; color: inherit; }
     var frames = frameItems().length, cards = vals(doc.cards).length;
     var hint = $("hint");
     hint.hidden = Boolean(frames || cards) || !server;
-    hint.textContent = editable ? "Drop or paste images here, or add a note." : "Nothing on this canvas yet.";
+    hint.textContent = editable ? "Double-click to add a note, or drop and paste images." : "Nothing on this canvas yet.";
     renderPeople();
   }
   var started = Date.now();
@@ -1198,7 +1207,10 @@ button { font: inherit; color: inherit; }
 
   // ── Changes ───────────────────────────────────────────────────────────────────────────────────────────────────────
   function centre() { return toWorld(board.getBoundingClientRect().left + board.clientWidth / 2, board.getBoundingClientRect().top + board.clientHeight / 2); }
-  /** The round new things go in: the latest. A frame put on a canvas with only the brief starts Round 1. */
+  /**
+   * The round new things go in: the latest, which people never have to think about. A frame put on a canvas with only
+   * the brief starts r1 quietly (its head stays hidden until an agent adds more rounds).
+   */
   function targetRound(forFrame, patch) {
     var r = latestRound();
     if (r.id === "brief" && forFrame) {
@@ -1233,15 +1245,6 @@ button { font: inherit; color: inherit; }
     flush();
     startEdit("c:" + id, "card");
   }
-  function addRound() {
-    if (!editable) return;
-    var n = roundsSorted().reduce(function (m, r) { return Math.max(m, num(r.n, 0)); }, 0) + 1;
-    write("merge", "/rounds/r" + n, { id: "r" + n, n: n, kind: "", at: Date.now() }).then(function () {
-      var h = layout && layout.heads.find(function (x) { return x.round.id === "r" + n; });
-      if (h) setView({ z: view.z, x: board.clientWidth / 2 - (h.x + 300) * view.z, y: 120 - h.y * view.z });
-    });
-    toast("Round " + n + " started: new notes and images go in it.");
-  }
   function togglePick(id, pick) {
     var f = doc.frames[id]; if (!f || !editable) return;
     write("merge", "/frames/" + ptr(id), { pick: f.pick === pick ? null : pick });
@@ -1255,7 +1258,7 @@ button { font: inherit; color: inherit; }
         n++;
         var src = String(doc.frames[id].src || "");
         // A file of the item would come back as an unplaced frame: it's kept, hidden.
-        if (/^(\.\/)?frames\//.test(src)) patch.frames[id] = { removed: true, pos: null };
+        if (/^frames\//.test(filePath(src))) patch.frames[id] = { removed: true, pos: null };
         else patch.frames[id] = null;
         if (src.indexOf("image:") === 0) patch.images[src.slice(6)] = null;
         markList().forEach(function (m) { if (m.on === id) patch.marks[m.id] = null; });
@@ -1354,19 +1357,58 @@ button { font: inherit; color: inherit; }
     return n.slice(0, 80);
   }
 
-  /** Images an agent or owner pushed to ./frames/ that no frame shows yet: placed as frames, ids from their paths. */
+  /** A frame's file as a path in the item, however it was written: "./frames/a.png", "/frames/a.png", "frames/a.png?v=2". */
+  function filePath(src) {
+    var s = typeof src === "string" ? src.split(/[?#]/)[0] : "";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return "";
+    s = s.replace(/^(\.?\/)+/, "");
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  }
+  function autoId(path) { return "p" + hash(path).toString(36); }
+  /** A frame the canvas placed by itself for a pushed file (older ones only by their id). */
+  function isAuto(f) { return f.auto === true || (typeof f.id === "string" && f.id === autoId(filePath(f.src))); }
+  /**
+   * Auto-placed frames whose file another frame shows too: an agent pushed the file, a canvas adopted it, then the
+   * agent's own frame for it landed. The agent's wins (removed or not); { id, keep } for each one to drop.
+   */
+  function autoDuplicates(d) {
+    var claimed = {}, out = [];
+    vals(d.frames).forEach(function (f) { var p = filePath(f.src); if (p && !isAuto(f)) claimed[p] = f.id; });
+    vals(d.frames).forEach(function (f) { var p = filePath(f.src); if (p && isAuto(f) && claimed[p]) out.push({ id: f.id, keep: claimed[p] }); });
+    return out;
+  }
+
+  /**
+   * Images an agent or owner pushed to ./frames/ that no frame shows yet: placed as frames, ids from their paths (so two
+   * canvases adopting at once write the same thing). Only once this connection's data is in: before it, every file
+   * looks unplaced.
+   */
   function adoptFrameFiles() {
-    if (!editable || !meta || !Array.isArray(meta.files) || !server) return;
-    var have = new Set(vals(doc.frames).map(function (f) { return String(f.src || "").replace(/^\.\//, ""); }));
-    var fresh = meta.files.filter(function (f) { return /^frames\/[^/]+\.(png|jpe?g|webp|gif|avif|svg)$/i.test(f.path) && !have.has(f.path); });
+    if (!editable || !dataReady || !meta || !Array.isArray(meta.files) || !server) return;
+    var have = new Set(vals(doc.frames).map(function (f) { return filePath(f.src); }).filter(Boolean));
+    var fresh = meta.files.map(function (f) { return filePath(f && f.path); })
+      .filter(function (p) { return /^frames\/[^/]+\.(png|jpe?g|webp|gif|avif|svg)$/i.test(p) && !have.has(p) && !doc.frames[autoId(p)]; });
     if (!fresh.length) return;
     var patch = { frames: {} }, round = targetRound(true, patch), now = Date.now();
-    fresh.forEach(function (f, i) {
-      var id = "p" + hash(f.path).toString(36);
-      if (doc.frames[id]) return;
-      patch.frames[id] = { id: id, round: round, src: "./" + f.path, label: f.path.replace(/^frames\//, "").replace(/\.[a-z0-9]+$/i, ""), at: now + i };
+    fresh.forEach(function (p, i) {
+      var id = autoId(p);
+      patch.frames[id] = { id: id, round: round, src: "./" + p, label: p.replace(/^frames\//, "").replace(/\.[a-z0-9]+$/i, ""), auto: true, at: now + i };
     });
     write("merge", "", patch);
+  }
+  /** Drops auto-placed duplicates from the data, moving their marks to the frame that stays. */
+  var dropping = new Set();
+  function dropAutoDuplicates() {
+    if (!editable || !dataReady || !server) return;
+    var dups = autoDuplicates(shape(server)).filter(function (x) { return !dropping.has(x.id); });
+    if (!dups.length) return;
+    var patch = { frames: {}, marks: {} };
+    dups.forEach(function (x) {
+      dropping.add(x.id);
+      patch.frames[x.id] = null;
+      markList().forEach(function (m) { if (m.on === x.id) patch.marks[m.id] = { on: x.keep }; });
+    });
+    write("merge", "", patch).then(function () { dups.forEach(function (x) { dropping.delete(x.id); }); });
   }
 
   // ── View ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1680,7 +1722,6 @@ button { font: inherit; color: inherit; }
   $("add-note").addEventListener("click", function () { addNote(); });
   $("add-image").addEventListener("click", function () { $("file").click(); });
   $("file").addEventListener("change", function () { var f = $("file").files; if (f && f.length) addImages(Array.prototype.slice.call(f)); $("file").value = ""; });
-  $("add-round").addEventListener("click", addRound);
   $("zoom-in").addEventListener("click", function () { zoomBy(1.25); });
   $("zoom-out").addEventListener("click", function () { zoomBy(0.8); });
   $("zoom-pct").addEventListener("click", function () { zoomAbout(board.clientWidth / 2, board.clientHeight / 2, 1); });
@@ -1721,7 +1762,7 @@ button { font: inherit; color: inherit; }
       if (!mine.length) return;
       var g = el("div", "sc-tray__group");
       var badge = el("span", "sc-label__badge", f.letter);
-      g.append(badge, el("span", "", (f.rec.label || "Untitled") + (f.round.n ? " · round " + f.round.n : "")));
+      g.append(badge, el("span", "", (f.rec.label || "Untitled") + (manyRounds() && f.round.n ? " · round " + f.round.n : "")));
       g.addEventListener("click", function () { selected = new Set([f.key]); showRect(f.rect); invalidate(); });
       box.appendChild(g);
       mine.forEach(function (m) {
@@ -1813,16 +1854,19 @@ button { font: inherit; color: inherit; }
     editable = s === "connected" ? role === "owner" || role === "edit" : editable && s !== "revoked" && s !== "gone";
     if (s === "revoked" || s === "gone") editable = false;
     if (!editable && tool !== "select" && tool !== "hand") tool = "select";
-    if (editable && !could) adoptFrameFiles();
+    if (s !== "connected") dataReady = false; // a (re)connect's hello brings the data after this
+    if (editable && !could) { adoptFrameFiles(); dropAutoDuplicates(); }
     if (s === "connected") sendPresence(true);
     invalidate();
   });
   gunk.data.subscribe(function (data) {
-    var first = server === null;
+    var fresh = !dataReady;
     server = isObj(data) ? data : {};
+    dataReady = true;
     recompute();
-    // The status and _meta may both have come before the data: adopt pushed frames now, once.
-    if (first) adoptFrameFiles();
+    // The status and _meta may both have come before the data: adopt pushed frames once it's in, on each connect.
+    if (fresh) adoptFrameFiles();
+    dropAutoDuplicates();
     if (!fitted) { fitted = true; requestAnimationFrame(start); }
   });
   gunk.presence.subscribe(function (ps) { peers = Array.isArray(ps) ? ps : []; invalidate(); });
