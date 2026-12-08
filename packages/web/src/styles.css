@@ -1,9 +1,7 @@
-/* Gunk: grey and one purple. The system font, two weights, a hairline only
-   on fields, cards and what floats. The dashboard's cards and menus carry the
-   one soft shadow; everything else is flat. The purple marks the live dot,
-   links, the primary action, the caret, the selection and the logo. Greys are
-   Tailwind's zinc. The documents (dashboard cards, the item page) follow
-   Linear's. See design/ui/.
+/* Gunk: pure Tailwind zinc grayscale. The system font, two weights, a hairline
+   only on fields, cards and what floats. The dashboard's cards and menus carry
+   the one soft shadow; everything else is flat. Accent is black on light and
+   white on dark. See design/ui/.
 
    One token block for light and dark (light-dark()); :root[data-scheme]
    forces either one. */
@@ -29,43 +27,43 @@
   --control: 30px;
   --ring: 1px solid var(--accent);
 
-  /* Colour */
-  --bg: light-dark(#ffffff, #27272a);
-  --text: light-dark(#27272a, #ffffff);
+  /* Colour (Tailwind zinc grayscale) */
+  --bg: light-dark(#ffffff, #18181b);
+  --text: light-dark(#18181b, #fafafa);
   --muted: light-dark(#71717a, #a1a1aa);
   --faint: light-dark(#a1a1aa, #52525b);
-  --sunk: light-dark(#fafafa, #18181b);
-  --hover: light-dark(#f4f4f5, rgba(255, 255, 255, 0.07));
+  --sunk: light-dark(#fafafa, #27272a);
+  --hover: light-dark(#f4f4f5, rgba(255, 255, 255, 0.08));
   --border: light-dark(#e4e4e7, rgba(255, 255, 255, 0.1));
-  --field: light-dark(#ffffff, rgba(255, 255, 255, 0.1));
-  --accent: light-dark(#7446d6, #b496f7);
-  --accent-fill: light-dark(#8f62e0, #a986f2);
-  --accent-text: light-dark(#ffffff, #160b2b);
-  --selection: color-mix(in srgb, var(--accent-fill) 24%, transparent);
-  --danger: light-dark(#dc2626, #f87171);
-  --danger-text: light-dark(#ffffff, #18181b);
+  --field: light-dark(#ffffff, rgba(255, 255, 255, 0.08));
+  --accent: light-dark(#18181b, #fafafa);
+  --accent-fill: light-dark(#18181b, #fafafa);
+  --accent-text: light-dark(#fafafa, #18181b);
+  --selection: color-mix(in srgb, var(--accent-fill) 18%, transparent);
+  --danger: light-dark(#27272a, #e4e4e7);
+  --danger-text: light-dark(#fafafa, #18181b);
   --backdrop: color-mix(in srgb, var(--bg) 70%, transparent);
-  /* The dashboard: white cards on a soft grey canvas (after Linear's Documents). */
+  /* The dashboard: white cards on a soft zinc canvas. */
   --canvas: light-dark(#f4f4f5, #18181b);
   --card: light-dark(#ffffff, #27272a);
   --card-border: light-dark(rgba(24, 24, 27, 0.08), rgba(255, 255, 255, 0.08));
-  --card-border-hover: light-dark(rgba(24, 24, 27, 0.14), rgba(255, 255, 255, 0.14));
+  --card-border-hover: light-dark(rgba(24, 24, 27, 0.16), rgba(255, 255, 255, 0.16));
   --shadow-c: light-dark(rgba(24, 24, 27, 0.05), rgba(0, 0, 0, 0.25));
   --preview: light-dark(#52525b, #d4d4d8);
-  --on-color: #ffffff;
+  --on-color: light-dark(#fafafa, #18181b);
 }
 :root[data-scheme="light"] { color-scheme: light; }
 :root[data-scheme="dark"] { color-scheme: dark; }
 
-/* Peer colours: avatars (the editor's cursors carry their own copy). */
-.tc0 { --c: #e0645c; }
-.tc1 { --c: #d98a1c; }
-.tc2 { --c: #3f9f5e; }
-.tc3 { --c: #2a98a8; }
-.tc4 { --c: #4f7be8; }
-.tc5 { --c: #8f62e0; }
-.tc6 { --c: #d659a6; }
-.tc7 { --c: #8a8172; }
+/* Peer tones: zinc shades for avatars. */
+.tc0 { --c: light-dark(#27272a, #e4e4e7); }
+.tc1 { --c: light-dark(#3f3f46, #d4d4d8); }
+.tc2 { --c: light-dark(#52525b, #a1a1aa); }
+.tc3 { --c: light-dark(#71717a, #d4d4d8); }
+.tc4 { --c: light-dark(#18181b, #fafafa); }
+.tc5 { --c: light-dark(#3f3f46, #e4e4e7); }
+.tc6 { --c: light-dark(#52525b, #d4d4d8); }
+.tc7 { --c: light-dark(#27272a, #a1a1aa); }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -118,7 +116,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .btn:disabled { opacity: 0.4; cursor: default; }
 .btn:disabled:hover { background: transparent; }
 .btn-primary { background: var(--accent-fill); color: var(--accent-text); }
-.btn-primary:hover { background: var(--accent-fill); filter: brightness(1.06); }
+.btn-primary:hover { background: var(--accent-fill); opacity: 0.86; }
 /* Destructive is the text colour inverted: the purple stays the only colour. */
 .btn-danger { background: var(--text); color: var(--bg); }
 .btn-danger:hover { background: var(--text); opacity: 0.85; }
@@ -177,13 +175,17 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 /* Dashboard: a bar, pill filters, and a grid of cards on the grey canvas. */
 .dash { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: var(--canvas); }
 .dash-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 56px;
   padding: 0 max(20px, calc((100vw - 1240px) / 2));
-  background: var(--bg);
-  border-bottom: 1px solid var(--card-border);
+  background: color-mix(in srgb, var(--canvas) 78%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: var(--title-weight); font-size: 15px; color: var(--text); text-decoration: none; }
 .dash-bar .search { flex: 0 1 240px; }
