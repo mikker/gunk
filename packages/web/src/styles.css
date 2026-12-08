@@ -395,6 +395,7 @@ button.card-link { padding: 0; border: 0; background: none; font: inherit; text-
 .app-preview-fallback { margin: 0; padding: 10px 12px; font-size: 13px; color: var(--muted); }
 
 /* A small menu of actions. */
+.menu-wrap { position: relative; z-index: 1; display: inline-flex; }
 .menu {
   position: absolute;
   top: calc(100% + 4px);
