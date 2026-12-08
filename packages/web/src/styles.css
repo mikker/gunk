@@ -160,8 +160,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 
 .loading { color: var(--muted); padding: 40px; text-align: center; }
 
-/* The logo: the blob, flat, in the accent. */
-.logo-blob { fill: var(--accent-fill); }
+/* The logo: the app icon, a lime drip on a zinc tile (its colours are its own). */
 .logo { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .brand:hover .logo { transform: rotate(-12deg); }
 
