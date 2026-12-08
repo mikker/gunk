@@ -206,7 +206,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await expect(viewer.locator(".sc-note")).toContainText("B reads best");
   await viewer.locator(".sc-sticky").dblclick();
   await expect(viewer.locator(".sc-sticky textarea")).toHaveCount(0);
-  await expect(canvas.locator(".sc-face")).toHaveCount(2);
+  await expect(canvas.locator(".sc-face", { hasText: "V" })).toBeVisible();
   await viewer.close();
 
   expect(errors).toEqual([]);
