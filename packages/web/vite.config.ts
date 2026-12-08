@@ -50,6 +50,18 @@ function swBuild(): Plugin {
   };
 }
 
+/**
+ * Base UI (the menus, popovers and dialogs in src/ui/) is written for React; it
+ * runs on preact/compat. `dedupe` resolves preact from here, so the aliases
+ * reach it from Base UI's own folder too, and there is one copy of it.
+ */
+export const REACT_ALIASES = [
+  { find: /^react$/, replacement: "preact/compat" },
+  { find: /^react-dom$/, replacement: "preact/compat" },
+  { find: /^react\/jsx-runtime$/, replacement: "preact/compat/jsx-runtime" },
+  { find: /^react\/jsx-dev-runtime$/, replacement: "preact/compat/jsx-dev-runtime" },
+];
+
 const TEMPLATES_DIR = join(import.meta.dirname, "../templates") + sep;
 
 /**
@@ -71,6 +83,7 @@ function templateText(): Plugin {
 export default defineConfig({
   base: BASE,
   plugins: [templateText(), swBuild()],
+  resolve: { alias: REACT_ALIASES, dedupe: ["preact"] },
   build: {
     outDir: "../server/public/_",
     emptyOutDir: true,
@@ -79,6 +92,10 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 800,
     rollupOptions: {
+      // Base UI's modules start with "use client", which means nothing here.
+      onwarn(warning, warn) {
+        if (warning.code !== "MODULE_LEVEL_DIRECTIVE") warn(warning);
+      },
       input: { index: join(import.meta.dirname, "index.html"), sw: join(import.meta.dirname, "src/sw/sw.ts") },
       output: {
         entryFileNames: (chunk) => (chunk.name === "sw" ? SW_FILE : "assets/[name]-[hash].js"),

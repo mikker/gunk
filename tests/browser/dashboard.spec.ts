@@ -53,7 +53,8 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await appCard.hover();
   await expect(appCard.getByRole("link", { name: `Details & files for Preview app ${run}` })).toHaveAttribute("href", `/_/items/${app.id}`);
   await appCard.getByRole("button", { name: `Actions for Preview app ${run}` }).click();
-  const items = appCard.getByRole("menuitem");
+  // The menu is portaled to <body>, outside the card.
+  const items = page.getByRole("menu", { name: `Actions for Preview app ${run}` }).getByRole("menuitem");
   await expect(items.first()).toHaveText("Details & files");
   await items.first().click();
   await expect(page).toHaveURL(new RegExp(`/_/items/${app.id}$`));

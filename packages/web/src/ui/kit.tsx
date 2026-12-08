@@ -1,7 +1,12 @@
-// Small UI primitives: buttons, popovers, a confirm dialog and toasts.
+// Small UI primitives: buttons, menus, a confirm dialog and toasts. The menu and
+// the dialog are Base UI (on preact/compat): it positions, focuses and dismisses them.
+// The popover is in Popover.tsx, out of the first chunk.
 
-import type { ButtonHTMLAttributes, ComponentChildren } from "preact";
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import type { ButtonHTMLAttributes, ComponentChildren, Ref } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import "./effects";
 import { Icon, type IconName } from "./icons";
 
 type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "icon"> & {
@@ -9,6 +14,7 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "icon"
   variant?: "primary" | "danger" | "ghost" | "plain";
   disabled?: boolean;
   type?: "button" | "submit";
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function Button({ icon, variant = "plain", children, class: cls, type = "button", ...rest }: ButtonProps) {
@@ -21,44 +27,23 @@ export function Button({ icon, variant = "plain", children, class: cls, type = "
   );
 }
 
-/** Closes on outside click and Escape. */
-export function Popover({ open, onClose, children, align = "right", class: cls }: {
-  open: boolean;
-  onClose: () => void;
-  children: ComponentChildren;
-  align?: "left" | "right";
-  class?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent) => {
-      const el = ref.current;
-      if (el && !el.contains(e.target as Node) && !(e.target as Element).closest?.("[data-popover-anchor]")) onClose();
-    };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div ref={ref} class={`popover popover-${align}${cls ? ` ${cls}` : ""}`} role="dialog">
-      {children}
-    </div>
-  );
-}
+/**
+ * Opened by a pointer, a menu focuses itself; from the keyboard (Enter, Space,
+ * the arrows), its first or last item. Base UI queues both focus moves, and the
+ * later one wins: under React the item's, but under Preact (which renders the
+ * popup's state a microtask later) the menu's, and the arrows would start from
+ * nowhere. So the menu takes initial focus only after a pointer open.
+ * `initialFocus` is a Popup prop Base UI leaves out of its types (menu/popup/MenuPopup.mjs).
+ */
+const keyboardOpenFocus = { initialFocus: (type: string) => type === "mouse" || type === "touch" || type === "pen" } as object;
 
 export type MenuItem = { label: string; icon: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean; hint?: string };
 
 /**
- * A "…" button (or `icon`) and its menu of actions. Closes on outside click, Escape and a pick; arrows move between
- * items.
+ * A "…" button (or `icon`, or `trigger`'s content) and its menu of actions. Base UI portals the menu to <body>,
+ * keeps it in the viewport, moves between items with the arrows and closes it on outside click, Escape and a pick.
  */
-export function Menu({ label, items, onOpenChange, icon = "more", variant = "ghost", disabled, onPointerEnter }: {
+export function Menu({ label, items, onOpenChange, icon = "more", variant = "ghost", disabled, onPointerEnter, title, trigger, triggerClass, head, class: cls }: {
   label: string;
   items: MenuItem[];
   onOpenChange?: (open: boolean) => void;
@@ -66,67 +51,47 @@ export function Menu({ label, items, onOpenChange, icon = "more", variant = "gho
   variant?: "primary" | "ghost";
   disabled?: boolean;
   onPointerEnter?: () => void;
+  /** The trigger's tooltip, if not `label`. */
+  title?: string;
+  /** What the trigger shows instead of `icon`. */
+  trigger?: ComponentChildren;
+  triggerClass?: string;
+  /** Shown above the items. */
+  head?: ComponentChildren;
+  class?: string;
 }) {
-  const [open, setOpenState] = useState(false);
-  const wrap = useRef<HTMLSpanElement>(null);
-  const setOpen = (v: boolean) => {
-    setOpenState(v);
-    onOpenChange?.(v);
-  };
-  useEffect(() => {
-    if (!open) return;
-    wrap.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
-    const down = (e: PointerEvent) => wrap.current?.contains(e.target as Node) || setOpen(false);
-    document.addEventListener("pointerdown", down);
-    return () => document.removeEventListener("pointerdown", down);
-  }, [open]);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && open) {
-      e.stopPropagation();
-      setOpen(false);
-      wrap.current?.querySelector<HTMLButtonElement>("[aria-haspopup]")?.focus();
-    }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const all = [...(wrap.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    if (!all.length) return;
-    e.preventDefault();
-    const i = all.indexOf(document.activeElement as HTMLButtonElement);
-    all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
-  };
   return (
-    <span class="menu-wrap" ref={wrap} onKeyDown={onKey}>
-      <Button
-        variant={variant}
-        icon={icon}
-        title={label}
+    <BaseMenu.Root modal={false} onOpenChange={(o) => onOpenChange?.(o)}>
+      <BaseMenu.Trigger
+        className={`btn btn-${variant} btn-icon${triggerClass ? ` ${triggerClass}` : ""}`}
+        title={title ?? label}
         aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
         disabled={disabled}
         onPointerEnter={onPointerEnter}
-        onClick={() => setOpen(!open)}
-      />
-      {open && (
-        <div class="menu" role="menu" aria-label={label}>
-          {items.map((it) => (
-            <button
-              type="button"
-              role="menuitem"
-              class={it.danger ? "danger" : ""}
-              disabled={it.disabled}
-              title={it.hint}
-              onClick={() => {
-                setOpen(false);
-                it.onSelect();
-              }}
-            >
-              <Icon name={it.icon} />
-              {it.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </span>
+      >
+        {trigger ?? <Icon name={icon} />}
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner className="floating" side="bottom" align="end" sideOffset={4} collisionPadding={8}>
+          <BaseMenu.Popup className={`menu${cls ? ` ${cls}` : ""}`} aria-label={label} {...keyboardOpenFocus}>
+            {head}
+            {items.map((it) => (
+              <BaseMenu.Item
+                key={it.label}
+                className={`menu-item${it.danger ? " danger" : ""}`}
+                disabled={it.disabled}
+                title={it.hint}
+                label={it.label}
+                onClick={() => it.onSelect()}
+              >
+                <Icon name={it.icon} />
+                {it.label}
+              </BaseMenu.Item>
+            ))}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
   );
 }
 
@@ -199,36 +164,41 @@ export function confirmDialog(opts: Omit<ConfirmReq, "resolve">): Promise<boolea
 
 export function ConfirmHost() {
   const [req, setReq] = useState<ConfirmReq | null>(null);
-  const ref = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const confirm = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    pushConfirm = setReq;
+    pushConfirm = (r) => {
+      setReq((old) => (old?.resolve(false), r));
+      setOpen(true);
+    };
     return () => {
       pushConfirm = null;
     };
   }, []);
-  useEffect(() => {
-    if (req) ref.current?.showModal();
-  }, [req]);
   const done = (ok: boolean) => {
-    ref.current?.close();
     req?.resolve(ok);
-    setReq(null);
+    setOpen(false);
   };
   return (
-    <dialog ref={ref} class="dialog" onCancel={() => done(false)}>
-      {req && (
-        <form method="dialog" onSubmit={(e) => (e.preventDefault(), done(true))}>
-          <h2>{req.title}</h2>
-          {req.body && <p class="muted">{req.body}</p>}
-          <div class="dialog-actions">
-            <Button onClick={() => done(false)}>Cancel</Button>
-            <Button type="submit" variant={req.danger ? "danger" : "primary"} autoFocus>
-              {req.confirm}
-            </Button>
-          </div>
-        </form>
-      )}
-    </dialog>
+    <AlertDialog.Root open={open} onOpenChange={(o) => o || done(false)} onOpenChangeComplete={(o) => o || setReq(null)}>
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop className="dialog-backdrop" />
+        <AlertDialog.Popup className="dialog" initialFocus={confirm}>
+          {req && (
+            <form onSubmit={(e) => (e.preventDefault(), done(true))}>
+              <AlertDialog.Title>{req.title}</AlertDialog.Title>
+              {req.body && <AlertDialog.Description className="muted">{req.body}</AlertDialog.Description>}
+              <div class="dialog-actions">
+                <Button onClick={() => done(false)}>Cancel</Button>
+                <Button ref={confirm} type="submit" variant={req.danger ? "danger" : "primary"}>
+                  {req.confirm}
+                </Button>
+              </div>
+            </form>
+          )}
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 

@@ -180,6 +180,8 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             variant="primary"
             disabled={creating}
             items={fromTemplate}
+            triggerClass="split-more"
+            class="template-menu"
             onPointerEnter={() => TEMPLATES.forEach((t) => preloadTemplate(t.name))}
           />
         </span>

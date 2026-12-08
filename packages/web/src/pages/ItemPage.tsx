@@ -20,7 +20,8 @@ import { type BodyStatus, ItemSession } from "../item/session";
 import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
 import { Icon, Logo } from "../ui/icons";
-import { Button, Popover, toastError } from "../ui/kit";
+import { Button, toastError } from "../ui/kit";
+import { Popover } from "../ui/Popover";
 import { Missing } from "./Missing";
 
 type Pane = "preview" | "data";
@@ -163,34 +164,38 @@ export function ItemPage({ id }: { id: string }) {
           <div class="bar-actions">
             {!write && <span class="badge read-only">View only</span>}
             {editMeta && (
-            <span class="anchor" data-popover-anchor>
-              <Button
-                variant="ghost"
-                class={meta.pinned || meta.expiresAt ? "is-on" : ""}
-                icon={meta.pinned ? "pin" : meta.expiresAt ? "hourglass" : "sliders"}
-                title="Expiry and tags"
-                aria-label="Expiry and tags"
-                onClick={() => setPop(pop === "details" ? null : "details")}
+              <Popover
+                open={pop === "details"}
+                onOpenChange={(o) => setPop(o ? "details" : null)}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    class={meta.pinned || meta.expiresAt ? "is-on" : ""}
+                    icon={meta.pinned ? "pin" : meta.expiresAt ? "hourglass" : "sliders"}
+                    title="Expiry and tags"
+                    aria-label="Expiry and tags"
+                  >
+                    {meta.pinned ? null : meta.expiresAt ? shortUntil(meta.expiresAt) : null}
+                  </Button>
+                }
               >
-                {meta.pinned ? null : meta.expiresAt ? shortUntil(meta.expiresAt) : null}
-              </Button>
-            </span>
+                <DetailsPanel meta={meta} onChange={onMeta} />
+              </Popover>
             )}
-            <Popover open={pop === "details"} onClose={() => setPop(null)}>
-              <DetailsPanel meta={meta} onChange={onMeta} />
-            </Popover>
-            <span class="anchor" data-popover-anchor>
-              <Button
-                variant="ghost"
-                icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
-                class={meta.linkAccess === "none" ? "" : "is-on"}
-                title={meta.linkAccess === "none" ? "Share: private" : meta.linkAccess === "read" ? "Share: anyone with the link can view" : "Share: anyone with the edit link can edit"}
-                aria-label="Share"
-                onClick={() => setPop(pop === "share" ? null : "share")}
-                aria-expanded={pop === "share"}
-              />
-            </span>
-            <Popover open={pop === "share"} onClose={() => setPop(null)} class="share-pop">
+            <Popover
+              open={pop === "share"}
+              onOpenChange={(o) => setPop(o ? "share" : null)}
+              class="share-pop"
+              trigger={
+                <Button
+                  variant="ghost"
+                  icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
+                  class={meta.linkAccess === "none" ? "" : "is-on"}
+                  title={meta.linkAccess === "none" ? "Share: private" : meta.linkAccess === "read" ? "Share: anyone with the link can view" : "Share: anyone with the edit link can edit"}
+                  aria-label="Share"
+                />
+              }
+            >
               <SharePanel meta={meta} access={access ?? { role: "owner", write: true, member: true, accessVersion: meta.accessVersion }} onChange={onMeta} />
             </Popover>
             <Button

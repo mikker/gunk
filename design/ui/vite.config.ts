@@ -12,6 +12,16 @@ const here = import.meta.dirname;
 const web = resolve(here, "../../packages/web/src");
 const webEntry = resolve(web, "main.tsx");
 
+// Base UI runs on preact/compat, as in packages/web/vite.config.ts; here by
+// absolute path, as design/ui has no node_modules to resolve preact from.
+const compat = resolve(here, "../../packages/web/node_modules/preact/compat");
+const REACT_ALIASES = [
+  { find: /^react$/, replacement: resolve(compat, "dist/compat.mjs") },
+  { find: /^react-dom$/, replacement: resolve(compat, "dist/compat.mjs") },
+  { find: /^react\/jsx-runtime$/, replacement: resolve(compat, "jsx-runtime.mjs") },
+  { find: /^react\/jsx-dev-runtime$/, replacement: resolve(compat, "jsx-dev-runtime.mjs") },
+];
+
 /** Real module -> stand-in. */
 const mocks: Record<string, string> = {
   [resolve(web, "lib/api.ts")]: resolve(here, "harness/mock-api.ts"),
@@ -49,6 +59,7 @@ const harness = {
 export default {
   root: here,
   plugins: [harness],
+  resolve: { alias: REACT_ALIASES },
   oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
   server: {
     host: "0.0.0.0",

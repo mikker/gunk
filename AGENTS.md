@@ -10,7 +10,7 @@ relitigate them in code or review.
 packages/
   shared/   @gunk/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
   server/   @gunk/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
-  web/      @gunk/web: dashboard UI at /_/ (Vite + Preact; builds into server/public/_/)
+  web/      @gunk/web: dashboard UI at /_/ (Vite + Preact, Base UI via preact/compat; builds into server/public/_/)
   cli/      @gunk/cli: the `gunk` CLI + SKILL.md
   templates/ @gunk/templates: starter apps (`gunk new --template`, the dashboard's New canvas). No runtime deps.
 tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
@@ -49,7 +49,8 @@ on PATH).
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
   the SDK, the storage shim, dialogs, popups, and what an artifact must not
   reach: the owner's API and UI, other items, cookies, the Referer), a
-  web UI smoke test, and the Canvas template made from the dashboard.
+  web UI smoke test, the menus, popovers and confirm dialog (in view,
+  keyboard, no CSP violations), and the Canvas template made from the dashboard.
 
 The first run downloads Chromium (`playwright install chromium`, into
 `~/.cache/ms-playwright`). Variants:
@@ -155,10 +156,18 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   where it injects its styles through `adoptedStyleSheets`; and remote cursors
   use our own plugin with colour classes, not y-codemirror.next's
   inline-styled one. `connect-src 'self'` covers same-origin `ws:`/`wss:`.
+- **Menus, popovers, dialogs:** Base UI (`@base-ui/react`) on `preact/compat`,
+  wrapped in `src/ui/kit.tsx` and `src/ui/Popover.tsx`; Vite and `tsconfig.json`
+  alias `react`/`react-dom` to it (React itself is never bundled). Use those
+  wrappers, not hand-rolled positioning or dismissal. Base UI's `ScrollArea`,
+  `Select` and `Tabs` indicator render `<style>` elements, which the CSP
+  blocks: leave them out (we use native `<select>`). `src/ui/effects.ts` runs
+  Preact's effects in a microtask, as React does after input; Base UI needs it.
+  `tests/browser/overlays.spec.ts` checks all of it, CSP included.
 - **Bundle:** the item page (CodeMirror, Yjs) is a lazy chunk; login and the
-  dashboard load about 17 KB of JS gzipped. Don't add `@codemirror/lang-markdown`:
-  it pulls in the HTML, CSS and JS modes; we build the language from
-  `@lezer/markdown`.
+  dashboard load about 75 KB of JS gzipped, most of it Base UI and Floating UI.
+  Don't add `@codemirror/lang-markdown`: it pulls in the HTML, CSS and JS modes;
+  we build the language from `@lezer/markdown`.
 - Tests are pure-module `bun test`s (`src/**/*.test.ts`); exercise the UI
   itself against `bun run dev`.
 
