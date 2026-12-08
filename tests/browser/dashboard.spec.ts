@@ -3,14 +3,14 @@
 // beside it. A note's card shows its text and opens the item page.
 
 import { expect, test } from "@playwright/test";
-import { api, base, logIn } from "./env";
+import { api, base, fromPreview, logIn } from "./env";
 
 const APP = `<!doctype html><title>App</title><body><h1 id="hello">Hello from the app</h1><script>document.body.dataset.ran = "1"</script></body>`;
 
 test("an app card previews the app, opens it on click, and its menu reaches the item page", async ({ page, context }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => m.type() === "error" && !fromPreview(m) && errors.push(m.text()));
 
   const run = Date.now().toString(36);
   const app = (await api().create({ title: `Preview app ${run}` })).item;

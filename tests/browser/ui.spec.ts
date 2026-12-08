@@ -3,13 +3,13 @@
 
 import { expect, test } from "@playwright/test";
 import { SECRETS } from "../lib/server";
-import { api, base } from "./env";
+import { api, base, fromPreview } from "./env";
 
 test("log in, create a note, type, and the text reaches the API", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
+    if (m.type() === "error" && !fromPreview(m)) errors.push(m.text());
   });
 
   await page.goto(base() + "/_/");

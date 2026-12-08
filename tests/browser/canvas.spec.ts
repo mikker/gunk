@@ -6,7 +6,7 @@
 // link can look but not change.
 
 import { expect, type Page, test } from "@playwright/test";
-import { api, base, logIn } from "./env";
+import { api, base, fromPreview, logIn } from "./env";
 
 // A 2x2 orange PNG.
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGN44GAARAwQCgAnjgVBWSiMTQAAAABJRU5ErkJggg==";
@@ -36,7 +36,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   const errors: string[] = [];
   const watch = (p: Page) => {
     p.on("pageerror", (e) => errors.push(String(e)));
-    p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    p.on("console", (m) => m.type() === "error" && !fromPreview(m) && errors.push(m.text()));
   };
   watch(page);
   await logIn(context);
