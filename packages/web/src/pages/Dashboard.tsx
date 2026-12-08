@@ -1,6 +1,8 @@
 // The dashboard (PLAN §6.2, PLAN-AUTH §4.4): search, filters, the team
 // switcher, New Note (and new items from templates), and the items as cards
-// with a preview of their body and a menu of per-item actions.
+// with a preview (an app live, a note's body) and a menu of per-item actions.
+// An app's card opens the app; its item page is a click away, in the menu and
+// beside it.
 
 import type { IndexRow, LinkAccess, TeamRecord } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -18,6 +20,7 @@ import { Icon, Logo } from "../ui/icons";
 import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
 import { Avatar, UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
+import { AppPreview } from "./AppPreview";
 import { Excerpt } from "./Excerpt";
 
 type AccessFilter = "any" | LinkAccess;
@@ -265,6 +268,8 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
   onTag: (t: string) => void;
 }) {
   const href = `/_/items/${item.id}`;
+  const app = item.hasIndexHtml;
+  const files = item.fileCount === 1 ? "1 file" : `${item.fileCount} files`;
   // What the menu offers; the server decides. Unknown (no session yet): offer everything.
   const access = me ? rowAccess(item, me) : null;
   const manage = !me || (access !== null && canManage(access));
@@ -355,22 +360,41 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
             </span>
           )}
         </span>
+        {app && (
+          <a
+            class="btn btn-ghost btn-icon card-details"
+            href={href}
+            title="Details & files"
+            aria-label={`Details & files for ${title}`}
+            onClick={(e) => linkClick(e, `/items/${item.id}`)}
+          >
+            <Icon name="files" />
+          </a>
+        )}
         <Menu
           label={`Actions for ${title}`}
           onOpenChange={setMenu}
           items={[
+            ...(app ? [{ label: "Details & files", icon: "files" as const, onSelect: () => navigate(`/items/${item.id}`) }] : []),
             { label: item.pinned ? "Unpin" : "Pin", icon: "pin", disabled: !editMeta, onSelect: togglePin },
             { label: "Copy view link", icon: "link", disabled: !manage || item.linkAccess === "none", onSelect: () => void copyLink("view") },
             { label: "Copy edit link", icon: "pencil", disabled: !manage || item.linkAccess !== "write", onSelect: () => void copyLink("edit") },
-            { label: "Open page", icon: "external", onSelect: () => void open() },
+            { label: app ? "Open app" : "Open page", icon: "external", onSelect: () => void open() },
             { label: "Delete", icon: "trash", danger: true, disabled: !manage, onSelect: () => void remove() },
           ]}
         />
       </div>
       <h2 class="card-title">
-        <a class="card-link" href={href} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
-          {title}
-        </a>
+        {app ? (
+          // The app, in a new tab. A button: where it goes is minted on click.
+          <button type="button" class="card-link" title="Open app" onClick={() => void open()}>
+            <span>{title}</span>
+          </button>
+        ) : (
+          <a class="card-link" href={href} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
+            {title}
+          </a>
+        )}
       </h2>
       <p class="card-meta">
         {showOwner && (
@@ -383,10 +407,12 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
         )}
         Updated {relativeTime(item.updatedAt)}
       </p>
-      {item.excerpt ? (
+      {app ? (
+        <AppPreview id={item.id} fallback={files} />
+      ) : item.excerpt ? (
         <Excerpt md={item.excerpt} title={item.title} />
       ) : (
-        <p class="card-empty">{item.hasIndexHtml ? (item.fileCount === 1 ? "1 file" : `${item.fileCount} files`) : "Empty"}</p>
+        <p class="card-empty">Empty</p>
       )}
       {item.tags.length > 0 && (
         <div class="card-tags">
