@@ -1,6 +1,7 @@
 // The dashboard's cards: an app's card frames the app live (sandboxed, inert)
 // and opens it on click; its item page stays a click away, in the menu and
-// beside it. A note's card shows its text and opens the item page.
+// beside it. A note's card shows its text and opens the item page. Below the
+// preview: the title, then one line of metadata, and no tags.
 
 import { expect, test } from "@playwright/test";
 import { api, base, fromPreview, logIn } from "./env";
@@ -15,7 +16,7 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   const run = Date.now().toString(36);
   const app = (await api().create({ title: `Preview app ${run}` })).item;
   await api().putFile(app.id, "index.html", APP, "text/html");
-  const note = (await api().create({ title: `Preview note ${run}`, body: "Just some *text*." })).item;
+  const note = (await api().create({ title: `Preview note ${run}`, body: "Just some *text*.", tags: ["design"] })).item;
 
   await logIn(context);
   await page.goto(base() + "/_/");
@@ -37,6 +38,8 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await expect(noteCard.locator("iframe")).toHaveCount(0);
   await expect(noteCard.locator(".excerpt")).toContainText("Just some text.");
   await expect(noteCard.getByRole("link", { name: `Preview note ${run}` })).toHaveAttribute("href", `/_/items/${note.id}`);
+  await expect(noteCard.locator(".card-meta")).toContainText("Updated");
+  await expect(noteCard).not.toContainText("#design");
 
   // Clicking the card (anywhere, the preview too) opens the app in a new tab.
   const box = (await appCard.locator(".app-preview").boundingBox())!;

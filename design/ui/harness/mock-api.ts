@@ -141,3 +141,7 @@ export function linkUrl(token: string | null): string | null {
   return token ? `https://gunk.work/s/${token}/` : null;
 }
 
+
+export function openBest(id: string): Promise<Opened> {
+  return Api.open(id, "write");
+}

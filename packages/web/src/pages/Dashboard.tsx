@@ -1,8 +1,9 @@
 // The dashboard (PLAN §6.2, PLAN-AUTH §4.4): search, filters, the team
-// switcher, New Note (and new items from templates), and the items as cards
-// with a preview (an app live, a note's body) and a menu of per-item actions.
-// An app's card opens the app; its item page is a click away, in the menu and
-// beside it.
+// switcher, New Note (and new items from templates), and the items as cards:
+// an edge-to-edge preview (an app live, a note's body) with a menu of per-item
+// actions in its corner, and below it the icon and title, then one quiet line
+// of metadata. Tags stay off the cards (the filter bar has them). An app's
+// card opens the app; its item page is a click away, in the menu and beside it.
 
 import type { IndexRow, LinkAccess, TeamRecord } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -246,7 +247,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
         ) : (
           <ul class="cards">
             {visible.map((it) => (
-              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} onTag={setTag} />
+              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} />
             ))}
           </ul>
         )}
@@ -260,12 +261,11 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
   );
 }
 
-function Card({ item, me, onChange, onDeleted, onTag }: {
+function Card({ item, me, onChange, onDeleted }: {
   item: ListItem;
   me: Me | null;
   onChange: (p: Partial<IndexRow>) => void;
   onDeleted: () => void;
-  onTag: (t: string) => void;
 }) {
   const href = `/_/items/${item.id}`;
   const app = item.hasIndexHtml;
@@ -336,30 +336,16 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
 
   return (
     <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage().catch(() => {})}>
-      <div class="card-top">
-        <Icon name={item.hasIndexHtml ? "app" : "doc"} size={18} />
-        <span class="spacer" />
-        <span class="card-badges">
-          {item.teamSlug && audience(item) !== "team" && (
-            <span class="badge team-chip" title={`Filed in team ${item.teamSlug}`}>
-              <Icon name="users" size={12} />
-              {item.teamSlug}
-            </span>
-          )}
-          <AccessBadge item={item} teamSlug={item.teamSlug} />
-          {item.pinned && (
-            <span class="badge" title="Pinned">
-              <Icon name="pin" size={12} />
-              Pinned
-            </span>
-          )}
-          {item.expiresAt && (
-            <span class="badge expiry" title={`Expires ${new Date(item.expiresAt).toLocaleString()}`}>
-              <Icon name="hourglass" size={12} />
-              {shortUntil(item.expiresAt)}
-            </span>
-          )}
-        </span>
+      <div class="card-frame">
+        {app ? (
+          <AppPreview id={item.id} fallback={files} />
+        ) : item.excerpt ? (
+          <Excerpt md={item.excerpt} title={item.title} />
+        ) : (
+          <p class="card-empty">Empty</p>
+        )}
+      </div>
+      <div class="card-actions">
         {app && (
           <a
             class="btn btn-ghost btn-icon card-details"
@@ -385,10 +371,11 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
         />
       </div>
       <h2 class="card-title">
+        <Icon name={app ? "app" : "doc"} size={16} />
         {app ? (
           // The app, in a new tab. A button: where it goes is minted on click.
           <button type="button" class="card-link" title="Open app" onClick={() => void open()}>
-            <span>{title}</span>
+            {title}
           </button>
         ) : (
           <a class="card-link" href={href} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
@@ -405,24 +392,26 @@ function Card({ item, me, onChange, onDeleted, onTag }: {
             title={item.ownerId === null ? `Owned by the ${item.teamSlug ?? ""} team` : `${item.ownerName}'s`}
           />
         )}
-        Updated {relativeTime(item.updatedAt)}
+        <span>Updated {relativeTime(item.updatedAt)}</span>
+        {item.teamSlug && audience(item) !== "team" && (
+          <span class="team-chip" title={`Filed in team ${item.teamSlug}`}>
+            {item.teamSlug}
+          </span>
+        )}
+        <AccessBadge item={item} teamSlug={item.teamSlug} />
+        {item.pinned && (
+          <span class="meta-icon" title="Pinned">
+            <Icon name="pin" size={12} />
+            <span class="sr-only">Pinned</span>
+          </span>
+        )}
+        {item.expiresAt && (
+          <span class="expiry" title={`Expires ${new Date(item.expiresAt).toLocaleString()}`}>
+            <Icon name="hourglass" size={12} />
+            {shortUntil(item.expiresAt)}
+          </span>
+        )}
       </p>
-      {app ? (
-        <AppPreview id={item.id} fallback={files} />
-      ) : item.excerpt ? (
-        <Excerpt md={item.excerpt} title={item.title} />
-      ) : (
-        <p class="card-empty">Empty</p>
-      )}
-      {item.tags.length > 0 && (
-        <div class="card-tags">
-          {item.tags.map((t) => (
-            <button type="button" class="tag" onClick={() => onTag(t)}>
-              #{t}
-            </button>
-          ))}
-        </div>
-      )}
     </li>
   );
 }
