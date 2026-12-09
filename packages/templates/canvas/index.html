@@ -10,8 +10,9 @@
     rounds  { <id>: { id, n, kind, at, ask?, askPos? } }    "brief" is n 0 (its `ask` the sticky); then "r1", "r2", …
     cards   { <id>: { id, round, text, pos, at, by } }       Markdown notes
     frames  { <id>: { id, round, src, label, size?, pos?, pick?, auto?, at, by } }
-              src: "./frames/a.png" (a file of the item; frames/ files nobody placed are added by themselves, as
-                   "p…" frames with auto: true, and dropped again if another frame turns up for the same file),
+              src: "./frames/a.png" (a file of the item; a frames/ file no frame shows is drawn as a "p…" frame with
+                   auto: true, written to data only once someone moves, picks, labels, marks or deletes it; an auto
+                   frame whose file another frame shows gives way to that one, its marks with it),
                    "image:<id>" (an image dropped or pasted, kept as a data URL in images/<id>), or an https URL
               size: { w, h } natural pixels; pick: "chosen" | "dropped"
     images  { <id>: "data:image/webp;base64,…" }            dropped/pasted images, resized to fit the size guard
@@ -357,7 +358,8 @@ button { font: inherit; color: inherit; }
   // ── State ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   var server = null;            // gunk.data as the server last said
   var pending = [];             // writes sent, not yet acknowledged: shown at once, on top of `server`
-  var doc = shape(null);        // what's drawn: server + pending
+  var raw = shape(null);        // server + pending
+  var doc = raw;                // what's drawn: raw, with the files in ./frames/ (boardView)
   var meta = null;              // <root>/_meta
   var role = null, editable = false, status = null;
   var view = { x: 80, y: 90, z: 0.6 }, fitted = false;
@@ -375,7 +377,6 @@ button { font: inherit; color: inherit; }
   var peers = [];
   var me = { cid: rid(8), name: "", color: "" };
   var layout = null;
-  var dataReady = false;        // this connection's data has come: only then can pushed files be told from placed ones
   var hidden = new Set();       // marks hidden from the board (resolved, when they're hidden)
 
   function rid(n) {
@@ -429,7 +430,8 @@ button { font: inherit; color: inherit; }
   function recompute() {
     var d = server;
     pending.forEach(function (w) { d = applyOp(d, w); });
-    doc = shape(d);
+    raw = shape(d);
+    doc = boardView(raw, server !== null);
     invalidate();
   }
   function write(op, path, value) {
@@ -481,8 +483,8 @@ button { font: inherit; color: inherit; }
     var last = rounds[rounds.length - 1].id;
     var per = {};
     rounds.forEach(function (r) { per[r.id] = { round: r, items: [] }; });
-    var letters = {}, dups = new Set(autoDuplicates(doc).map(function (x) { return x.id; }));
-    vals(doc.frames).filter(function (f) { return typeof f.id === "string" && !f.removed && !dups.has(f.id); }).sort(byAt).forEach(function (f) {
+    var letters = {};
+    vals(doc.frames).filter(function (f) { return typeof f.id === "string" && !f.removed; }).sort(byAt).forEach(function (f) {
       var rid = known.has(f.round) ? f.round : last;
       letters[rid] = (letters[rid] || 0) + 1;
       per[rid].items.push({ key: "f:" + f.id, kind: "frame", id: f.id, rec: f, letter: letter(letters[rid] - 1) });
@@ -1144,7 +1146,7 @@ button { font: inherit; color: inherit; }
       if (v !== ((doc.rounds.brief || {}).ask || "")) write("merge", "/rounds/brief", { id: "brief", n: 0, ask: v });
     }, "What's this canvas for?");
     if (kind === "label" && it) editLine(labelEls.get(key).children[1], { key: key, kind: kind }, function (v) {
-      if (v !== (it.rec.label || "")) write("merge", "/frames/" + ptr(it.id), { label: v });
+      if (v !== (it.rec.label || "")) write("merge", "/frames/" + ptr(it.id), frameWrite(it.id, { label: v }));
     });
   }
   /** A note's or the brief's text as a field, saved on blur and ⌘/Ctrl+Enter, put back on Escape. */
@@ -1247,7 +1249,7 @@ button { font: inherit; color: inherit; }
   }
   function togglePick(id, pick) {
     var f = doc.frames[id]; if (!f || !editable) return;
-    write("merge", "/frames/" + ptr(id), { pick: f.pick === pick ? null : pick });
+    write("merge", "/frames/" + ptr(id), frameWrite(id, { pick: f.pick === pick ? null : pick }));
   }
   function removeSelected() {
     if (!editable || !selected.size) return;
@@ -1258,7 +1260,7 @@ button { font: inherit; color: inherit; }
         n++;
         var src = String(doc.frames[id].src || "");
         // A file of the item would come back as an unplaced frame: it's kept, hidden.
-        if (/^frames\//.test(filePath(src))) patch.frames[id] = { removed: true, pos: null };
+        if (/^frames\//.test(filePath(src))) patch.frames[id] = frameWrite(id, { removed: true, pos: null });
         else patch.frames[id] = null;
         if (src.indexOf("image:") === 0) patch.images[src.slice(6)] = null;
         markList().forEach(function (m) { if (m.on === id) patch.marks[m.id] = null; });
@@ -1273,15 +1275,18 @@ button { font: inherit; color: inherit; }
   function addMark(on, shape, text) {
     var id = "m" + rid(8), m = { id: id, on: on, shape: shape, status: "pending", at: Date.now(), by: byName() };
     if (text) m.text = text;
-    write("merge", "/marks/" + id, m);
+    var patch = { marks: {} };
+    patch.marks[id] = m;
+    if (doc.frames[on] && doc.frames[on].unsaved) { patch.frames = {}; patch.frames[on] = frameWrite(on, {}); }
+    write("merge", "", patch);
     return id;
   }
 
   // ── Images: dropped, pasted, picked ───────────────────────────────────────────────────────────────────────────────
   function dataSize() {
     var n = 0;
-    Object.keys(doc.images).forEach(function (k) { n += String(doc.images[k]).length + k.length + 8; });
-    var rest = Object.assign({}, doc, { images: {} });
+    Object.keys(raw.images).forEach(function (k) { n += String(raw.images[k]).length + k.length + 8; });
+    var rest = Object.assign({}, raw, { images: {} });
     try { n += JSON.stringify(rest).length; } catch (e) { /* cyclic can't happen */ }
     return n;
   }
@@ -1367,48 +1372,54 @@ button { font: inherit; color: inherit; }
   function autoId(path) { return "p" + hash(path).toString(36); }
   /** A frame the canvas placed by itself for a pushed file (older ones only by their id). */
   function isAuto(f) { return f.auto === true || (typeof f.id === "string" && f.id === autoId(filePath(f.src))); }
-  /**
-   * Auto-placed frames whose file another frame shows too: an agent pushed the file, a canvas adopted it, then the
-   * agent's own frame for it landed. The agent's wins (removed or not); { id, keep } for each one to drop.
-   */
-  function autoDuplicates(d) {
-    var claimed = {}, out = [];
-    vals(d.frames).forEach(function (f) { var p = filePath(f.src); if (p && !isAuto(f)) claimed[p] = f.id; });
-    vals(d.frames).forEach(function (f) { var p = filePath(f.src); if (p && isAuto(f) && claimed[p]) out.push({ id: f.id, keep: claimed[p] }); });
-    return out;
+  /** Images in ./frames/ (pushed by an agent or owner), from _meta. */
+  function frameFiles() {
+    return meta && Array.isArray(meta.files)
+      ? meta.files.filter(function (f) { return isObj(f) && /^frames\/[^/]+\.(png|jpe?g|webp|gif|avif|svg)$/i.test(filePath(f.path)); })
+      : [];
   }
 
   /**
-   * Images an agent or owner pushed to ./frames/ that no frame shows yet: placed as frames, ids from their paths (so two
-   * canvases adopting at once write the same thing). Only once this connection's data is in: before it, every file
-   * looks unplaced.
+   * What the board shows of the data. A file in ./frames/ that no frame shows is drawn as an auto frame of its own,
+   * "unsaved": it reaches the data only when someone changes it (frameWrite). An auto frame whose file a placed frame
+   * shows too (an agent pushed the file, someone marked it, then the agent's own frame for it landed) gives way to
+   * that one, and its marks show there. Nothing here writes.
    */
-  function adoptFrameFiles() {
-    if (!editable || !dataReady || !meta || !Array.isArray(meta.files) || !server) return;
-    var have = new Set(vals(doc.frames).map(function (f) { return filePath(f.src); }).filter(Boolean));
-    var fresh = meta.files.map(function (f) { return filePath(f && f.path); })
-      .filter(function (p) { return /^frames\/[^/]+\.(png|jpe?g|webp|gif|avif|svg)$/i.test(p) && !have.has(p) && !doc.frames[autoId(p)]; });
-    if (!fresh.length) return;
-    var patch = { frames: {} }, round = targetRound(true, patch), now = Date.now();
-    fresh.forEach(function (p, i) {
-      var id = autoId(p);
-      patch.frames[id] = { id: id, round: round, src: "./" + p, label: p.replace(/^frames\//, "").replace(/\.[a-z0-9]+$/i, ""), auto: true, at: now + i };
+  function boardView(d, loaded) {
+    var shown = new Set(), placed = {}, yields = {}, frames = {};
+    vals(d.frames).forEach(function (f) { var p = filePath(f.src); if (!p) return; shown.add(p); if (!isAuto(f)) placed[p] = f.id; });
+    Object.keys(d.frames).forEach(function (k) {
+      var f = d.frames[k], p = isObj(f) ? filePath(f.src) : "";
+      if (p && isAuto(f) && placed[p]) yields[k] = placed[p];
+      else frames[k] = f;
     });
-    write("merge", "", patch);
+    // Until the data has come, every file would look unshown.
+    if (loaded) frameFiles().forEach(function (file) {
+      var p = filePath(file.path), id = autoId(p);
+      if (shown.has(p) || own(frames, id)) return;
+      var label = p.replace(/^frames\//, "").replace(/\.[a-z0-9]+$/i, "");
+      frames[id] = { id: id, src: "./" + p, label: label, auto: true, at: Date.parse(file.updatedAt) || 0, unsaved: true };
+    });
+    var marks = d.marks;
+    if (Object.keys(yields).length) {
+      marks = {};
+      Object.keys(d.marks).forEach(function (k) {
+        var m = d.marks[k];
+        marks[k] = isObj(m) && own(yields, m.on) ? Object.assign({}, m, { on: yields[m.on] }) : m;
+      });
+    }
+    return Object.assign({}, d, { frames: frames, marks: marks });
   }
-  /** Drops auto-placed duplicates from the data, moving their marks to the frame that stays. */
-  var dropping = new Set();
-  function dropAutoDuplicates() {
-    if (!editable || !dataReady || !server) return;
-    var dups = autoDuplicates(shape(server)).filter(function (x) { return !dropping.has(x.id); });
-    if (!dups.length) return;
-    var patch = { frames: {}, marks: {} };
-    dups.forEach(function (x) {
-      dropping.add(x.id);
-      patch.frames[x.id] = null;
-      markList().forEach(function (m) { if (m.on === x.id) patch.marks[m.id] = { on: x.keep }; });
-    });
-    write("merge", "", patch).then(function () { dups.forEach(function (x) { dropping.delete(x.id); }); });
+  /**
+   * The value to merge into /frames/<id> for a change: the change, or for an unsaved frame the whole of it, in the
+   * round it shows in, so the change puts it in the data.
+   */
+  function frameWrite(id, change) {
+    var f = doc.frames[id];
+    if (!f || !f.unsaved) return change;
+    var it = layout && layout.byKey.get("f:" + id);
+    var rec = { id: f.id, round: it ? it.round.id : latestRound().id, src: f.src, label: f.label, auto: true, at: f.at, by: byName() };
+    return Object.assign(rec, change);
   }
 
   // ── View ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1574,7 +1585,8 @@ button { font: inherit; color: inherit; }
         var it = layout.byKey.get(k); if (!it) return;
         var r = it.rect, pos = { x: Math.round(r.x + g.dx), y: Math.round(r.y + g.dy), w: Math.round(r.w) };
         if (it.kind === "ask") { patch.rounds = patch.rounds || {}; patch.rounds.brief = { id: "brief", n: 0, askPos: pos }; }
-        else { var c = it.kind === "frame" ? "frames" : "cards"; patch[c] = patch[c] || {}; patch[c][it.id] = { pos: pos }; }
+        else if (it.kind === "frame") { patch.frames = patch.frames || {}; patch.frames[it.id] = frameWrite(it.id, { pos: pos }); }
+        else { patch.cards = patch.cards || {}; patch.cards[it.id] = { pos: pos }; }
       });
       write("merge", "", patch);
     } else if (g.kind === "move" && !g.moved && !e.shiftKey) selected = new Set([g.key]);
@@ -1582,7 +1594,9 @@ button { font: inherit; color: inherit; }
       var it2 = layout.byKey.get(g.key);
       if (it2) {
         var w2 = Math.round(Math.max(it2.kind === "frame" ? 80 : 200, g.w)), r2 = it2.rect;
-        var p2 = {}; p2[it2.kind === "frame" ? "frames" : "cards"] = {}; p2[it2.kind === "frame" ? "frames" : "cards"][it2.id] = { pos: { x: Math.round(r2.x), y: Math.round(r2.y), w: w2 } };
+        var pos2 = { x: Math.round(r2.x), y: Math.round(r2.y), w: w2 }, p2 = {};
+        if (it2.kind === "frame") { p2.frames = {}; p2.frames[it2.id] = frameWrite(it2.id, { pos: pos2 }); }
+        else { p2.cards = {}; p2.cards[it2.id] = { pos: pos2 }; }
         write("merge", "", p2);
       }
     }
@@ -1850,27 +1864,19 @@ button { font: inherit; color: inherit; }
   gunk.on("status", function (s) {
     status = s;
     role = gunk.role;
-    var could = editable;
     editable = s === "connected" ? role === "owner" || role === "edit" : editable && s !== "revoked" && s !== "gone";
     if (s === "revoked" || s === "gone") editable = false;
     if (!editable && tool !== "select" && tool !== "hand") tool = "select";
-    if (s !== "connected") dataReady = false; // a (re)connect's hello brings the data after this
-    if (editable && !could) { adoptFrameFiles(); dropAutoDuplicates(); }
     if (s === "connected") sendPresence(true);
     invalidate();
   });
   gunk.data.subscribe(function (data) {
-    var fresh = !dataReady;
     server = isObj(data) ? data : {};
-    dataReady = true;
     recompute();
-    // The status and _meta may both have come before the data: adopt pushed frames once it's in, on each connect.
-    if (fresh) adoptFrameFiles();
-    dropAutoDuplicates();
     if (!fitted) { fitted = true; requestAnimationFrame(start); }
   });
   gunk.presence.subscribe(function (ps) { peers = Array.isArray(ps) ? ps : []; invalidate(); });
-  fetch(gunk.url("_meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { meta = m; adoptFrameFiles(); invalidate(); }, function () {});
+  fetch(gunk.url("_meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { meta = m; recompute(); }, function () {});
   window.addEventListener("resize", invalidate);
   setInterval(function () { if (status === "connecting") invalidate(); }, 1600);
   board.focus({ preventScroll: true });

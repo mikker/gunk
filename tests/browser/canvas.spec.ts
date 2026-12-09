@@ -2,7 +2,8 @@
 // dashboard's "New canvas": the board pans and zooms, takes notes, images
 // (picked, dropped, and pushed to ./frames/) and marks, keeps it all in
 // gunk.data across a reload, shows an agent's rounds once there are several
-// (with no duplicate for a pushed file the agent placed itself), and a view
+// (with no duplicate for a pushed file the agent placed itself, nor anything
+// written for a pushed file until someone touches it), and a view
 // link can look but not change.
 
 import { expect, type Page, test } from "@playwright/test";
@@ -20,6 +21,10 @@ type Data = {
 };
 
 const data = async (id: string) => (await api().data(id)) as Data;
+type Shown = { frames: Record<string, { src: string; removed?: boolean }>; marks: Record<string, { on: string; text?: string }> };
+/** What the board draws: the data, with the files in ./frames/ and auto frames that gave way to an agent's. */
+const shown = (page: Page) => page.evaluate(() => (window as unknown as { canvasDebug: { doc(): Shown } }).canvasDebug.doc());
+const heroFrames = (frames: Shown["frames"]) => Object.entries(frames).filter(([, f]) => /hero/.test(f.src) && !f.removed).map(([k]) => k);
 const view = (page: Page) => page.evaluate(() => (window as unknown as { canvasDebug: { view(): { x: number; y: number; z: number } } }).canvasDebug.view());
 const connected = (page: Page) => page.waitForFunction(() => (window as unknown as { gunk: { status: string } }).gunk.status === "connected");
 
@@ -148,7 +153,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await expect.poll(async () => Object.values((await data(id)).marks)[0]?.status).toBe("resolved");
   await expect(canvas.locator("#marks-count")).toHaveText("");
 
-  // An image pushed to ./frames/ (as an agent would) turns up as a frame of its own.
+  // An image pushed to ./frames/ (as an agent would) turns up as a frame of its own: drawn, not written to data.
   await api().putFile(id, "frames/hero.png", bytes, "image/png");
 
   // All of it, after a reload.
@@ -160,11 +165,11 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await expect(canvas.locator(".sc-label.is-chosen", { hasText: "Dropped" })).toBeVisible();
   await expect(canvas.locator(".sc-pin.is-resolved")).toHaveCount(1);
   await expect(canvas.locator(".sc-label", { hasText: "hero" })).toBeVisible();
-  await expect.poll(async () => Object.values((await data(id)).frames).find((f) => f.label === "hero")?.src).toBe("./frames/hero.png");
   await expect(canvas.locator(".sc-frame").filter({ has: canvas.locator('img[src="./frames/hero.png"]') })).toBeVisible();
+  expect(Object.values((await data(id)).frames).filter((f) => /hero/.test(f.src))).toEqual([]);
 
-  // An agent pins a note on hero, then places the same file itself, in a second round, written without "./":
-  // the adopted frame goes (its mark moves to the agent's), and both rounds get their heads.
+  // A mark on hero writes its frame to data. Then an agent places the same file itself, in a second round, written
+  // without "./": the auto frame gives way (its mark shows on the agent's), and both rounds get their heads.
   await canvas.keyboard.press("c");
   box = await frameBox(canvas, "hero");
   await canvas.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
@@ -172,22 +177,26 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await canvas.keyboard.press("Enter");
   await canvas.keyboard.press("v");
   await expect.poll(async () => Object.values((await data(id)).marks).some((m) => m.text === "Hero note")).toBe(true);
+  expect(Object.values((await data(id)).frames).filter((f) => /hero/.test(f.src))).toEqual([
+    expect.objectContaining({ src: "./frames/hero.png", label: "hero", auto: true, round: "r1" }),
+  ]);
   await api().json("PATCH", `/api/items/${id}/data`, {
     rounds: { r2: { id: "r2", n: 2, kind: "Hero pass", at: Date.now() } },
     frames: { r2a: { id: "r2a", round: "r2", src: "frames/hero.png", label: "Hero", at: Date.now() } },
   });
-  await expect.poll(async () => Object.entries((await data(id)).frames).filter(([, f]) => /hero/.test(f.src)).map(([k]) => k)).toEqual(["r2a"]);
-  await expect.poll(async () => Object.values((await data(id)).marks).find((m) => m.text === "Hero note")?.on).toBe("r2a");
+  await expect.poll(async () => heroFrames((await shown(canvas)).frames)).toEqual(["r2a"]);
+  expect(Object.values((await shown(canvas)).marks).find((m) => m.text === "Hero note")?.on).toBe("r2a");
   await expect(canvas.locator(".sc-label__text", { hasText: /^hero$/ })).toHaveCount(0);
   await expect(canvas.locator(".sc-label__text", { hasText: /^Hero$/ })).toHaveCount(1);
   await expect(canvas.locator(".sc-head", { hasText: "Round 1" })).toBeVisible();
   await expect(canvas.locator(".sc-head", { hasText: "Round 2" })).toContainText("Hero pass");
-  // A reload doesn't adopt it again.
+  // Nor after a reload.
   await canvas.reload();
   await connected(canvas);
   await expect(canvas.locator(".sc-label__text", { hasText: /^Hero$/ })).toBeVisible();
   await expect(canvas.locator(".sc-label__text", { hasText: /^hero$/ })).toHaveCount(0);
-  await expect.poll(async () => Object.values((await data(id)).frames).filter((f) => /hero/.test(f.src)).length).toBe(1);
+  await expect.poll(async () => heroFrames((await shown(canvas)).frames)).toEqual(["r2a"]);
+  await expect.poll(async () => Object.values((await shown(canvas)).marks).find((m) => m.text === "Hero note")?.on).toBe("r2a");
 
   // A view link: everything shows, nothing can change; the owner sees the viewer arrive.
   // Sharing changes the item's access, which fences the canvas tab's capability (4003):
