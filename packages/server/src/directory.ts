@@ -309,8 +309,12 @@ type TeamRow = { id: string; slug: string; name: string; created_at: string; arc
 
 const toTeam = (r: TeamRow): TeamRecord => ({ id: r.id, slug: r.slug, name: r.name, createdAt: r.created_at, archivedAt: r.archived_at });
 
-/** By ID or slug. */
-export function teamRow(sql: Sql, idOrSlug: string): TeamRow | null {
+export function teamById(sql: Sql, id: string): TeamRow | null {
+  return first<TeamRow>(sql, "SELECT * FROM teams WHERE id = ?", id);
+}
+
+/** By ID or slug (what a URL or a request body names). Slugs have no "_", so they never look like an ID. */
+export function teamByRef(sql: Sql, idOrSlug: string): TeamRow | null {
   return first<TeamRow>(sql, "SELECT * FROM teams WHERE id = ? OR slug = ?", idOrSlug, idOrSlug);
 }
 
@@ -323,7 +327,7 @@ export function createTeam(sql: Sql, input: { slug: string; name: string; ownerI
   const id = mintTeamId(Date.parse(now) || Date.now());
   run(sql, "INSERT INTO teams(id, slug, name, created_at, archived_at) VALUES (?, ?, ?, ?, NULL)", id, input.slug, name, now);
   run(sql, "INSERT INTO team_members(team_id, user_id, role, added_at) VALUES (?, ?, 'owner', ?)", id, input.ownerId, now);
-  return ok(toTeam(teamRow(sql, id)!));
+  return ok(toTeam(teamById(sql, id)!));
 }
 
 export function updateTeam(
@@ -332,7 +336,7 @@ export function updateTeam(
   patch: { name?: string; slug?: string; archived?: boolean },
   now: string,
 ): RpcResult<TeamRecord> {
-  const t = teamRow(sql, teamId);
+  const t = teamById(sql, teamId);
   if (!t) return err("not_found", "no such team");
   if (patch.name !== undefined) {
     const name = cleanName(patch.name);
@@ -347,7 +351,7 @@ export function updateTeam(
   if (patch.archived !== undefined) {
     run(sql, "UPDATE teams SET archived_at = ? WHERE id = ?", patch.archived ? (t.archived_at ?? now) : null, t.id);
   }
-  return ok(toTeam(teamRow(sql, t.id)!));
+  return ok(toTeam(teamById(sql, t.id)!));
 }
 
 export function listTeams(sql: Sql, opts: { archived?: boolean }): TeamRecord[] {
@@ -376,7 +380,7 @@ function members(sql: Sql, teamId: string): TeamMember[] {
 }
 
 export function getTeam(sql: Sql, idOrSlug: string): RpcResult<{ team: TeamRecord; members: TeamMember[] }> {
-  const t = teamRow(sql, idOrSlug);
+  const t = teamByRef(sql, idOrSlug);
   if (!t) return err("not_found", "no such team");
   return ok({ team: toTeam(t), members: members(sql, t.id) });
 }
@@ -387,8 +391,8 @@ function owners(sql: Sql, teamId: string): number {
 
 export function setMember(sql: Sql, teamId: string, uid: string, role: TeamRole, now: string): RpcResult<TeamMember> {
   if (!TEAM_ROLES.includes(role)) return err("bad_request", "role must be owner or member");
-  const t = teamRow(sql, teamId);
-  if (!t || t.id !== teamId) return err("not_found", "no such team");
+  const t = teamById(sql, teamId);
+  if (!t) return err("not_found", "no such team");
   if (t.archived_at) return err("conflict", "the team is archived");
   if (!userRow(sql, uid)) return err("not_found", "no such user");
   const cur = first<{ role: string }>(sql, "SELECT role FROM team_members WHERE team_id = ? AND user_id = ?", teamId, uid);
@@ -463,8 +467,8 @@ export function createInvite(sql: Sql, input: CreateInviteInput, now: string): R
   if (input.kind === "reset" && (!input.userId || !userRow(sql, input.userId))) return err("not_found", "no such user");
   if (input.kind === "join" && email && emailTaken(sql, email, null)) return err("conflict", "a user with that email exists");
   if (input.teamId !== null) {
-    const t = teamRow(sql, input.teamId);
-    if (!t || t.id !== input.teamId || t.archived_at) return err("not_found", "no such team");
+    const t = teamById(sql, input.teamId);
+    if (!t || t.archived_at) return err("not_found", "no such team");
     if (input.teamRole !== null && !TEAM_ROLES.includes(input.teamRole)) return err("bad_request", "teamRole must be owner or member");
   }
   if (!(Date.parse(input.expiresAt) > Date.parse(now))) return err("bad_request", "expiresAt must be in the future");
@@ -499,7 +503,7 @@ function liveInvite(sql: Sql, id: string, secretHash: string, now: string): RpcR
 export function peekInvite(sql: Sql, id: string, secretHash: string, now: string): RpcResult<{ invite: InviteRecord; teamName: string | null }> {
   const r = liveInvite(sql, id, secretHash, now);
   if (!r.ok) return r;
-  const team = r.value.team_id ? teamRow(sql, r.value.team_id) : null;
+  const team = r.value.team_id ? teamById(sql, r.value.team_id) : null;
   return ok({ invite: toInvite(r.value), teamName: team?.name ?? null });
 }
 
@@ -531,7 +535,7 @@ export function redeemInvite(sql: Sql, input: RedeemInviteInput): RpcResult<{ us
   if (!created.ok) return created;
   const uid = created.value.id;
   if (inv.team_id) {
-    const t = teamRow(sql, inv.team_id);
+    const t = teamById(sql, inv.team_id);
     if (t && !t.archived_at) {
       run(sql, "INSERT OR IGNORE INTO team_members(team_id, user_id, role, added_at) VALUES (?, ?, ?, ?)", t.id, uid, inv.team_role ?? "member", input.now);
     }

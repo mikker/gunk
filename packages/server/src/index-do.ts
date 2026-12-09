@@ -326,8 +326,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     if ((input.userId === null) === (input.teamId === null)) return err("bad_request", "a token belongs to exactly one user or team");
     if (input.userId !== null && !dir.getUser(this.sql, input.userId)) return err("not_found", "no such user");
     if (input.teamId !== null) {
-      const t = dir.teamRow(this.sql, input.teamId);
-      if (!t || t.id !== input.teamId || t.archived_at) return err("not_found", "no such team");
+      const t = dir.teamById(this.sql, input.teamId);
+      if (!t || t.archived_at) return err("not_found", "no such team");
     }
     const expiresAt = input.expiresAt ?? null;
     if (expiresAt !== null && !(Date.parse(expiresAt) > Date.now())) return err("bad_request", "expiresAt must be in the future");
@@ -426,8 +426,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
   /** Not in IndexDORpc: whether a team exists and isn't archived (team service tokens). */
   async teamLive(teamId: string): Promise<boolean> {
-    const t = dir.teamRow(this.sql, teamId);
-    return !!t && t.id === teamId && !t.archived_at;
+    const t = dir.teamById(this.sql, teamId);
+    return !!t && !t.archived_at;
   }
 
   /** Not in IndexDORpc: the stored hash, to check the current password before a change. */
