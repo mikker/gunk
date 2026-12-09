@@ -2,7 +2,7 @@
 
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { LEGACY_VERSIONS, MODERN_VERSION, readCapped } from "./mcp";
+import { LEGACY_VERSIONS, MODERN_VERSION } from "./mcp";
 import { INSTRUCTIONS, TOOLS } from "./mcp-tools";
 
 const ORIGIN = "https://gunk.test";
@@ -164,13 +164,6 @@ describe("transport", () => {
       body: stream(['{"jsonrpc":"2.0",', '"id":1,"method":"ping"}']),
     });
     expect(ok.status).toBe(200);
-  });
-
-  it("readCapped counts bytes and stops at the cap", async () => {
-    const req = (body: string) => new Request(ORIGIN, { method: "POST", body });
-    expect(new TextDecoder().decode((await readCapped(req("€€"), 6))!)).toBe("€€");
-    expect(await readCapped(req("€€"), 5)).toBeNull();
-    expect(await readCapped(new Request(ORIGIN), 5)).toEqual(new Uint8Array());
   });
 
   it("accepts notifications and responses with 202", async () => {

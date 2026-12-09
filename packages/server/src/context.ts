@@ -26,6 +26,7 @@ import type { Env } from "./env";
 import { PRIVATE_CACHE } from "./headers";
 import type { IndexDO } from "./index-do";
 import { envLimits, maxJsonBodyBytes } from "./limits";
+import { readCappedText } from "./read-body";
 import { createPrincipalCache, createTeamCache, type PrincipalCache, type TeamCache } from "./principals";
 
 export type Ctx = {
@@ -127,10 +128,8 @@ const MAX_JSON_BODY = maxJsonBodyBytes(LIMITS);
  * Routes that carry a body and data pass maxJsonBodyBytes(c.limits).
  */
 export async function readJsonObject(request: Request, max = MAX_JSON_BODY): Promise<Record<string, unknown>> {
-  const len = Number(request.headers.get("Content-Length") ?? "0");
-  if (len > max) throw new GunkError("too_large", "request body too large");
-  const text = await request.text();
-  if (text.length > max) throw new GunkError("too_large", "request body too large");
+  const text = await readCappedText(request, max);
+  if (text === null) throw new GunkError("too_large", "request body too large");
   if (text.trim() === "") return {};
   let v: unknown;
   try {

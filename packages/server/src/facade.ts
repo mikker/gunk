@@ -17,6 +17,7 @@ import {
   type Json,
   type Subscription,
 } from "@gunk/shared";
+import { readCappedText } from "./read-body";
 
 export type FacadeOp =
   | { kind: "meta"; head: boolean }
@@ -84,32 +85,9 @@ export async function parseFacadeRequest(request: Request, target: ItemFetchTarg
   }
 }
 
-/** The body as text, or 413 once it passes `max` bytes (by Content-Length, or while streaming). */
-export async function readText(request: Request, max: number): Promise<string | Response> {
-  const tooLarge = () => errorResponse("too_large", `request body is over ${max} bytes`);
-  const declared = Number(request.headers.get("Content-Length"));
-  if (Number.isFinite(declared) && declared > max) return tooLarge();
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    n += value.byteLength;
-    if (n > max) {
-      await reader.cancel();
-      return tooLarge();
-    }
-    chunks.push(value);
-  }
-  const all = new Uint8Array(n);
-  let o = 0;
-  for (const c of chunks) {
-    all.set(c, o);
-    o += c.byteLength;
-  }
-  return new TextDecoder().decode(all);
+/** The body as text, or 413 once it passes `max` bytes. */
+async function readText(request: Request, max: number): Promise<string | Response> {
+  return (await readCappedText(request, max)) ?? errorResponse("too_large", `request body is over ${max} bytes`);
 }
 
 async function readJson(request: Request, max: number): Promise<Json | Response> {

@@ -21,6 +21,7 @@
 import { errorResponse, parseBearer, type TokenScope, GunkError } from "@gunk/shared";
 import { authenticate } from "./principals";
 import { type Ctx, json } from "./context";
+import { readCappedBytes } from "./read-body";
 import { callTool, INSTRUCTIONS, isTool, listTools } from "./mcp-tools";
 
 export const MODERN_VERSION = "2026-07-28";
@@ -60,9 +61,7 @@ export async function handleMcp(c: Ctx): Promise<Response> {
   const scope = await bearerScope(c);
   if (scope instanceof Response) return scope;
 
-  const len = Number(c.request.headers.get("Content-Length") ?? "0");
-  if (len > MAX_BODY) return errorResponse("too_large", "request body too large");
-  const bytes = await readCapped(c.request, MAX_BODY);
+  const bytes = await readCappedBytes(c.request, MAX_BODY);
   if (!bytes) return errorResponse("too_large", "request body too large");
 
   let msg: unknown;
@@ -96,35 +95,6 @@ export async function handleMcp(c: Ctx): Promise<Response> {
     console.error("mcp request failed", method, e);
     return rpcError(id, INTERNAL_ERROR, "Internal error");
   }
-}
-
-/**
- * The request body, or null once it passes `max` bytes. Reads the stream and
- * stops there, so a body without (or lying about) Content-Length can't make us
- * buffer more.
- */
-export async function readCapped(request: Request, max: number): Promise<Uint8Array | null> {
-  if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const ch of chunks) {
-    out.set(ch, at);
-    at += ch.byteLength;
-  }
-  return out;
 }
 
 /** Bearer only: /mcp is for agents, so the owner cookie doesn't count here. 401s carry WWW-Authenticate. */
