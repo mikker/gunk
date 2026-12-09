@@ -4,7 +4,7 @@ import { resolveTeam, resolveUser } from "../access";
 import type { Client } from "../client";
 import type { Command, Ctx } from "../context";
 import { relTime, table } from "../format";
-import { getSession, listTeams, type TeamRow } from "../session";
+import { getSession, listTeams } from "../session";
 
 const SUBCOMMANDS = ["ls", "create", "members", "add", "rm"] as const;
 
@@ -49,10 +49,8 @@ function need(rest: string[], n: number, usage: string): void {
 async function list(ctx: Ctx, client: Client): Promise<void> {
   const all = bool(ctx.args, "all");
   const [rows, session] = await Promise.all([listTeams(client), getSession(client)]);
-  const mine = new Map(session.teams.map((t) => [t.id, t.role]));
-  const teams = rows
-    .map((t) => ({ ...t, role: mine.get(t.id) ?? t.role ?? null }))
-    .filter((t) => all || mine.has(t.id) || (t.role !== null && t.role !== undefined));
+  const mine = new Map(session.authenticated ? session.teams.map((t) => [t.id, t.role]) : []);
+  const teams = rows.map((t) => ({ ...t, role: mine.get(t.id) ?? null })).filter((t) => all || t.role !== null);
   ctx.result({ teams }, () => {
     if (teams.length === 0) return all ? "No teams yet: `gunk teams create <slug>`." : "You're in no teams. (`gunk teams --all` lists every team.)";
     return table(
@@ -64,13 +62,12 @@ async function list(ctx: Ctx, client: Client): Promise<void> {
 
 async function create(ctx: Ctx, client: Client, slug: string): Promise<void> {
   const name = str(ctx.args, "name") ?? slug;
-  const r = await client.json<{ team?: TeamRecord } & Partial<TeamRecord>>("POST", "/api/teams", { json: { slug, name } });
-  const team = r.team ?? (r as TeamRecord);
+  const { team } = await client.json<{ team: TeamRecord }>("POST", "/api/teams", { json: { slug, name } });
   ctx.result({ team }, () => `Created team ${team.slug} (${team.name}); you're its owner.`);
 }
 
 async function members(ctx: Ctx, client: Client, ref: string): Promise<void> {
-  const r = await client.json<{ team: TeamRow; members: TeamMember[] }>("GET", `/api/teams/${encodeURIComponent(ref)}`);
+  const r = await client.json<{ team: TeamRecord; members: TeamMember[] }>("GET", `/api/teams/${encodeURIComponent(ref)}`);
   ctx.result(r, () => [
     `${r.team.name} (${r.team.slug})${r.team.archivedAt ? "  archived" : ""}`,
     r.members.length
@@ -85,8 +82,7 @@ async function members(ctx: Ctx, client: Client, ref: string): Promise<void> {
 async function add(ctx: Ctx, client: Client, teamRef: string, userRef: string): Promise<void> {
   const [team, user] = await Promise.all([resolveTeam(client, teamRef), resolveUser(client, userRef)]);
   const role = bool(ctx.args, "owner") ? "owner" : "member";
-  const r = await client.json<{ member?: TeamMember } & Partial<TeamMember>>("PUT", memberPath(team.id, user.id), { json: { role } });
-  const member = r.member ?? (r as TeamMember);
+  const { member } = await client.json<{ member: TeamMember }>("PUT", memberPath(team.id, user.id), { json: { role } });
   ctx.result({ team, member }, () => `${user.name === user.id ? userRef : user.name} is now ${role === "owner" ? "an owner" : "a member"} of ${team.slug}.`);
 }
 

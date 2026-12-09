@@ -1,4 +1,4 @@
-import { type InviteRecord, isTeamId } from "@gunk/shared";
+import { type InviteRecord, type InvitesResponse, isTeamId } from "@gunk/shared";
 import { bool, str, UsageError } from "../args";
 import { resolveTeam } from "../access";
 import type { Client } from "../client";
@@ -58,8 +58,7 @@ async function create(ctx: Ctx, client: Client, email: string | undefined): Prom
 }
 
 async function list(ctx: Ctx, client: Client): Promise<void> {
-  const r = await client.json<{ invites: InviteRecord[] } | InviteRecord[]>("GET", "/api/invites");
-  const invites = Array.isArray(r) ? r : r.invites;
+  const { invites } = await client.json<InvitesResponse>("GET", "/api/invites");
   ctx.result({ invites }, () => {
     if (invites.length === 0) return "No invites.";
     const now = Date.now();

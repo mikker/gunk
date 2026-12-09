@@ -1,9 +1,9 @@
-import type { JsonObject, ListRow, OwnerItemMeta } from "@gunk/shared";
+import type { ItemMetaResponse, ItemsResponse, JsonObject, ShareResponse } from "@gunk/shared";
 import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@gunk/templates";
 import { ACCESS_FLAGS, ACCESS_HELP, audience, createAccessInput, ownerLabel } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
-import { type Command, type Ctx, getItem, itemRef, type ShareResult, tryOpenCapability } from "../context";
+import { type Command, type Ctx, getItem, itemRef, tryOpenCapability } from "../context";
 import { bytes, itemSummary, lifecycle, relTime, table } from "../format";
 import { jsonArg, pointerArg, revFromEtag } from "../json-arg";
 import { uploadFile } from "./push";
@@ -54,7 +54,7 @@ export const newItem: Command = {
 
     const client = await ctx.client();
     Object.assign(input, await createAccessInput(ctx, client));
-    const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+    const r = await client.json<ShareResponse>("POST", "/api/items", { json: input });
     ctx.result(r, () => [`Created ${r.item.id}  ${r.item.title}${sharedWith(r.item)}`, ...urlLines(r)]);
   },
 };
@@ -103,7 +103,7 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
 
   const client = await ctx.client();
   Object.assign(input, await createAccessInput(ctx, client));
-  const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+  const r = await client.json<ShareResponse>("POST", "/api/items", { json: input });
   const id = r.item.id;
   try {
     for (const f of t.files) await uploadFile(client, id, f.path, new Blob([f.content], { type: f.contentType }));
@@ -130,9 +130,8 @@ function linkAccessFlag(ctx: Ctx): "read" | "write" | undefined {
   return access;
 }
 
-/** " (team:write org:read)", or "" for a private item or a server from before teams. */
+/** "  (team:write org:read)", or "  (private)". */
 export function sharedWith(m: Parameters<typeof audience>[0]): string {
-  if (m.teamAccess === undefined && m.orgAccess === undefined) return "";
   const a = audience(m);
   return a === "private" ? "  (private)" : `  (${a})`;
 }
@@ -178,7 +177,7 @@ export const ls: Command = {
     const pinned = oneOf(ctx.args, ["pinned", "unpinned"] as const);
     const scope = listScope(ctx);
     const client = await ctx.client();
-    const r = await client.json<{ items: Row[]; cursor: string | null }>("GET", "/api/items", {
+    const r = await client.json<ItemsResponse>("GET", "/api/items", {
       query: {
         scope,
         team: str(ctx.args, "team"),
@@ -192,26 +191,22 @@ export const ls: Command = {
     });
     ctx.result(r, () => {
       if (r.items.length === 0) return "No items.";
-      const teams = r.items.some((i) => i.teamAccess !== undefined);
       const rows = r.items.map((i) => [
         i.id,
         i.slug ?? "",
         i.title,
-        ...(teams ? [ownerLabel(i), i.teamSlug ?? i.teamId ?? "", audience(i)] : [i.linkAccess]),
+        ownerLabel(i),
+        i.teamSlug ?? i.teamId ?? "",
+        audience(i),
         lifecycle(i),
         i.fileCount ? `${i.fileCount} files, ${bytes(i.totalBytes)}` : "",
         relTime(i.updatedAt),
       ]);
-      const head = teams ? ["OWNER", "TEAM", "SHARED"] : ["ACCESS"];
-      const out = table(rows, ["ID", "SLUG", "TITLE", ...head, "LIFETIME", "FILES", "UPDATED"]);
+      const out = table(rows, ["ID", "SLUG", "TITLE", "OWNER", "TEAM", "SHARED", "LIFETIME", "FILES", "UPDATED"]);
       return r.cursor ? `${out}\n(more: --cursor ${r.cursor})` : out;
     });
   },
 };
-
-/** A listed row: a ListRow, or an IndexRow from a server from before teams (no access columns). */
-type Row = Omit<ListRow, "ownerId" | "teamId" | "teamAccess" | "orgAccess" | "ownerName" | "teamSlug"> &
-  Partial<Pick<ListRow, "ownerId" | "teamId" | "teamAccess" | "orgAccess" | "ownerName" | "teamSlug">>;
 
 const SCOPES = ["visible", "mine", "team", "org", "all"] as const;
 
@@ -301,7 +296,7 @@ export const pin: Command = {
     const patch: Record<string, unknown> = { pinned: !unpin };
     if (ttl) patch.ttl = ttl;
     const client = await ctx.client();
-    const r = await client.json<{ item: OwnerItemMeta }>("PATCH", itemPath(item), { json: patch });
+    const r = await client.json<ItemMetaResponse>("PATCH", itemPath(item), { json: patch });
     ctx.result(r, () => `${r.item.title}: ${lifecycle(r.item)}.`);
   },
 };

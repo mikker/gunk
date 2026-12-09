@@ -1,6 +1,6 @@
 // What every command gets: parsed args, output helpers, config and a client.
 
-import type { FileEntry, ItemSnapshot, OwnerItemMeta } from "@gunk/shared";
+import type { CapabilityRole, FileEntry, ItemResponse, OpenResponse, OwnerItemMeta } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str } from "./args";
 import { ApiError, attributionHeaders, Client, itemPath } from "./client";
 import { configPath, type Env, loadConfig, type Resolved, resolveServer } from "./config";
@@ -108,15 +108,11 @@ export function itemRef(arg: string): string {
   return m ? decodeURIComponent(m[1]!) : arg;
 }
 
-export type Snapshot = Omit<ItemSnapshot, "meta"> & { item: OwnerItemMeta };
-
-export async function getItem(client: Client, item: string, opts: { body?: boolean; data?: boolean } = {}): Promise<Snapshot> {
-  return client.json<Snapshot>("GET", itemPath(item), {
+export async function getItem(client: Client, item: string, opts: { body?: boolean; data?: boolean } = {}): Promise<ItemResponse> {
+  return client.json<ItemResponse>("GET", itemPath(item), {
     query: { body: opts.body ? undefined : 0, data: opts.data ? undefined : 0 },
   });
 }
-
-export type ShareResult = { item: OwnerItemMeta; viewUrl: string | null; editUrl: string | null };
 
 /** View/edit URLs from the owner meta's tokens (null while inactive). */
 export function shareUrls(baseUrl: string, item: OwnerItemMeta): { viewUrl: string | null; editUrl: string | null } {
@@ -126,10 +122,10 @@ export function shareUrls(baseUrl: string, item: OwnerItemMeta): { viewUrl: stri
   };
 }
 
-export type OpenResult = { url: string; expiresAt: string; role: "read" | "write" };
+type OpenOptions = { role?: CapabilityRole; ttl?: string };
 
-export async function openCapability(client: Client, item: string, opts: { role?: "read" | "write"; ttl?: string } = {}): Promise<OpenResult> {
-  return client.json<OpenResult>("POST", itemPath(item, "/open"), { json: opts });
+export async function openCapability(client: Client, item: string, opts: OpenOptions = {}): Promise<OpenResponse> {
+  return client.json<OpenResponse>("POST", itemPath(item, "/open"), { json: opts });
 }
 
 /**
@@ -137,7 +133,7 @@ export async function openCapability(client: Client, item: string, opts: { role?
  * a team token, which acts for a team and can't open capabilities). For commands
  * that already did their work and only offer the owner link on top.
  */
-export async function tryOpenCapability(client: Client, item: string, opts: { role?: "read" | "write"; ttl?: string } = {}): Promise<OpenResult | null> {
+export async function tryOpenCapability(client: Client, item: string, opts: OpenOptions = {}): Promise<OpenResponse | null> {
   try {
     return await openCapability(client, item, opts);
   } catch (e) {

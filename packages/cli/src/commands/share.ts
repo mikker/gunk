@@ -1,8 +1,9 @@
+import type { ShareResponse } from "@gunk/shared";
 import { ACCESS_FLAGS, audience, shareAccessInput } from "../access";
 import { bool, oneOf, str, UsageError } from "../args";
 import { checkOpenUrl, launchBrowser } from "../browser";
 import { itemPath } from "../client";
-import { type Command, getItem, itemRef, openCapability, type ShareResult } from "../context";
+import { type Command, getItem, itemRef, openCapability } from "../context";
 import { urlLines } from "./items";
 
 export const share: Command = {
@@ -36,13 +37,12 @@ export const share: Command = {
     const members = Object.keys(input).length > 0;
     const link = oneOf(ctx.args, ["none", "read", "write"] as const);
     if (link) input.linkAccess = link;
-    // Servers from before teams require linkAccess: keep the current one when only rotating or printing links.
+    // The server wants a change: when only rotating or printing links, send the current linkAccess.
     else if (!members) input.linkAccess = (await getItem(client, item)).item.linkAccess;
     if (rotate) input.rotate = rotate;
-    const r = await client.json<ShareResult>("POST", itemPath(item, "/share"), { json: input });
+    const r = await client.json<ShareResponse>("POST", itemPath(item, "/share"), { json: input });
     ctx.result(r, () => {
-      const who = r.item.teamAccess === undefined ? `link access ${r.item.linkAccess}` : `shared with ${describe(r.item)}`;
-      return [`${r.item.title}: ${who}${rotate ? ` (rotated ${rotate})` : ""}.`, ...urlLines(r)];
+      return [`${r.item.title}: shared with ${describe(r.item)}${rotate ? ` (rotated ${rotate})` : ""}.`, ...urlLines(r)];
     });
   },
 };

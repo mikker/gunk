@@ -4,7 +4,7 @@ import { resolveTeam } from "../access";
 import { ApiError } from "../client";
 import { loadConfig, saveConfig } from "../config";
 import type { Command } from "../context";
-import { getSession, who, withTeamNames } from "../session";
+import { getSession, who } from "../session";
 
 export const whoami: Command = {
   name: "whoami",
@@ -15,15 +15,15 @@ export const whoami: Command = {
   async run(ctx) {
     const server = await ctx.server();
     const client = await ctx.client();
-    const s = await withTeamNames(client, await getSession(client));
+    const s = await getSession(client);
     if (!s.authenticated) throw new ApiError(401, "unauthorized", `${server.url} doesn't accept this token`, undefined, `run \`gunk login ${server.url}\``);
     const out = { server: { name: server.name, url: server.url, defaultTeam: server.defaultTeam ?? null }, ...s };
     ctx.result(out, () => [
       `${who(s)}${s.admin ? "  (admin)" : ""}`,
-      `id:      ${s.user.id}`,
+      `id:      ${s.user?.id ?? s.actor}`,
       `server:  ${server.url}${server.name ? ` ("${server.name}")` : ""}`,
-      `access:  ${s.scope ?? "?"}${s.via ? ` via ${s.via}` : ""}`,
-      `teams:   ${s.teams.length ? s.teams.map((t) => `${t.slug ?? t.id} (${t.role})`).join(", ") : "none"}`,
+      `access:  ${s.scope} via ${s.via}`,
+      `teams:   ${s.teams.length ? s.teams.map((t) => `${t.slug} (${t.role})`).join(", ") : "none"}`,
       ...(server.defaultTeam ? [`default team: ${server.defaultTeam}`] : []),
     ]);
   },

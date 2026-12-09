@@ -91,7 +91,7 @@ export const login: Command = {
         config: path,
       },
       () => [
-        `Logged in to ${url} as ${who(session)} (${session.scope ?? "?"})${minted ? `, with a new token "${minted}"` : ""}.`,
+        `Logged in to ${url} as ${who(session)} (${session.scope})${minted ? `, with a new token "${minted}"` : ""}.`,
         `Saved as "${name}"${isDefault ? " (default)" : ""} in ${path}.`,
       ],
     );

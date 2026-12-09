@@ -1,10 +1,10 @@
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import type { FileEntry, OwnerItemMeta } from "@gunk/shared";
+import type { FileEntry, OwnerItemMeta, ShareResponse } from "@gunk/shared";
 import { ACCESS_FLAGS, ACCESS_HELP, createAccessInput, shareAccessInput } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
-import { type Command, getItem, itemRef, type ShareResult, shareUrls, tryOpenCapability } from "../context";
+import { type Command, getItem, itemRef, shareUrls, tryOpenCapability } from "../context";
 import { bytes } from "../format";
 import { collectFiles, type LocalFile } from "../walk";
 import { lifecycleInput, sharedWith, urlLines } from "./items";
@@ -91,7 +91,7 @@ export const push: Command = {
       const tags = strs(ctx.args, "tag");
       if (tags.length) input.tags = tags;
       Object.assign(input, await createAccessInput(ctx, client));
-      const r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+      const r = await client.json<ShareResponse>("POST", "/api/items", { json: input });
       id = r.item.id;
       created = true;
       ctx.progress(`Created ${id}`);
@@ -118,7 +118,7 @@ export const push: Command = {
     const members = idArg ? await shareAccessInput(ctx, client) : {};
     if (idArg && (access || Object.keys(members).length)) {
       const share = { ...members, ...(access ? { linkAccess: access } : {}) };
-      item = (await client.json<ShareResult>("POST", itemPath(id, "/share"), { json: share })).item;
+      item = (await client.json<ShareResponse>("POST", itemPath(id, "/share"), { json: share })).item;
     } else item = (await getItem(client, id)).item;
     const urls = shareUrls(client.baseUrl, item);
     // A team token can't open an owner link: the upload stands, the line is left out.

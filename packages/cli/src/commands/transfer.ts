@@ -1,10 +1,10 @@
 // export / import: an item as a tar of meta.json, body.md, data.json and files/…,
 // done entirely on the client over the public API.
 
-import { type FileEntry, isJson, type Json, normalizeFilePath, type OwnerItemMeta } from "@gunk/shared";
+import { type FileEntry, isJson, type Json, normalizeFilePath, type OwnerItemMeta, type ShareResponse } from "@gunk/shared";
 import { bool, oneOf, str, strs, UsageError } from "../args";
 import { ApiError, type Client, filePath, itemPath } from "../client";
-import { type Command, getItem, itemRef, openCapability, type ShareResult, shareUrls } from "../context";
+import { type Command, getItem, itemRef, openCapability, shareUrls } from "../context";
 import { bytes } from "../format";
 import { readTar, TarWriter } from "../tar";
 import { currentDataRev } from "./data";
@@ -186,14 +186,14 @@ export const importCmd: Command = {
         else ctx.warn("the exported item had already expired; importing it without a TTL");
       }
       const slug = str(ctx.args, "slug") ?? m?.slug ?? undefined;
-      let r: ShareResult;
+      let r: ShareResponse;
       try {
-        r = await client.json<ShareResult>("POST", "/api/items", { json: slug ? { ...input, slug } : input });
+        r = await client.json<ShareResponse>("POST", "/api/items", { json: slug ? { ...input, slug } : input });
       } catch (e) {
         // The export's own slug may be taken here (e.g. importing back into the same store).
         if (!(e instanceof ApiError && e.code === "conflict" && slug && !str(ctx.args, "slug"))) throw e;
         ctx.warn(`slug "${slug}" is taken; importing without one`);
-        r = await client.json<ShareResult>("POST", "/api/items", { json: input });
+        r = await client.json<ShareResponse>("POST", "/api/items", { json: input });
       }
       id = r.item.id;
       created = true;

@@ -7,7 +7,7 @@
 //   --private                               no team, no org access (ignores defaultTeam)
 //   --owner <email-or-id> | --to-team       hand the item to a person, or to its team (share only)
 
-import { isTeamId, isUserId, type MemberAccess, normalizeEmail, type TeamRecord, type UserRecord } from "@gunk/shared";
+import { isTeamId, isUserId, type MemberAccess, normalizeEmail, type TeamRecord, type UserSummary, type UsersResponse } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str, UsageError } from "./args";
 import { ApiError, type Client } from "./client";
 import type { Ctx } from "./context";
@@ -46,10 +46,7 @@ export function orgAccessFlag(a: ParsedArgs): MemberAccess | undefined {
 /** A team, by slug or ID (GET /api/teams/:team takes either). */
 export async function resolveTeam(client: Client, ref: string): Promise<TeamRecord> {
   try {
-    const r = await client.json<{ team?: TeamRecord } & Partial<TeamRecord>>("GET", `/api/teams/${encodeURIComponent(ref)}`);
-    const team = r.team ?? (r as TeamRecord);
-    if (!team || typeof team.id !== "string") throw new Error(`the server sent no team for "${ref}"`);
-    return team;
+    return (await client.json<{ team: TeamRecord }>("GET", `/api/teams/${encodeURIComponent(ref)}`)).team;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
       e.message = `no team "${ref}"`;
@@ -59,12 +56,11 @@ export async function resolveTeam(client: Client, ref: string): Promise<TeamReco
   }
 }
 
-export type Person = Pick<UserRecord, "id" | "name" | "email"> & Partial<Pick<UserRecord, "role" | "status">>;
+export type Person = Pick<UserSummary, "id" | "name" | "email">;
 
 /** Every user the caller may see: GET /api/users. */
-export async function listUsers(client: Client): Promise<Person[]> {
-  const r = await client.json<{ users?: Person[]; members?: Person[] } | Person[]>("GET", "/api/users");
-  return Array.isArray(r) ? r : (r.users ?? r.members ?? []);
+export async function listUsers(client: Client): Promise<UserSummary[]> {
+  return (await client.json<UsersResponse>("GET", "/api/users")).users;
 }
 
 /** A user ID from an ID (used as is), an email, or an exact display name. */

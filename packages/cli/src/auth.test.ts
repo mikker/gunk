@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { audience, ownerLabel } from "./access";
 import { addServer, loadConfig } from "./config";
 import { clientName } from "./commands/login";
-import { normalizeSession } from "./session";
 import { apiError, type MockServer, mockServer, run, tempConfig } from "./testing";
 
 const ADA = { id: "usr_01j9zzzzzzzzzzzzzzzzzzzzzz", name: "Ada Lovelace", email: "ada@example.com", role: "member", status: "active" };
@@ -44,7 +43,15 @@ let env: Record<string, string>;
 
 beforeEach(() => {
   api = mockServer({
-    "GET /api/session": () => ({ authenticated: true, user: ADA, admin: false, teams: { [DESIGN.id]: "owner" }, scope: "rw", via: "token" }),
+    "GET /api/session": () => ({
+      authenticated: true,
+      actor: `user:${ADA.id}`,
+      user: ADA,
+      admin: false,
+      teams: [{ id: DESIGN.id, slug: DESIGN.slug, name: DESIGN.name, role: "owner" }],
+      scope: "rw",
+      via: "token",
+    }),
     "GET /api/users": () => ({ users: [ADA, BOB] }),
     "GET /api/teams": () => ({ teams: [DESIGN, INFRA] }),
     "GET /api/teams/design": () => ({ team: DESIGN, members: [] }),
@@ -58,7 +65,7 @@ afterEach(() => api.stop());
 const last = (method: string, path: string) => [...api.calls].reverse().find((c) => c.method === method && c.path === path);
 
 describe("whoami", () => {
-  test("prints the user, admin bit, teams (slugs filled in) and scope", async () => {
+  test("prints the user, admin bit, teams and scope", async () => {
     const r = await run(["whoami"], env);
     expect(r.code).toBe(0);
     expect(r.out).toContain("Ada Lovelace <ada@example.com>");
@@ -83,12 +90,6 @@ describe("whoami", () => {
     expect(r.code).toBe(1);
     expect(r.err).toContain("doesn't accept this token");
     expect(r.err).toContain(`gunk login ${api.url}`);
-  });
-
-  test("normalizeSession takes teams as a list or a map", () => {
-    expect(normalizeSession({ authenticated: true, teams: [{ team: DESIGN, role: "member" }] }).teams).toEqual([{ id: DESIGN.id, slug: "design", name: "Design", role: "member" }]);
-    expect(normalizeSession({ authenticated: true, teams: [{ id: "t", slug: "s", role: "owner" }] }).teams[0]).toMatchObject({ slug: "s", role: "owner" });
-    expect(normalizeSession({ authenticated: true, user: { ...ADA, role: "admin" } as never }).admin).toBe(true);
   });
 });
 
@@ -415,13 +416,6 @@ describe("new, push, share, ls: --team and access flags", () => {
     expect((await run(["ls", "--scope", "everything"], env)).code).toBe(2);
     expect((await run(["ls", "--mine", "--scope", "team"], env)).code).toBe(2);
     expect((await run(["ls", "--mine", "--org"], env)).code).toBe(2);
-  });
-
-  test("ls against a server from before teams keeps the ACCESS column", async () => {
-    api.on("GET /api/items", () => ({ items: [{ id: "01OLD", slug: null, title: "Old", tags: [], linkAccess: "read", pinned: true, expiresAt: null, fileCount: 0, totalBytes: 0, updatedAt: new Date().toISOString() }], cursor: null }));
-    const r = await run(["ls"], env);
-    expect(r.out).toContain("ACCESS");
-    expect(r.out).not.toContain("OWNER");
   });
 
   test("audience and ownerLabel", () => {

@@ -1,4 +1,4 @@
-import { type ApiTokenRecord, isTeamId } from "@gunk/shared";
+import { type ApiTokenRecord, isTeamId, type TokensResponse } from "@gunk/shared";
 import { bool, str, UsageError } from "../args";
 import { resolveTeam } from "../access";
 import type { Client } from "../client";
@@ -39,8 +39,7 @@ export const tokens: Command = {
 };
 
 async function fetchTokens(client: Client, all: boolean): Promise<ApiTokenRecord[]> {
-  const r = await client.json<{ tokens: ApiTokenRecord[] } | ApiTokenRecord[]>("GET", "/api/tokens", { query: { all: all ? 1 : undefined } });
-  return Array.isArray(r) ? r : r.tokens;
+  return (await client.json<TokensResponse>("GET", "/api/tokens", { query: { all: all ? 1 : undefined } })).tokens;
 }
 
 async function list(ctx: Ctx, client: Client): Promise<void> {
@@ -73,10 +72,10 @@ async function create(ctx: Ctx, client: Client, name: string): Promise<void> {
   if (teamRef) input.teamId = isTeamId(teamRef) ? teamRef : (await resolveTeam(client, teamRef)).id;
   const ttl = str(ctx.args, "ttl");
   if (ttl) input.ttl = ttl;
-  const r = await client.json<{ token: string; record?: ApiTokenRecord }>("POST", "/api/tokens", { json: input });
+  const r = await client.json<{ token: string; record: ApiTokenRecord }>("POST", "/api/tokens", { json: input });
   ctx.result(r, () => [
     r.token,
-    `(token "${name}"${r.record ? `, ${r.record.scope}` : ""}${teamRef ? ` for team ${teamRef}` : ""}: shown once, store it now${r.record ? `; \`gunk tokens rm ${r.record.id}\` revokes it` : ""})`,
+    `(token "${name}", ${r.record.scope}${teamRef ? ` for team ${teamRef}` : ""}: shown once, store it now; \`gunk tokens rm ${r.record.id}\` revokes it)`,
   ]);
 }
 
