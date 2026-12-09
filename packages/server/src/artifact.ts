@@ -12,6 +12,7 @@ import {
   type Caller,
   errorResponse,
   filesKey,
+  rpcErrorResponse,
   type HttpMethod,
   type ItemDORpc,
   type PublicItemMeta,
@@ -22,7 +23,7 @@ import {
   verifyId,
 } from "@gunk/shared";
 import { attribution, guestActor } from "./auth";
-import { type Ctx, itemStub, rpcError } from "./context";
+import { type Ctx, itemStub } from "./context";
 import { serveObject } from "./files";
 import { artifactPreflight } from "./headers";
 import { fileItem, renderDocEditorPage } from "./doc-page";
@@ -57,7 +58,7 @@ export async function handleArtifact(
       return serveIndex(c, item, id, caller);
     case "file": {
       const access = await item.authorize(caller.grant);
-      if (!access.ok) return rpcError(access.error);
+      if (!access.ok) return rpcErrorResponse(access.error);
       const res = await serveObject(c.env.FILES, filesKey(id, target.path), c.request, target.path);
       return res ?? errorResponse("not_found", "Not found.");
     }
@@ -76,9 +77,9 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
       if (v.reason === "expired") throw new GunkError("forbidden", "This link expired. Open the item again from Gunk.");
       throw new GunkError("not_found", "Not found.");
     }
-    const { i: id, r: role, v: accessVersion, u: uid } = v.payload;
+    const { i: id, r: role, v: accessVersion, u: uid, e } = v.payload;
     // The cap's opener writes as themself; ItemDO fills in their name from its people table.
-    return { id, caller: { grant: { kind: "cap", uid, role, accessVersion }, by: attribution(userActor(uid), c.request, "web") } };
+    return { id, caller: { grant: { kind: "cap", uid, role, accessVersion, expiresAt: e * 1000 }, by: attribution(userActor(uid), c.request, "web") } };
   }
   if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "Not found.");
   const actor = await guestActor(c.env.SIGNING_KEY, auth.id, c.request);
@@ -87,14 +88,14 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
 
 async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller): Promise<Response> {
   const access = await item.authorize(caller.grant);
-  if (!access.ok) return rpcError(access.error);
+  if (!access.ok) return rpcErrorResponse(access.error);
   if (access.value.hasIndexHtml) {
     const res = await serveObject(c.env.FILES, filesKey(id, "index.html"), c.request, "index.html");
     if (res) return res;
   }
   const [meta, text] = await Promise.all([item.getPublicMeta(caller), item.getText(caller)]);
-  if (!meta.ok) return rpcError(meta.error);
-  if (!text.ok) return rpcError(text.error);
+  if (!meta.ok) return rpcErrorResponse(meta.error);
+  if (!text.ok) return rpcErrorResponse(text.error);
   // A link or capability that can write gets the live editor; a view link the static page.
   const html =
     access.value.role === "view" ? renderIndexPage(meta.value, text.value.text) : renderDocEditorPage(meta.value, text.value.text);

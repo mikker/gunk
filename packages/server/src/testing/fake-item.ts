@@ -39,6 +39,7 @@ import {
   toOwnerMeta,
   type Role,
   errorResponse,
+  type OpenedCapability,
 } from "@gunk/shared";
 
 export class FakeItem implements ItemDORpc {
@@ -183,9 +184,11 @@ export class FakeItem implements ItemDORpc {
     const tokens = await this.applyShare(input);
     return ok({ meta: await this.ownerMeta(), tokens });
   }
-  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>> {
+  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<OpenedCapability>> {
     const r = await this.need(caller, { owner: true });
-    return r.ok ? ok({ accessVersion: this.meta!.accessVersion, role: role === "read" ? "view" : r.value.role }) : r;
+    // The fake knows two rules: the admin override and ownership.
+    const rule = caller.grant.kind === "user" && caller.grant.admin ? "admin" : "owner";
+    return r.ok ? ok({ accessVersion: this.meta!.accessVersion, role: role === "read" ? "view" : r.value.role, rule }) : r;
   }
   async authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>> {
     const r = await this.resolve(grant);

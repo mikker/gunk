@@ -74,8 +74,10 @@ function code(r: RpcResult<unknown>): string {
 }
 
 const linkCaller = (secret: string): Caller => ({ grant: { kind: "link", secret }, by: { actor: "guest:abcd" } });
-const capCaller = (role: "read" | "write", accessVersion: number): Caller => ({
-  grant: { kind: "cap", uid: LEGACY_OWNER_ID, role: role === "write" ? "owner" : "view", accessVersion },
+/** A cap's expiry (ms) far enough out that no test outlives it. */
+const FAR = Date.now() + 24 * 3600_000;
+const capCaller = (role: "read" | "write", accessVersion: number, expiresAt = FAR): Caller => ({
+  grant: { kind: "cap", uid: LEGACY_OWNER_ID, role: role === "write" ? "owner" : "view", accessVersion, expiresAt },
   by: { actor: "owner" },
 });
 
@@ -913,7 +915,7 @@ describe("review: access", () => {
       const e = Math.ceil((Date.now() + expiresInMs) / 1000);
       const cap = await signCapability(key, { i: id, r: "owner", v: m.accessVersion, e, u: LEGACY_OWNER_ID });
       const req = new Request(`https://gunk.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
-      const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion), target: { kind: "ws" } }));
+      const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion, e * 1000), target: { kind: "ws" } }));
       expect(res.status).toBe(101);
       const ws = res.webSocket!;
       const closed = new Promise<number>((resolve) => ws.addEventListener("close", (e) => resolve(e.code)));
@@ -1085,13 +1087,14 @@ describe("users and teams", () => {
     expect(code(await stub.getMeta(other))).toBe("not_found");
   });
 
-  test("openCapability returns the caller's role, lowered to view for read", async () => {
+  test("openCapability returns the caller's role, lowered to view for read, and the rule that gave it", async () => {
     const { stub } = await aliceItem({ teamId: T, teamAccess: "write" });
-    expect(value(await stub.openCapability(member, "write")).role).toBe("edit");
-    expect(value(await stub.openCapability(member, "read")).role).toBe("view");
-    expect(value(await stub.openCapability(alice, "write")).role).toBe("owner");
+    expect(value(await stub.openCapability(member, "write"))).toMatchObject({ role: "edit", rule: "team" });
+    expect(value(await stub.openCapability(member, "read"))).toMatchObject({ role: "view", rule: "team" });
+    expect(value(await stub.openCapability(alice, "write"))).toMatchObject({ role: "owner", rule: "owner" });
     const { stub: ro } = await aliceItem({ orgAccess: "read" });
     expect(code(await ro.openCapability(stranger, "write"))).toBe("read_only");
+    expect(value(await ro.openCapability(stranger, "read")).rule).toBe("org");
   });
 
   test("share: invariants, one accessVersion bump, cap sockets fenced, link sockets kept", async () => {
@@ -1100,7 +1103,7 @@ describe("users and teams", () => {
     expect(code(await stub.share(alice, { ownerId: null }))).toBe("bad_request");
     expect(code(await stub.share(alice, { teamAccess: "read" }))).toBe("bad_request");
 
-    const cap = await connect(stub, id, { grant: { kind: "cap", uid: "usr_0aaaaaaaaaaaaaaaaaaaaaaaaa", role: "owner", accessVersion: m.accessVersion }, by: { actor: "user:usr_0aaaaaaaaaaaaaaaaaaaaaaaaa" } }, "ws");
+    const cap = await connect(stub, id, { grant: { kind: "cap", uid: "usr_0aaaaaaaaaaaaaaaaaaaaaaaaa", role: "owner", accessVersion: m.accessVersion, expiresAt: FAR }, by: { actor: "user:usr_0aaaaaaaaaaaaaaaaaaaaaaaaa" } }, "ws");
     const link = await connect(stub, id, linkCaller(m.viewToken!.split(".")[1]!), "ws");
     const r = value(await stub.share(alice, { teamId: T, teamAccess: "read", orgAccess: "read" }));
     expect(r.meta).toMatchObject({ teamId: T, teamAccess: "read", orgAccess: "read", accessVersion: m.accessVersion + 1, metaVersion: m.metaVersion + 1 });
@@ -1129,7 +1132,7 @@ describe("users and teams", () => {
   test("names: users' names are remembered and fill in caps, history and presence", async () => {
     const { id, stub } = await aliceItem({ teamId: T, teamAccess: "write" });
     const opened = value(await stub.openCapability(member, "write"));
-    const capMo: Caller = { grant: { kind: "cap", uid: "usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", role: opened.role, accessVersion: opened.accessVersion }, by: { actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm" } };
+    const capMo: Caller = { grant: { kind: "cap", uid: "usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", role: opened.role, accessVersion: opened.accessVersion, expiresAt: FAR }, by: { actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm" } };
     const sock = await connect(stub, id, capMo, "ws", "?subscribe=presence");
     const hello = await until(() => json(sock).find((x) => x.type === "hello"));
     expect(hello.type === "hello" && hello.peers).toEqual([expect.objectContaining({ actor: "user:usr_0mmmmmmmmmmmmmmmmmmmmmmmmm", name: "Mo", role: "edit" })]);

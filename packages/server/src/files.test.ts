@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { type Caller, errorResponse, LIMITS, type FileEntry, type FilesSummary, filesKey, type RpcError, type RpcResult } from "@gunk/shared";
-import { limitStream, maxPathBytes, parseContentLength, parseRange, putFile, serveObject, TooLargeError } from "./files";
+import { type Caller, LIMITS, MAX_FILE_PATH_BYTES, normalizeFilePath, type FileEntry, type FilesSummary, filesKey, type RpcResult } from "@gunk/shared";
+import { limitStream, parseContentLength, parseRange, putFile, TooLargeError } from "./files";
 
 test("parseRange", () => {
   expect(parseRange(null, 100)).toBeNull();
@@ -42,7 +42,6 @@ test("limitStream passes up to the limit and errors past it", async () => {
 
 const ID = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; // shape only; files.ts doesn't verify IDs
 const caller: Caller = { grant: { kind: "user", uid: "usr_owner", admin: true, teams: {}, scope: "admin" }, by: { actor: "owner" } };
-const rpcError = (e: RpcError) => errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined);
 
 function fakes(opts: { rows?: string[]; putFile?: RpcResult<FilesSummary> } = {}) {
   const calls: string[] = [];
@@ -91,29 +90,13 @@ function fakes(opts: { rows?: string[]; putFile?: RpcResult<FilesSummary> } = {}
 const upload = (path: string) =>
   new Request("https://gunk.test/api/items/x/files/" + path, { method: "PUT", headers: { "Content-Length": "0" }, body: "" });
 
-test("a path that would push the R2 key past 1024 bytes is a clear 400, before any work", async () => {
-  const { item, bucket, calls } = fakes();
-  const limit = maxPathBytes(ID);
-  expect(limit).toBe(1024 - `items/${ID}/files/`.length);
-  const long = "a/".repeat(Math.ceil(limit / 2)) + "b";
-  const r = await putFile({ request: upload(long), bucket, item, id: ID, path: long, caller, rpcError, maxBytes: LIMITS.fileBytes });
-  expect(r.status).toBe(400);
-  const body = (await r.json()) as { error: { message: string; details: { limit: number } } };
-  expect(body.error.message).toContain("too long");
-  expect(body.error.details.limit).toBe(limit);
-  expect(calls).toEqual([]);
-  // Multi-byte characters count in bytes.
-  const wide = "é".repeat(limit / 2 + 1);
-  expect((await putFile({ request: upload(wide), bucket, item, id: ID, path: wide, caller, rpcError, maxBytes: LIMITS.fileBytes })).status).toBe(400);
-  // Exactly at the limit fits.
-  const fits = "a".repeat(limit);
-  expect((await putFile({ request: upload(fits), bucket, item, id: ID, path: fits, caller, rpcError, maxBytes: LIMITS.fileBytes })).status).toBe(200);
-});
-
-test("serveObject treats a key over 1024 bytes as missing without asking R2", async () => {
-  const { bucket, calls } = fakes();
-  expect(await serveObject(bucket, filesKey(ID, "a".repeat(1000)), new Request("https://x/"), "a")).toBeNull();
-  expect(calls).toEqual([]);
+test("the longest path normalizeFilePath allows fits in an R2 key", async () => {
+  const { item, bucket, objects } = fakes();
+  const longest = "a".repeat(MAX_FILE_PATH_BYTES);
+  expect(normalizeFilePath(longest).ok).toBe(true);
+  expect(new TextEncoder().encode(filesKey(ID, longest)).byteLength).toBe(1024);
+  expect((await putFile({ request: upload(longest), bucket, item, id: ID, path: longest, caller, maxBytes: LIMITS.fileBytes })).status).toBe(200);
+  expect(objects.has(filesKey(ID, longest))).toBe(true);
 });
 
 const tooLarge = { ok: false, error: { code: "too_large", message: "item files would exceed 1 bytes" } } as RpcResult<FilesSummary>;
@@ -121,7 +104,7 @@ const tooLarge = { ok: false, error: { code: "too_large", message: "item files w
 test("an overwrite the manifest rejects removes both the row and the bytes", async () => {
   const { item, bucket, calls, rows, objects } = fakes({ rows: ["a.txt"], putFile: tooLarge });
   objects.set(filesKey(ID, "a.txt"), "old");
-  const r = await putFile({ request: upload("a.txt"), bucket, item, id: ID, path: "a.txt", caller, rpcError, maxBytes: LIMITS.fileBytes });
+  const r = await putFile({ request: upload("a.txt"), bucket, item, id: ID, path: "a.txt", caller, maxBytes: LIMITS.fileBytes });
   expect(r.status).toBe(413);
   const body = (await r.json()) as { error: { message: string; details: { removed: string } } };
   expect(body.error.message).toContain("was removed");
@@ -133,7 +116,7 @@ test("an overwrite the manifest rejects removes both the row and the bytes", asy
 
 test("a new file the manifest rejects leaves no bytes behind", async () => {
   const { item, bucket, rows, objects } = fakes({ putFile: tooLarge });
-  const r = await putFile({ request: upload("b.txt"), bucket, item, id: ID, path: "b.txt", caller, rpcError, maxBytes: LIMITS.fileBytes });
+  const r = await putFile({ request: upload("b.txt"), bucket, item, id: ID, path: "b.txt", caller, maxBytes: LIMITS.fileBytes });
   expect(r.status).toBe(413);
   expect(((await r.json()) as { error: { message: string } }).error.message).toBe("item files would exceed 1 bytes");
   expect(rows.size).toBe(0);
@@ -144,7 +127,7 @@ test("the size check uses the maxBytes it's given, before any work", async () =>
   const { item, bucket, calls } = fakes();
   const sized = (n: number) =>
     new Request("https://gunk.test/api/items/x/files/big.bin", { method: "PUT", headers: { "Content-Length": String(n) }, body: "x".repeat(n) });
-  const r = await putFile({ request: sized(11), bucket, item, id: ID, path: "big.bin", caller, rpcError, maxBytes: 10 });
+  const r = await putFile({ request: sized(11), bucket, item, id: ID, path: "big.bin", caller, maxBytes: 10 });
   expect(r.status).toBe(413);
   expect(((await r.json()) as { error: { details: { limit: number } } }).error.details.limit).toBe(10);
   expect(calls).toEqual([]);

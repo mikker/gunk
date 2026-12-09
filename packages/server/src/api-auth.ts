@@ -18,8 +18,7 @@
 //   DELETE /api/me/identities/:provider -> { unlinked: true }
 //   GET    /api/auth/github[/callback] oauth.ts
 //
-// SessionInfo: { authenticated: true, actor, user: UserRecord | null, teams: [{ id, slug, name, role }],
-//               admin, scope, via }. `user` is null for a team service token.
+// SessionInfo and AuthProviders: @gunk/shared api.ts.
 
 import {
   DUMMY_PASSWORD_HASH,
@@ -39,12 +38,10 @@ import {
   passwordProblem,
   type Principal,
   type PrincipalRecord,
+  type SessionInfo,
   sessionClearCookie,
   sessionSetCookie,
   signSession,
-  type TeamRole,
-  type TokenScope,
-  type UserRecord,
   verifyPassword,
 } from "@gunk/shared";
 import { clientIp, isHttps, loginOriginProblem, sameSecret } from "./auth";
@@ -53,18 +50,6 @@ import { authenticate, type Authed, maybeAuthenticate, requireUser } from "./pri
 
 /** The device flow's poll interval, seconds (PLAN-AUTH §2.6). */
 export const DEVICE_POLL_INTERVAL = 5;
-
-export type SessionTeam = { id: string; slug: string; name: string; role: TeamRole };
-
-export type SessionInfo = {
-  authenticated: true;
-  actor: string;
-  user: UserRecord | null;
-  teams: SessionTeam[];
-  admin: boolean;
-  scope: TokenScope;
-  via: Principal["via"];
-};
 
 // ---------------------------------------------------------------------------
 // Session

@@ -9,7 +9,7 @@ import {
   type FileEntry,
   filesKey,
   type ItemDORpc,
-  type RpcError,
+  rpcErrorResponse,
 } from "@gunk/shared";
 
 // ---------------------------------------------------------------------------
@@ -32,30 +32,7 @@ export function limitStream(max: number): TransformStream<Uint8Array, Uint8Array
 }
 
 // ---------------------------------------------------------------------------
-// R2 key length
-
-/** R2 rejects keys over 1024 bytes. */
-export const MAX_R2_KEY_BYTES = 1024;
-
-const utf8 = new TextEncoder();
-
-/**
- * The longest path (UTF-8 bytes) item `id` can store: paths.ts allows 1024
- * bytes, but the `items/<id>/files/` prefix counts toward R2's key limit too.
- */
-export function maxPathBytes(id: string): number {
-  return MAX_R2_KEY_BYTES - utf8.encode(filesKey(id, "")).byteLength;
-}
-
-/** Whether filesKey(id, path) fits in an R2 key. */
-export function keyFits(key: string): boolean {
-  return utf8.encode(key).byteLength <= MAX_R2_KEY_BYTES;
-}
-
-// ---------------------------------------------------------------------------
 // Upload
-
-export type RpcErrorResponder = (e: RpcError) => Response;
 
 /**
  * PUT /api/items/:id/files/*path. Needs Content-Length (R2 needs a known length
@@ -70,22 +47,18 @@ export async function putFile(opts: {
   id: string;
   path: string;
   caller: Caller;
-  rpcError: RpcErrorResponder;
   /** The single-file limit in force: Limits.fileBytes (MAX_FILE_BYTES). */
   maxBytes: number;
 }): Promise<Response> {
-  const { request, bucket, item, id, path, caller, rpcError, maxBytes: max } = opts;
+  const { request, bucket, item, id, path, caller, maxBytes: max } = opts;
+  // `path` is normalized (paths.ts), so the key fits in R2's 1024 bytes.
   const key = filesKey(id, path);
-  if (!keyFits(key)) {
-    const limit = maxPathBytes(id);
-    return errorResponse("bad_request", `file path is too long: at most ${limit} bytes (UTF-8)`, { details: { limit } });
-  }
   const size = parseContentLength(request.headers.get("Content-Length"));
   if (size === null) return errorResponse("bad_request", "Content-Length is required");
   if (size > max) return errorResponse("too_large", `file is larger than ${max} bytes`, { details: { limit: max } });
 
   const pre = await item.checkFileUpload(caller, { path, size });
-  if (!pre.ok) return rpcError(pre.error);
+  if (!pre.ok) return rpcErrorResponse(pre.error);
 
   // The extension wins: fetch() labels any string body text/plain, which would
   // turn index.html into text. The client's type is used for unknown extensions.
@@ -124,8 +97,8 @@ export async function putFile(opts: {
     // (if there was one) and the bytes, so the manifest never names bytes it didn't record.
     const hadRow = (await item.deleteFile(caller, path).catch(() => null))?.ok === true;
     await bucket.delete(key).catch(() => {});
-    if (!hadRow) return rpcError(res.error);
-    return rpcError({
+    if (!hadRow) return rpcErrorResponse(res.error);
+    return rpcErrorResponse({
       ...res.error,
       message: `${res.error.message}; the upload had already replaced the previous version, so the file was removed`,
       details: { ...res.error.details, removed: path },
@@ -141,10 +114,9 @@ export async function deleteFile(opts: {
   id: string;
   path: string;
   caller: Caller;
-  rpcError: RpcErrorResponder;
 }): Promise<Response> {
   const res = await opts.item.deleteFile(opts.caller, opts.path);
-  if (!res.ok) return opts.rpcError(res.error);
+  if (!res.ok) return rpcErrorResponse(res.error);
   await opts.bucket.delete(filesKey(opts.id, opts.path));
   return Response.json({ deleted: opts.path, summary: res.value });
 }
@@ -199,7 +171,6 @@ export function parseRange(header: string | null, size: number): ByteRange | "un
  * when the object doesn't exist. The caller adds the response header policy.
  */
 export async function serveObject(bucket: R2Bucket, key: string, request: Request, pathForType: string): Promise<Response | null> {
-  if (!keyFits(key)) return null;
   const head = request.method.toUpperCase() === "HEAD";
   const rangeHeader = request.headers.get("Range");
 

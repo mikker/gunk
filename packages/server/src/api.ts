@@ -28,6 +28,7 @@
 import {
   type ApiRoute,
   type Caller,
+  capMaxTtlMs,
   capRoot,
   type CapabilityRole,
   type CreateItemInput,
@@ -43,6 +44,7 @@ import {
   type MetaPatch,
   mintId,
   parseTtl,
+  rpcErrorResponse,
   type ShareTokens,
   signCapability,
   GunkError,
@@ -69,7 +71,7 @@ import {
   sessionGet,
   sessionLogout,
 } from "./api-auth";
-import { type Ctx, indexStub, itemStub, json, readJsonObject, rpcError, unwrap } from "./context";
+import { type Ctx, indexStub, itemStub, json, readJsonObject, unwrap } from "./context";
 import { deleteFile, putFile } from "./files";
 import { withPrivateCache } from "./headers";
 import { maxJsonBodyBytes } from "./limits";
@@ -168,8 +170,8 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
     case "item.file":
       return withPrivateCache(
         c.request.method === "PUT"
-          ? await putFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller, rpcError, maxBytes: c.limits.fileBytes })
-          : await deleteFile({ bucket: c.env.FILES, item, id, path: route.path, caller, rpcError }),
+          ? await putFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller, maxBytes: c.limits.fileBytes })
+          : await deleteFile({ bucket: c.env.FILES, item, id, path: route.path, caller }),
       );
     case "item.data":
       return proxy(c, id, caller, { kind: "data", pointer: route.pointer });
@@ -232,7 +234,7 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
   });
   if (!r.ok) {
     if (slug) await index.releaseSlug(slug, id).catch(() => {});
-    return rpcError(r.error);
+    return rpcErrorResponse(r.error);
   }
   return json({ item: r.value.meta, ...shareUrls(c, r.value.tokens) }, 201);
 }
@@ -379,7 +381,7 @@ async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> 
   const r = await item.patchMeta(caller, { ...patch, slug });
   if (!r.ok) {
     if (slug) await index.releaseSlug(slug, id).catch(() => {});
-    return rpcError(r.error);
+    return rpcErrorResponse(r.error);
   }
   if (before.slug) await index.releaseSlug(before.slug, id).catch(() => {});
   return json({ item: r.value });
@@ -405,10 +407,7 @@ async function openItem(c: Ctx, id: string, caller: Caller, a: Authed): Promise<
   const opened = unwrap(await item.openCapability(caller, role));
   // A cap whose role came from team or org access lives at most memberCapMaxTtlMs (PLAN-AUTH §3.3):
   // membership changes don't fence caps. Only the owner's and admins' may live longer.
-  if (ttlMs > LIMITS.memberCapMaxTtlMs && !actsAsAdmin(p)) {
-    const meta = unwrap(await item.getMeta(caller));
-    if (meta.ownerId !== p.uid) ttlMs = LIMITS.memberCapMaxTtlMs;
-  }
+  ttlMs = Math.min(ttlMs, capMaxTtlMs(opened.rule));
   const e = Math.floor((Date.now() + ttlMs) / 1000);
   const cap = await signCapability(await c.key(), { i: id, r: opened.role, v: opened.accessVersion, e, u: p.uid });
   return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });

@@ -1,7 +1,6 @@
 // Per-request context and small helpers shared by the route handlers.
 
 import {
-  errorResponse,
   INDEX_DO_NAME,
   LIMITS,
   type IndexDORpc,
@@ -112,10 +111,6 @@ export function json(value: unknown, status = 200, headers?: Record<string, stri
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": PRIVATE_CACHE, ...headers },
   });
-}
-
-export function rpcError(e: RpcError): Response {
-  return errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined);
 }
 
 /** Unwraps an RpcResult, throwing its error as a GunkError. */

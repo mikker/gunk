@@ -17,7 +17,6 @@ import {
   formatLinkToken,
   getAt,
   getItemFetchContext,
-  parseCapability,
   importSigningKey,
   deriveLinkSecret,
   INDEX_DO_NAME,
@@ -26,6 +25,7 @@ import {
   toOwnerMeta,
   type Attribution,
   type CapabilityRole,
+  type OpenedCapability,
   type Caller,
   type CreateItemInput,
   type DataWrite,
@@ -45,11 +45,13 @@ import {
   type OwnerItemMeta,
   type PublicItemMeta,
   type ResolvedAccess,
-  type Role,
   type RpcResult,
   type ShareInput,
   type ShareTokens,
   type SigningKey,
+  rpcErrorResponse,
+  type RpcError,
+  userAccess,
 } from "@gunk/shared";
 import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access";
 import type { Env } from "./env";
@@ -239,14 +241,16 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return ok({ meta: await this.ownerMeta(meta, access), tokens: access.role === "owner" && access.write ? await this.tokens(meta) : NO_TOKENS });
   }
 
-  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>> {
+  async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<OpenedCapability>> {
     await this.warm(caller.grant);
     const g = caller.grant;
     if (g.kind !== "user" || g.uid === null) return err("forbidden", "only a signed-in user can open a capability");
     const c = this.check(g, role === "write" ? WRITE : ANY);
     if (!c.ok) return c;
     this.by(caller); // remembers the opener's name for the cap's sockets and writes
-    return ok({ accessVersion: c.value.meta.accessVersion, role: role === "read" ? "view" : c.value.access.role });
+    // check() passed, so a rule matched.
+    const { rule } = userAccess(c.value.meta, g)!;
+    return ok({ accessVersion: c.value.meta.accessVersion, role: role === "read" ? "view" : c.value.access.role, rule });
   }
 
   async authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>> {
@@ -409,7 +413,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     // Check access before reading a body, so strangers can't make us buffer one.
     await this.warm(fc.caller.grant);
     const pre = this.check(fc.caller.grant, isWriteRequest(request.method, fc.target) ? WRITE : ANY);
-    if (!pre.ok) return errorResponse(pre.error.code, pre.error.message, pre.error.details ? { details: pre.error.details } : undefined);
+    if (!pre.ok) return rpcErrorResponse(pre.error);
     const parsed = await parseFacadeRequest(request, fc.target, {
       textBytes: this.limits.bodyBytes,
       dataBytes: this.limits.dataBytes,
@@ -417,16 +421,15 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (parsed instanceof Response) return parsed;
     await this.warm(fc.caller.grant);
     // From here on: synchronous. serve() checks access again, as it may have changed meanwhile.
-    return this.serve(fc.caller, parsed, fc.caller.grant.kind === "cap" ? capExpiry(request, fc.id) : null);
+    return this.serve(fc.caller, parsed, fc.caller.grant.kind === "cap" ? fc.caller.grant.expiresAt : null);
   }
 
   private serve(caller: Caller, op: FacadeOp, capExpiresAt: number | null): Response {
     const write = op.kind === "data_write" || op.kind === "text_put" || op.kind === "text_patch";
     const c = this.check(caller.grant, write ? WRITE : ANY);
-    if (!c.ok) return errorResponse(c.error.code, c.error.message, c.error.details ? { details: c.error.details } : undefined);
+    if (!c.ok) return rpcErrorResponse(c.error);
     const by = this.by(caller);
-    const fail = (r: { error: { code: Parameters<typeof errorResponse>[0]; message: string; details?: Record<string, unknown> } }) =>
-      errorResponse(r.error.code, r.error.message, r.error.details ? { details: r.error.details } : undefined);
+    const fail = (r: { error: RpcError }) => rpcErrorResponse(r.error);
 
     switch (op.kind) {
       case "meta":
@@ -588,14 +591,3 @@ function isWriteRequest(method: string, target: ItemFetchTarget): boolean {
   return target.kind === "text" || target.kind === "text_patch" || target.kind === "data";
 }
 
-/**
- * The expiry (ms) of the owner capability in the request's `/c/<cap>/…` path.
- * The Worker verified its signature and expiry and passes only role and
- * accessVersion in the Grant, so a socket reads the expiry from the path it
- * was opened on. null when the path holds no capability for this item.
- */
-function capExpiry(request: Request, id: string): number | null {
-  const m = /^\/c\/([^/]+)\//.exec(new URL(request.url).pathname);
-  const cap = m?.[1] ? parseCapability(m[1]) : null;
-  return cap && cap.payload.i === id ? cap.payload.e * 1000 : null;
-}

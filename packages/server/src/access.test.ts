@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { LEGACY_OWNER_ID, type Grant, type ItemMeta, type TokenScope } from "@gunk/shared";
 import { accessForBasis, resolveGrant, userAccess, type LinkSecrets } from "./access";
 
+const FAR = Date.now() + 3_600_000; // a cap expiry; access.ts never reads it
+
 const meta = (over: Partial<ItemMeta> = {}): ItemMeta => ({
   id: "x",
   slug: null,
@@ -42,9 +44,9 @@ test("the rpc.ts table", () => {
   expect(role(m, owner("admin"))).toBe("owner:true");
   expect(role(m, owner("rw"))).toBe("owner:true");
   expect(role(m, owner("ro"))).toBe("owner:false");
-  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 3 })).toBe("owner:true");
-  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "view", accessVersion: 3 })).toBe("view:false");
-  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 2 })).toBe("forbidden");
+  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 3, expiresAt: FAR })).toBe("owner:true");
+  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "view", accessVersion: 3, expiresAt: FAR })).toBe("view:false");
+  expect(role(m, { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 2, expiresAt: FAR })).toBe("forbidden");
   expect(role(m, { kind: "link", secret: secrets.edit })).toBe("edit:true");
   expect(role(m, { kind: "link", secret: secrets.view })).toBe("view:false");
   expect(role(m, { kind: "link", secret: "x".repeat(43) })).toBe("forbidden");
@@ -104,7 +106,7 @@ describe("the user matrix (U1–U7)", () => {
   test("user grants are members; caps and links are not", () => {
     const r = resolveGrant(meta(), owner("rw"), secrets);
     expect(r.ok && r.value.access.member).toBe(true);
-    const cap = resolveGrant(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "edit", accessVersion: 3 }, secrets);
+    const cap = resolveGrant(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "edit", accessVersion: 3, expiresAt: FAR }, secrets);
     expect(cap.ok && cap.value.access).toEqual({ role: "edit", write: true, member: false, accessVersion: 3 });
     const link = resolveGrant(meta(), { kind: "link", secret: secrets.edit }, secrets);
     expect(link.ok && link.value.access.member).toBe(false);
@@ -123,19 +125,19 @@ describe("the user matrix (U1–U7)", () => {
 describe("caps", () => {
   test("new caps carry their role; any accessVersion change fences them", () => {
     for (const r of ["owner", "edit", "view"] as const) {
-      expect(role(meta(), { kind: "cap", uid: "usr_m", role: r, accessVersion: 3 })).toBe(`${r}:${r !== "view"}`);
-      expect(role(meta(), { kind: "cap", uid: "usr_m", role: r, accessVersion: 4 })).toBe("forbidden");
+      expect(role(meta(), { kind: "cap", uid: "usr_m", role: r, accessVersion: 3, expiresAt: FAR })).toBe(`${r}:${r !== "view"}`);
+      expect(role(meta(), { kind: "cap", uid: "usr_m", role: r, accessVersion: 4, expiresAt: FAR })).toBe("forbidden");
     }
   });
 
   test("legacy caps resolve through the same path once parsed (read -> view, write -> owner)", () => {
     // parseCapability maps them; the grant the Worker builds is an ordinary cap grant.
-    expect(role(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "view", accessVersion: 3 })).toBe("view:false");
-    expect(role(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 3 })).toBe("owner:true");
+    expect(role(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "view", accessVersion: 3, expiresAt: FAR })).toBe("view:false");
+    expect(role(meta(), { kind: "cap", uid: LEGACY_OWNER_ID, role: "owner", accessVersion: 3, expiresAt: FAR })).toBe("owner:true");
   });
 
   test("a deleted item is gone for every grant", () => {
-    for (const g of [...Object.values(grants), { kind: "cap", uid: A, role: "owner", accessVersion: 3 } as Grant]) {
+    for (const g of [...Object.values(grants), { kind: "cap", uid: A, role: "owner", accessVersion: 3, expiresAt: FAR } as Grant]) {
       expect(role(meta({ deletingAt: "now" }), g)).toBe("gone");
     }
   });
