@@ -123,7 +123,8 @@ gunk share <item> --rotate both   # new links, old ones dead
 gunk open <item> [--print]   # short-lived owner link for the user, in their browser
 ```
 
-Default is `none`. Only hand out the `edit:` link to people who should write.
+Default is `none`. Only hand out the `edit:` link to people who should write. For a note without `index.html`, the
+`view:` link shows the rendered Markdown and the `edit:` link opens it in a live editor anyone with the link can type in.
 
 ## People, teams and the org
 

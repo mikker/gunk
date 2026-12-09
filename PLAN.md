@@ -245,7 +245,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 - **Reserved names at the item root:** `_data`, `_text`, `_ws`, `_yjs`, `_meta`.
   - They are handled **only at the root**.
   - `_sdk.js` finds the root from `location.pathname` (the first two segments), so pages in subfolders work.
-- **`GET <root>/` serves `index.html` if it exists.** Otherwise it serves a small read-only **sandboxed** page: the body rendered as Markdown and sanitized, plus a file list. The editor isn't served here.
+- **`GET <root>/` serves `index.html` if it exists.** Otherwise it serves a small **sandboxed** page. A view link or read capability gets it read-only: the body rendered as Markdown and sanitized, plus a file list. A link or capability that can write (role `edit` or `owner`) gets a live Markdown editor instead (`server/src/doc-page.ts`): a textarea synced through `/_sdk.js` (`gunk.text`, `gunk.presence`) with a sanitized preview. The trusted CodeMirror editor isn't served here.
 - **Headers on every response under these prefixes,** whatever its content type (HTML, SVG, JSON or images):
   ```
   Content-Security-Policy: sandbox allow-scripts allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox

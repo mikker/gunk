@@ -11,7 +11,6 @@ import {
   type ArtifactTarget,
   type Caller,
   errorResponse,
-  type FileEntry,
   filesKey,
   type HttpMethod,
   type ItemDORpc,
@@ -26,6 +25,7 @@ import { attribution, guestActor } from "./auth";
 import { type Ctx, itemStub, rpcError } from "./context";
 import { serveObject } from "./files";
 import { artifactPreflight } from "./headers";
+import { fileItem, renderDocEditorPage } from "./doc-page";
 import { escapeHtml, renderMarkdown } from "./markdown";
 
 export async function handleArtifact(
@@ -95,7 +95,9 @@ async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller): 
   const [meta, text] = await Promise.all([item.getPublicMeta(caller), item.getText(caller)]);
   if (!meta.ok) return rpcError(meta.error);
   if (!text.ok) return rpcError(text.error);
-  const html = renderIndexPage(meta.value, text.value.text);
+  // A link or capability that can write gets the live editor; a view link the static page.
+  const html =
+    access.value.role === "view" ? renderIndexPage(meta.value, text.value.text) : renderDocEditorPage(meta.value, text.value.text);
   return new Response(c.request.method.toUpperCase() === "HEAD" ? null : html, {
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });
@@ -104,7 +106,7 @@ async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller): 
 /** The read-only page for an item without index.html: its body as sanitized Markdown, and its files. */
 export function renderIndexPage(meta: Pick<PublicItemMeta, "title" | "files">, body: string): string {
   const files = meta.files.length
-    ? `<section class="files"><h2>Files</h2><ul>${meta.files.map(fileLink).join("")}</ul></section>`
+    ? `<section class="files"><h2>Files</h2><ul>${meta.files.map(fileItem).join("")}</ul></section>`
     : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -120,15 +122,4 @@ code{font:.9em ui-monospace,monospace}img{max-width:100%}blockquote{margin:0;pad
 <main>${renderMarkdown(body)}</main>
 ${files}
 </body></html>`;
-}
-
-function fileLink(f: FileEntry): string {
-  const href = "./" + f.path.split("/").map(encodeURIComponent).join("/");
-  return `<li><a href="${escapeHtml(href)}">${escapeHtml(f.path)}</a> <small>${formatBytes(f.size)}</small></li>`;
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

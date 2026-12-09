@@ -523,6 +523,36 @@ test("index page without index.html renders sanitized Markdown", async () => {
   expectArtifactHeaders(r);
 });
 
+test("index page without index.html: view gets the static page, edit and owner the live editor", async () => {
+  const { env, items } = makeEnv();
+  const { item, viewUrl, editUrl } = await createItem(env, { linkAccess: "write", body: "# Hello\n</textarea><script>x</script>" });
+  const page = async (path: string) => {
+    const r = await call(env, path);
+    expect(r.status).toBe(200);
+    expectArtifactHeaders(r);
+    return r.text();
+  };
+  const isStatic = (html: string) => {
+    expect(html).toContain("<h1>Hello</h1>");
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain("<script");
+  };
+  const isEditor = (html: string) => {
+    expect(html).toContain('<textarea id="src"');
+    expect(html).toContain('<script src="/_sdk.js"></script>');
+    expect(html.includes("g.text.patch(")).toBe(true);
+    // The body is escaped inside the textarea, so it can't close it.
+    expect(html).toContain("&#60;/textarea&#62;&#60;script&#62;x&#60;/script&#62;");
+    expect(html.match(/<\/textarea>/g)).toHaveLength(1);
+  };
+  isStatic(await page(new URL(viewUrl!).pathname));
+  isEditor(await page(new URL(editUrl!).pathname));
+  const cap = (r: "view" | "edit" | "owner") => signCapability(key, { i: item.id, r, v: items.get(item.id)!.meta!.accessVersion, e: 4e9, u: "usr_owner" });
+  isStatic(await page(`/c/${await cap("view")}/`));
+  isEditor(await page(`/c/${await cap("edit")}/`));
+  isEditor(await page(`/c/${await cap("owner")}/`));
+});
+
 test("artifact methods follow ARTIFACT_METHODS", () => {
   expect(ARTIFACT_METHODS.file).toEqual(["GET", "HEAD"]);
 });
