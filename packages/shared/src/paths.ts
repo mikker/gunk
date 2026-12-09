@@ -3,8 +3,14 @@
 // manifest.
 
 import { utf8ByteLength } from "./encoding";
+import { ID_LENGTH } from "./id";
 
-export const MAX_FILE_PATH_BYTES = 1024;
+/**
+ * R2 keys are at most 1024 bytes, and a file lives at `items/<id>/files/<path>`
+ * (filesKey). Item IDs are always 32 ASCII chars, so the prefix is 45 bytes,
+ * leaving 979 for the path: every path that normalizes fits in R2.
+ */
+export const MAX_FILE_PATH_BYTES = 1024 - "items/".length - ID_LENGTH - "/files/".length;
 
 /**
  * Names handled only at the item root (`<root>/_data`, …; PLAN §4.3). A file
@@ -21,7 +27,7 @@ export type FilePathResult = { ok: true; path: string } | { ok: false; reason: s
  * Rejected: empty; NUL or other control characters; a backslash; a leading `/`;
  * empty segments (`a//b`, trailing `/`); `.` and `..` segments; a first segment
  * that is a reserved item-root name (`_data`, `_text`, `_ws`, `_yjs`, `_meta`);
- * more than 1024 UTF-8 bytes after normalization.
+ * more than MAX_FILE_PATH_BYTES (979) UTF-8 bytes after normalization.
  */
 export function normalizeFilePath(input: string): FilePathResult {
   if (typeof input !== "string" || input.length === 0) return { ok: false, reason: "empty path" };
@@ -38,7 +44,7 @@ export function normalizeFilePath(input: string): FilePathResult {
   if ((RESERVED_ROOT_NAMES as readonly string[]).includes(segments[0]!)) {
     return { ok: false, reason: `"${segments[0]}" is reserved` };
   }
-  if (utf8ByteLength(path) > MAX_FILE_PATH_BYTES) return { ok: false, reason: "path longer than 1024 bytes" };
+  if (utf8ByteLength(path) > MAX_FILE_PATH_BYTES) return { ok: false, reason: `path longer than ${MAX_FILE_PATH_BYTES} bytes` };
   return { ok: true, path };
 }
 

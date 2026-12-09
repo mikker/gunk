@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { contentTypeFor, normalizeFilePath } from "./paths";
+import { filesKey } from "./types";
+import { contentTypeFor, MAX_FILE_PATH_BYTES, normalizeFilePath } from "./paths";
 
 describe("normalizeFilePath", () => {
   test("accepts relative POSIX paths", () => {
@@ -30,14 +31,18 @@ describe("normalizeFilePath", () => {
       "_ws",
       "_yjs",
       "_meta/y",
-      "x".repeat(1025),
-      "é".repeat(513),
+      "x".repeat(980),
+      "é".repeat(490),
     ];
     for (const p of bad) expect(normalizeFilePath(p).ok).toBe(false);
   });
-  test("1024 bytes is the limit", () => {
-    expect(normalizeFilePath("x".repeat(1024)).ok).toBe(true);
-    expect(normalizeFilePath("é".repeat(512)).ok).toBe(true);
+  test("979 bytes is the limit: the path plus items/<32-char id>/files/ fits R2's 1024-byte key", () => {
+    expect(MAX_FILE_PATH_BYTES).toBe(979);
+    expect(new TextEncoder().encode(filesKey("A".repeat(32), "x".repeat(979))).byteLength).toBe(1024);
+    expect(normalizeFilePath("x".repeat(979)).ok).toBe(true);
+    expect(normalizeFilePath("x".repeat(980))).toEqual({ ok: false, reason: "path longer than 979 bytes" });
+    expect(normalizeFilePath("é".repeat(489) + "x").ok).toBe(true);
+    expect(normalizeFilePath("é".repeat(490)).ok).toBe(false);
   });
 });
 

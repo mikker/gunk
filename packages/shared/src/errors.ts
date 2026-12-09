@@ -69,6 +69,11 @@ export function errorResponse(
   });
 }
 
+/** A JSON error Response for an RpcResult's error (rpc.ts RpcError has this shape). */
+export function rpcErrorResponse(e: { code: ErrorCode; message: string; details?: Record<string, unknown> }): Response {
+  return errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined);
+}
+
 export function isErrorBody(v: unknown): v is ErrorBody {
   if (typeof v !== "object" || v === null) return false;
   const e = (v as { error?: unknown }).error;

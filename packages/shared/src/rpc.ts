@@ -9,6 +9,7 @@
 // RpcResult instead of throwing: errors thrown across RPC lose their class and
 // details. Throw only for bugs (they surface as 500).
 
+import type { UserRule } from "./access";
 import type { ErrorCode } from "./errors";
 import type { DataOp, Json } from "./json";
 import type { ArtifactTarget } from "./routes";
@@ -82,7 +83,9 @@ export type Viewer = { uid: string | null; admin: boolean; teams: Record<string,
  *         to its ItemMeta. `uid` null = a team service token;
  * - cap:  an owner capability whose signature and expiry the Worker verified;
  *         ItemDO must still compare `accessVersion` with its own. `role` is
- *         the role resolved at mint time; legacy caps read as LEGACY_OWNER_ID;
+ *         the role resolved at mint time; legacy caps read as LEGACY_OWNER_ID.
+ *         `expiresAt` is the cap's expiry (ms since the epoch): sockets opened
+ *         with it close then;
  * - link: a link token of the right shape for this ID; ItemDO compares `secret`
  *         (constant-time) with deriveLinkSecret for the current viewTokenGen /
  *         editTokenGen.
@@ -95,7 +98,7 @@ export type Grant =
       teams: Record<string, TeamRole>;
       scope: TokenScope;
     }
-  | { kind: "cap"; uid: string; role: Role; accessVersion: number }
+  | { kind: "cap"; uid: string; role: Role; accessVersion: number; expiresAt: number }
   | { kind: "link"; secret: string };
 
 export type Caller = {
@@ -204,6 +207,9 @@ export type ShareInput = {
   orgAccess?: MemberAccess;
 };
 
+/** What ItemDO.openCapability returns for the Worker to sign. */
+export type OpenedCapability = { accessVersion: number; role: Role; rule: UserRule };
+
 export type FilesSummary = { fileCount: number; totalBytes: number; hasIndexHtml: boolean };
 
 /** GET /api/items/:id */
@@ -256,9 +262,12 @@ export interface ItemDORpc {
    * "read": any role; "write": write. Checks the item is live and returns what
    * the Worker signs into an owner capability (signCapability): the
    * accessVersion, and the caller's resolved role, lowered to "view" for
-   * "read". A team service token (uid null) gets forbidden.
+   * "read". `rule` is the matrix rule that gave the role (userAccess), so the
+   * Worker can cap the TTL with capMaxTtlMs(rule) without another round trip:
+   * ownerCapMaxTtlMs for "admin" and "owner", memberCapMaxTtlMs otherwise.
+   * A team service token (uid null) gets forbidden.
    */
-  openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<{ accessVersion: number; role: Role }>>;
+  openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<OpenedCapability>>;
   /** Any grant. Resolves it (table above): the check before serving files from R2. */
   authorize(grant: Grant): Promise<RpcResult<ResolvedAccess & FilesSummary>>;
   /** Any grant. The `<root>/_meta` body. */
