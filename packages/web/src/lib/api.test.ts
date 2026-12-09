@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { Api, openBest, setUnauthorizedHandler, unwrapKey } from "./api";
+import { Api, openBest, setUnauthorizedHandler } from "./api";
 
 type Call = { url: string; method: string; body: unknown };
 const realFetch = globalThis.fetch;
@@ -20,19 +20,14 @@ afterEach(() => {
   setUnauthorizedHandler(() => {});
 });
 
-test("unwrapKey reads a wrapped or a bare value", () => {
-  expect(unwrapKey<number[]>({ users: [1] }, "users")).toEqual([1]);
-  expect(unwrapKey<number[]>([1], "users")).toEqual([1]);
-});
-
 test("openBest falls back to a read capability for viewers", async () => {
   mockFetch((c) =>
     (c.body as { role: string }).role === "write"
       ? { status: 403, body: { error: { code: "forbidden", message: "no" } } }
-      : { status: 200, body: { url: "http://x/c/cap/", expiresAt: "2030-01-01T00:00:00Z", role: "view" } },
+      : { status: 200, body: { url: "http://x/c/cap/", expiresAt: "2030-01-01T00:00:00Z", role: "read" } },
   );
   const r = await openBest("abc");
-  expect(r.role).toBe("view");
+  expect(r.role).toBe("read");
   expect(calls.map((c) => (c.body as { role: string }).role)).toEqual(["write", "read"]);
 });
 

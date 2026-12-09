@@ -1,7 +1,7 @@
 // Who may do what at an item, as the UI shows it (PLAN-AUTH §3.2). The server
 // decides; these only pick which controls to offer.
 
-import type { IndexRow, MemberAccess, ResolvedAccess, Role } from "@gunk/shared";
+import { type IndexRow, type MemberAccess, type ResolvedAccess, type Role, type UserAccessItem, userAccess } from "@gunk/shared";
 import type { Me } from "./me";
 
 /** May change sharing and delete (role owner, with write). */
@@ -14,25 +14,11 @@ export function canEditMeta(a: Pick<ResolvedAccess, "member" | "write">): boolea
   return a.member && a.write;
 }
 
-const RANK: Record<Role, number> = { view: 1, edit: 2, owner: 3 };
+type Row = UserAccessItem;
 
-type Row = Pick<IndexRow, "ownerId" | "teamId" | "teamAccess" | "orgAccess">;
-
-/** The role `me` has at a listed item, by rules U1–U7; null when none matches (or it isn't listed to them). */
+/** The role `me` has at a listed item, by the server's own matrix (U1–U7); null when none matches. */
 export function rowRole(row: Row, me: Pick<Me, "uid" | "admin" | "teams">): Role | null {
-  let best: Role | null = null;
-  const take = (r: Role) => {
-    if (!best || RANK[r] > RANK[best]) best = r;
-  };
-  if (me.admin) take("owner");
-  if (me.uid !== null && me.uid === row.ownerId) take("owner");
-  const team = row.teamId ? me.teams[row.teamId] : undefined;
-  if (team === "owner" && (row.ownerId === null || row.teamAccess !== "none")) take("owner");
-  if (team && row.teamAccess === "write") take("edit");
-  if (team && row.teamAccess === "read") take("view");
-  if (me.uid !== null && row.orgAccess === "write") take("edit");
-  if (me.uid !== null && row.orgAccess === "read") take("view");
-  return best;
+  return userAccess(row, me)?.role ?? null;
 }
 
 /** The access a listed item gives `me`: what the dashboard's menu offers. */

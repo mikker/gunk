@@ -5,9 +5,6 @@ import { useCallback, useEffect, useState } from "preact/hooks";
 import { copyText } from "../lib/clipboard";
 import { Button, toast, toastError } from "../ui/kit";
 
-/** Signed out from Settings (the menu, or "log out everywhere"): start over at the login page. */
-export const toLogin = () => location.assign("/_/login");
-
 export function Section({ title, children, actions }: { title: string; children: ComponentChildren; actions?: ComponentChildren }) {
   return (
     <section class="set-section">

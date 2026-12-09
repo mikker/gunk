@@ -9,7 +9,7 @@ import { Button, confirmDialog, toast, toastError } from "../ui/kit";
 
 export function HistoryDrawer({ id, canRestore = true }: { id: string; canRestore?: boolean }) {
   const me = useMe();
-  const meId = me && !me.legacy ? me.uid : null;
+  const meId = me?.uid ?? null;
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
 
   const load = () =>

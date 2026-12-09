@@ -1,19 +1,19 @@
 // Profile: name, email, password, GitHub, and logging out everywhere. Admins
 // also see the OWNER_PASSWORD banner while it's on (PLAN-AUTH §2.5).
 
-import { isValidEmail } from "@gunk/shared";
+import { type AuthProviders, isValidEmail } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
-import { Api, type Providers } from "../lib/api";
+import { Api } from "../lib/api";
 import { githubUrl, passwordProblem } from "../lib/auth";
-import { loadProviders, refreshMe, useMe } from "../lib/me";
+import { loadProviders, refreshMe, setMe, useMe } from "../lib/me";
 import { Icon } from "../ui/icons";
 import { Button, confirmDialog, toast } from "../ui/kit";
-import { Section, toLogin, useAction } from "./common";
+import { Section, useAction } from "./common";
 
 export function Profile() {
   const me = useMe()!;
-  const [providers, setProviders] = useState<Providers | null>(null);
-  useEffect(() => void loadProviders().then(setProviders), []);
+  const [providers, setProviders] = useState<AuthProviders | null>(null);
+  useEffect(() => void loadProviders().then(setProviders, () => {}), []);
 
   return (
     <>
@@ -171,7 +171,7 @@ function Sessions() {
       confirm: "Log out everywhere",
       danger: true,
     });
-    if (ok && (await run(() => Api.logout(true)))) toLogin();
+    if (ok && (await run(() => Api.logout(true)))) setMe(null);
   };
   return (
     <Section title="Sessions">

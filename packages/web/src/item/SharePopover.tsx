@@ -2,10 +2,10 @@
 // whole org) and the external link (None / Read / Write, copy, rotate). One
 // change is one POST …/share, one accessVersion bump. Read-only below role owner.
 
-import type { LinkAccess, MemberAccess, OwnerItemMeta, ResolvedAccess, UserRecord } from "@gunk/shared";
+import type { LinkAccess, MemberAccess, OwnerItemMeta, ResolvedAccess, ShareInput, UserSummary } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { canManage, MEMBER_ACCESS_LABEL, teamChange, teamChoices } from "../lib/access";
-import { Api, linkUrl, type ShareChange } from "../lib/api";
+import { Api, linkUrl } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { loadProviders, useMe } from "../lib/me";
 import { useTeams } from "../lib/teams";
@@ -18,14 +18,12 @@ const MEMBER_OPTIONS: { value: MemberAccess; label: string }[] = [
 ];
 
 export function SharePanel({ meta, access, onChange }: { meta: OwnerItemMeta; access: ResolvedAccess; onChange: (m: OwnerItemMeta) => void }) {
-  const me = useMe();
   const [busy, setBusy] = useState(false);
   const manage = canManage(access);
-  const people = !!me && !me.legacy;
   const view = linkUrl(meta.viewToken);
   const edit = linkUrl(meta.editToken);
 
-  const share = async (change: ShareChange, done?: string) => {
+  const share = async (change: ShareInput, done?: string) => {
     setBusy(true);
     try {
       const r = await Api.share(meta.id, change);
@@ -43,25 +41,23 @@ export function SharePanel({ meta, access, onChange }: { meta: OwnerItemMeta; ac
 
   return (
     <div class="share">
-      {people && <People meta={meta} manage={manage} busy={busy} share={share} />}
+      <People meta={meta} manage={manage} busy={busy} share={share} />
       <section class="share-section">
-        {people && <h3>External link</h3>}
+        <h3>External link</h3>
         <Segmented
           label="Link access"
           value={meta.linkAccess}
           disabled={!manage}
           onChange={(v) => !busy && v !== meta.linkAccess && void link(v)}
           options={[
-            { value: "none", label: people ? "None" : "Private" },
+            { value: "none", label: "None" },
             { value: "read", label: "View" },
             { value: "write", label: "Edit" },
           ]}
         />
         <p class="muted share-hint">
           {meta.linkAccess === "none"
-            ? people
-              ? "No one outside can open it."
-              : "Only you can open it."
+            ? "No one outside can open it."
             : meta.linkAccess === "read"
               ? "Anyone with the link can view it."
               : "The view link lets anyone view it. The edit link lets them edit it."}
@@ -78,15 +74,15 @@ function People({ meta, manage, busy, share }: {
   meta: OwnerItemMeta;
   manage: boolean;
   busy: boolean;
-  share: (c: ShareChange, done?: string) => Promise<void>;
+  share: (c: ShareInput, done?: string) => Promise<void>;
 }) {
   const me = useMe()!;
   const teams = useTeams();
-  const [users, setUsers] = useState<UserRecord[] | null>(null);
+  const [users, setUsers] = useState<UserSummary[] | null>(null);
   const [org, setOrg] = useState(location.host);
 
   useEffect(() => {
-    void loadProviders().then((p) => p?.orgName && setOrg(p.orgName));
+    void loadProviders().then((p) => p.orgName && setOrg(p.orgName), () => {});
     Api.users().then(setUsers, () => setUsers([]));
   }, []);
 

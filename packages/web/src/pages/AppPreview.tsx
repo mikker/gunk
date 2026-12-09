@@ -12,7 +12,7 @@ const queue = limiter(MAX_LOADING);
 
 type State = "waiting" | "loading" | "ready" | "failed";
 
-export function AppPreview({ id, fallback }: { id: string; fallback: string }) {
+export function AppPreview({ id, metaVersion, fallback }: { id: string; metaVersion: number; fallback: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [state, setState] = useState<State>("waiting");
@@ -38,7 +38,7 @@ export function AppPreview({ id, fallback }: { id: string; fallback: string }) {
       setState("loading");
       void queue(async () => {
         if (gone) return;
-        const url = await readCap(id);
+        const url = await readCap(id, metaVersion);
         if (gone) return;
         // The slot is held until the app has loaded (or a while), so only a few boot at once.
         await new Promise<void>((done) => {
@@ -69,7 +69,7 @@ export function AppPreview({ id, fallback }: { id: string; fallback: string }) {
       io.disconnect();
       loaded.current();
     };
-  }, [id]);
+  }, [id, metaVersion]);
 
   return (
     <div ref={box} class={`app-preview is-${state}`} aria-hidden="true" inert>

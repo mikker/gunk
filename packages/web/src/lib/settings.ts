@@ -7,9 +7,7 @@ export type SectionId = "profile" | "tokens" | "teams" | "users" | "invites" | "
 export type Section = { id: SectionId; label: string };
 
 /** What `me` sees: everyone their profile, tokens and teams; admins the org's people and settings; team owners invites. */
-export function sections(me: Pick<Me, "admin" | "legacy" | "teams">): Section[] {
-  // A server from before users and teams: only its tokens.
-  if (me.legacy) return [{ id: "tokens", label: "API tokens" }];
+export function sections(me: Pick<Me, "admin" | "teams">): Section[] {
   const teamOwner = Object.values(me.teams).includes("owner");
   return [
     { id: "profile", label: "Profile" },

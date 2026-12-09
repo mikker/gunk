@@ -5,10 +5,11 @@
 
 import { isValidEmail, LIMITS } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
-import { Api, ApiError, type InvitePreview, type Providers } from "../lib/api";
+import type { AuthProviders } from "@gunk/shared";
+import { Api, ApiError, type InvitePreview } from "../lib/api";
 import { githubUrl, inviteCode, passwordProblem } from "../lib/auth";
 import { relativeTime } from "../lib/format";
-import { loadProviders } from "../lib/me";
+import { loadProviders, setMe, toMe } from "../lib/me";
 import { navigate } from "../lib/router";
 import { Icon, Logo } from "../ui/icons";
 import { Button } from "../ui/kit";
@@ -19,10 +20,10 @@ function peekError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function Invite({ onSignedIn }: { onSignedIn: () => Promise<void> | void }) {
+export function Invite() {
   const [code] = useState(() => inviteCode(location.hash));
   const [preview, setPreview] = useState<InvitePreview | null>(null);
-  const [providers, setProviders] = useState<Providers | null>(null);
+  const [providers, setProviders] = useState<AuthProviders | null>(null);
   const [problem, setProblem] = useState<string | null>(code ? null : "This invite link is incomplete. Check you copied all of it.");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -32,7 +33,7 @@ export function Invite({ onSignedIn }: { onSignedIn: () => Promise<void> | void 
 
   useEffect(() => {
     if (!code) return;
-    void loadProviders().then(setProviders);
+    void loadProviders().then(setProviders, () => {});
     Api.peekInvite(code).then(
       (p) => {
         setPreview(p);
@@ -53,8 +54,7 @@ export function Invite({ onSignedIn }: { onSignedIn: () => Promise<void> | void 
     setBusy(true);
     setError(null);
     try {
-      await Api.register(reset ? { invite: code, password } : { invite: code, name: name.trim(), email: email.trim(), password });
-      await onSignedIn();
+      setMe(toMe(await Api.register(reset ? { invite: code, password } : { invite: code, name: name.trim(), email: email.trim(), password })));
       navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError && err.code === "gone" ? peekError(err) : err instanceof Error ? err.message : String(err));

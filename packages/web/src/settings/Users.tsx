@@ -8,12 +8,12 @@ import { relativeTime } from "../lib/format";
 import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
 import { confirmDialog, Menu, Select } from "../ui/kit";
-import { Avatar } from "../ui/UserMenu";
+import { Avatar } from "../ui/Avatar";
 import { Reveal, Section, useAction, useLoad } from "./common";
 
 export function Users() {
   const me = useMe()!;
-  const { data: users, reload } = useLoad(() => Api.users(), [] as UserRecord[]);
+  const { data: users, reload } = useLoad(() => Api.allUsers(), [] as UserRecord[]);
   const [reset, setReset] = useState<{ name: string; url: string } | null>(null);
   const [busy, run] = useAction();
 

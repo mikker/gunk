@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { actorName, docStamp, formatBytes, hueIndex, initials, relativeTime, shortUntil } from "./format";
+import { actorName, docStamp, formatBytes, hueIndex, relativeTime, shortUntil } from "./format";
 
 test("formatBytes", () => {
   expect(formatBytes(512)).toBe("512 B");
@@ -20,12 +20,6 @@ test("shortUntil", () => {
   expect(shortUntil("2026-01-10T12:20:00Z", now)).toBe("20m");
   expect(shortUntil("2026-01-10T17:00:00Z", now)).toBe("5h");
   expect(shortUntil("2026-01-17T12:00:00Z", now)).toBe("7d");
-});
-
-test("initials", () => {
-  expect(initials("Otter")).toBe("OT");
-  expect(initials("token:ci-bot")).toBe("CB");
-  expect(initials("guest:4f2a")).toBe("4F");
 });
 
 test("hueIndex is stable and in range", () => {

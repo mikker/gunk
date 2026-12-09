@@ -4,7 +4,7 @@
 // load through, so a card that re-mounts (a filter, a search) doesn't mint
 // another.
 
-import type { Opened } from "./api";
+import type { OpenResponse } from "@gunk/shared";
 
 /** The size an app is laid out at before it's scaled into the card. */
 export const FRAME_W = 960;
@@ -41,19 +41,25 @@ export function limiter(max: number): <T>(task: () => Promise<T>) => Promise<T> 
 }
 
 /**
- * Read capabilities by item, kept until a minute before they expire. A failed
- * mint isn't kept, so the next mount tries again.
+ * Read capabilities by item and its metaVersion, kept until a minute before
+ * they expire. A sharing change bumps metaVersion (and fences the capability),
+ * so the card's next load mints a new one. A failed mint isn't kept, so the
+ * next mount tries again.
  */
-export function capCache(open: (id: string) => Promise<Opened>, now: () => number = Date.now): (id: string) => Promise<string> {
-  const caps = new Map<string, Promise<Opened>>();
-  const mint = (id: string) => {
-    const p = open(id);
-    caps.set(id, p);
-    p.catch(() => caps.get(id) === p && caps.delete(id));
-    return p;
+export function capCache(
+  open: (id: string) => Promise<OpenResponse>,
+  now: () => number = Date.now,
+): (id: string, metaVersion: number) => Promise<string> {
+  const caps = new Map<string, { version: number; cap: Promise<OpenResponse> }>();
+  const mint = (id: string, version: number) => {
+    const entry = { version, cap: open(id) };
+    caps.set(id, entry);
+    entry.cap.catch(() => caps.get(id) === entry && caps.delete(id));
+    return entry.cap;
   };
-  return async (id) => {
-    const o = await (caps.get(id) ?? mint(id));
-    return Date.parse(o.expiresAt) - now() > 60_000 ? o.url : (await mint(id)).url;
+  return async (id, version) => {
+    const kept = caps.get(id);
+    const o = await (kept?.version === version ? kept.cap : mint(id, version));
+    return Date.parse(o.expiresAt) - now() > 60_000 ? o.url : (await mint(id, version)).url;
   };
 }

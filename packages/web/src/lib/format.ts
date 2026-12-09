@@ -59,12 +59,6 @@ export function actorName(actor: string, name?: string | null, me?: string | nul
   return actor;
 }
 
-export function initials(name: string): string {
-  const parts = name.replace(/^(token|guest):/, "").split(/[\s:_-]+/).filter(Boolean);
-  const s = parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : (parts[0] ?? "?").slice(0, 2);
-  return s.toUpperCase();
-}
-
 /** A stable palette index for a string. */
 export function hueIndex(s: string, n: number): number {
   let h = 0;

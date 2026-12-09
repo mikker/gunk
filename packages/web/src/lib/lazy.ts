@@ -29,7 +29,7 @@ export type ItemPageType = ComponentType<{ id: string }>;
 export const itemPage: Loader<{ id: string }> = loader(() => import("../pages/ItemPage").then((m) => m.ItemPage));
 /** Settings (profile, tokens, teams and the admin's pages) are rare: their own chunk. */
 export const settingsPage: Loader<{ section: string | null }> = loader(() => import("../pages/Settings").then((m) => m.Settings));
-export const invitePage: Loader<{ onSignedIn: () => void }> = loader(() => import("../pages/Invite").then((m) => m.Invite));
+export const invitePage: Loader<object> = loader(() => import("../pages/Invite").then((m) => m.Invite));
 export const devicePage: Loader<object> = loader(() => import("../pages/Device").then((m) => m.Device));
 
 export function loadItemPage(): Promise<ItemPageType> {

@@ -1,40 +1,45 @@
+import type { SessionInfo, UserRecord } from "@gunk/shared";
 import { expect, test } from "bun:test";
-import { parseTeams, toMe } from "./me";
+import { toMe } from "./me";
 
-test("a server from before users reads as the legacy owner", () => {
+const ADA: UserRecord = {
+  id: "usr_1",
+  name: "Ada Lovelace",
+  email: "ada@x.io",
+  role: "member",
+  status: "active",
+  hasPassword: true,
+  identities: [],
+  createdAt: "2026-01-01T00:00:00Z",
+  lastLoginAt: null,
+};
+const session = (s: Partial<SessionInfo>): SessionInfo => ({
+  authenticated: true,
+  actor: "user:usr_1",
+  user: ADA,
+  teams: [],
+  admin: false,
+  scope: "rw",
+  via: "session",
+  ...s,
+});
+
+test("signed out", () => {
   expect(toMe({ authenticated: false })).toBeNull();
-  const me = toMe({ authenticated: true, actor: "owner", scope: "admin", via: "session" })!;
-  expect(me).toMatchObject({ uid: "usr_owner", name: "Owner", admin: true, scope: "admin", legacy: true, teams: {} });
 });
 
 test("a user session", () => {
-  const me = toMe({
-    authenticated: true,
-    user: { id: "usr_1", name: "Ada Lovelace", email: "ada@x.io", role: "member" },
-    teams: { team_a: "owner", team_b: "nonsense" },
-    scope: "rw",
-    via: "session",
-  })!;
-  expect(me).toMatchObject({ uid: "usr_1", name: "Ada Lovelace", email: "ada@x.io", admin: false, legacy: false, user: null });
+  const me = toMe(session({ teams: [{ id: "team_a", slug: "a", name: "A", role: "owner" }] }))!;
+  expect(me).toMatchObject({ uid: "usr_1", name: "Ada Lovelace", email: "ada@x.io", admin: false, scope: "rw", user: ADA });
   expect(me.teams).toEqual({ team_a: "owner" });
+  expect(me.teamList).toEqual([{ id: "team_a", slug: "a", name: "A", role: "owner" }]);
 });
 
-test("admin from the role when the session doesn't say", () => {
-  const me = toMe({ authenticated: true, user: { id: "usr_1", name: "A", role: "admin", identities: [] } as never })!;
-  expect(me.admin).toBe(true);
-  expect(me.scope).toBe("admin");
-  expect(me.user).not.toBeNull();
-});
-
-test("teams as a list", () => {
-  expect(parseTeams([{ id: "team_a", role: "member", slug: "a", name: "A" }, { teamId: "team_b", role: "owner" }, { id: "x" }, null])).toEqual([
-    { id: "team_a", role: "member", slug: "a", name: "A" },
-    { id: "team_b", role: "owner" },
-  ]);
-  expect(parseTeams(undefined)).toEqual([]);
+test("a user without a name goes by their email", () => {
+  expect(toMe(session({ user: { ...ADA, name: "" } }))!.name).toBe("ada@x.io");
 });
 
 test("a team service token has no person", () => {
-  const me = toMe({ authenticated: true, user: null, teams: [{ id: "team_a", slug: "a", name: "A", role: "member" }], scope: "rw" })!;
-  expect(me).toMatchObject({ uid: null, admin: false, legacy: false, teams: { team_a: "member" } });
+  const me = toMe(session({ actor: "token:ci", user: null, teams: [{ id: "team_a", slug: "a", name: "A", role: "member" }], via: "token" }))!;
+  expect(me).toMatchObject({ uid: null, name: "Team token", admin: false, teams: { team_a: "member" } });
 });

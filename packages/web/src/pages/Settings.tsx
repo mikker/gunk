@@ -4,7 +4,6 @@
 import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
 import { pickSection, sections, type SectionId } from "../lib/settings";
-import { toLogin } from "../settings/common";
 import { Invites } from "../settings/Invites";
 import { Org } from "../settings/Org";
 import { Profile } from "../settings/Profile";
@@ -52,7 +51,7 @@ export function Settings({ section }: { section: string | null }) {
         <Icon name="crumb" size={14} />
         <span class="crumb crumb-here">Settings</span>
         <div class="spacer" />
-        <UserMenu onLogout={toLogin} />
+        <UserMenu />
       </header>
       <div class="settings-body">
         <nav class="settings-nav" aria-label="Settings">

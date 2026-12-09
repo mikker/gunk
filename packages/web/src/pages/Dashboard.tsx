@@ -5,21 +5,21 @@
 // of metadata. Tags stay off the cards (the filter bar has them). An app's
 // card opens the app; its item page is a click away, in the menu and beside it.
 
-import type { IndexRow, LinkAccess, TeamRecord } from "@gunk/shared";
+import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
-import { Api, type CreateInput, linkUrl, type ListItem, type ListParams, openBest } from "../lib/api";
+import { Api, type CreateInput, linkUrl, type ListParams, openBest } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { type Me, useMe } from "../lib/me";
 import { linkClick, navigate } from "../lib/router";
 import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
-import { useTeams } from "../lib/teams";
 import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
 import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
-import { Avatar, UserMenu } from "../ui/UserMenu";
+import { Avatar } from "../ui/Avatar";
+import { UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
 import { AppPreview } from "./AppPreview";
 import { Excerpt } from "./Excerpt";
@@ -28,10 +28,9 @@ type AccessFilter = "any" | LinkAccess;
 type Lifecycle = "all" | "pinned" | "expiring";
 
 /** The switcher's choices: All, Mine, your teams, Org, and Everything for admins. */
-function scopeOptions(me: Me, teams: TeamRecord[] | null): { value: ScopeKey; label: string }[] {
-  const named = new Map((teams ?? []).map((t) => [t.id, t.name]));
+function scopeOptions(me: Me): { value: ScopeKey; label: string }[] {
   const mine = me.teamList
-    .map((t) => ({ value: `team:${t.id}`, label: named.get(t.id) ?? t.name ?? t.slug ?? "Team" }))
+    .map((t) => ({ value: `team:${t.id}`, label: t.name }))
     .sort((a, b) => a.label.localeCompare(b.label));
   return [
     { value: "visible", label: "All items" },
@@ -42,13 +41,10 @@ function scopeOptions(me: Me, teams: TeamRecord[] | null): { value: ScopeKey; la
   ];
 }
 
-export function Dashboard({ onLogout }: { onLogout: () => void }) {
+export function Dashboard() {
   const me = useMe();
-  // A server from before users and teams has neither: no switcher.
-  const multi = !!me && !me.legacy;
-  const teams = useTeams(multi);
   const [scope, setScopeState] = useState<ScopeKey>(() =>
-    multi ? validScope(readScope(), { teams: Object.keys(me.teams), admin: me.admin }) : "visible",
+    me ? validScope(readScope(), { teams: Object.keys(me.teams), admin: me.admin }) : "visible",
   );
   const setScope = (k: ScopeKey) => {
     setScopeState(k);
@@ -59,7 +55,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [tag, setTag] = useState("");
   const [access, setAccess] = useState<AccessFilter>("any");
   const [life, setLife] = useState<Lifecycle>("all");
-  const [items, setItems] = useState<ListItem[] | null>(null);
+  const [items, setItems] = useState<ListRow[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
@@ -141,7 +137,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
     onSelect: () => void newFromTemplate(t.name),
   }));
 
-  const update = (id: string, patch: Partial<ListItem>) =>
+  const update = (id: string, patch: Partial<ListRow>) =>
     setItems((xs) => xs?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? null);
 
   const filtered = !!(q || tag || access !== "any" || life !== "all");
@@ -185,7 +181,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
             onPointerEnter={() => TEMPLATES.forEach((t) => preloadTemplate(t.name))}
           />
         </span>
-        <UserMenu onLogout={onLogout} />
+        <UserMenu />
       </header>
       {location.protocol === "http:" && (
         <p class="notice">
@@ -194,8 +190,8 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
       )}
       <main class="dash-main">
         <div class="filters">
-          {multi && me && (
-            <Select pill on={scope !== "visible"} label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me, teams)} />
+          {me && (
+            <Select pill on={scope !== "visible"} label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
           )}
           <Segmented
             pills
@@ -264,7 +260,7 @@ export function Dashboard({ onLogout }: { onLogout: () => void }) {
 }
 
 function Card({ item, me, onChange, onDeleted }: {
-  item: ListItem;
+  item: ListRow;
   me: Me | null;
   onChange: (p: Partial<IndexRow>) => void;
   onDeleted: () => void;
@@ -276,7 +272,7 @@ function Card({ item, me, onChange, onDeleted }: {
   const access = me ? rowAccess(item, me) : null;
   const manage = !me || (access !== null && canManage(access));
   const editMeta = !me || (access !== null && canEditMeta(access));
-  const showOwner = !!me && !me.legacy && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null);
+  const showOwner = !!me && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null);
 
   const togglePin = async () => {
     const pinned = !item.pinned;
@@ -340,7 +336,7 @@ function Card({ item, me, onChange, onDeleted }: {
     <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage().catch(() => {})}>
       <div class="card-frame">
         {app ? (
-          <AppPreview id={item.id} fallback={files} />
+          <AppPreview id={item.id} metaVersion={item.metaVersion} fallback={files} />
         ) : item.excerpt ? (
           <Excerpt md={item.excerpt} title={item.title} />
         ) : (

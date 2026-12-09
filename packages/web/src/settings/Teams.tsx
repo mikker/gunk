@@ -1,14 +1,14 @@
 // Teams: every team in the org (A1), making one, and for its owners (and
 // admins) its name, members and their roles. Anyone can leave a team.
 
-import { isValidSlug, type TeamMember, type TeamRecord, type TeamRole, type UserRecord } from "@gunk/shared";
+import { isValidSlug, type TeamMember, type TeamRecord, type TeamRole, type UserSummary } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { refreshMe, useMe } from "../lib/me";
 import { slugify } from "../lib/settings";
 import { invalidateTeams, useTeams } from "../lib/teams";
 import { Button, confirmDialog, Select, toast } from "../ui/kit";
-import { Avatar } from "../ui/UserMenu";
+import { Avatar } from "../ui/Avatar";
 import { Section, useAction, useLoad } from "./common";
 
 const ROLE_OPTIONS: { value: TeamRole; label: string }[] = [
@@ -109,7 +109,7 @@ function TeamDetail({ team, onClose }: { team: TeamRecord; onClose: () => void }
   const me = useMe()!;
   const manage = me.admin || me.teams[team.id] === "owner";
   const { data, reload } = useLoad(() => Api.team(team.id), null);
-  const { data: users } = useLoad(() => (manage ? Api.users() : Promise.resolve([])), [] as UserRecord[]);
+  const { data: users } = useLoad(() => (manage ? Api.users() : Promise.resolve([])), [] as UserSummary[]);
   const [name, setName] = useState(team.name);
   const [adding, setAdding] = useState("");
   const [addRole, setAddRole] = useState<TeamRole>("member");

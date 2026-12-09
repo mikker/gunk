@@ -9,7 +9,7 @@ let cache: Promise<TeamRecord[]> | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
 
-/** Live teams; [] when the server has none (or no teams API). */
+/** Live teams; [] when they can't be read (the next call asks again). */
 export function loadTeams(): Promise<TeamRecord[]> {
   cache ??= Api.teams().then(
     (ts) => ts.filter((t) => !t.archivedAt),
@@ -28,7 +28,7 @@ export function invalidateTeams(): void {
   for (const l of listeners) l();
 }
 
-export function useTeams(enabled = true): TeamRecord[] | null {
+export function useTeams(): TeamRecord[] | null {
   const [teams, setTeams] = useState<TeamRecord[] | null>(null);
   const [v, setV] = useState(version);
   useEffect(() => {
@@ -37,12 +37,11 @@ export function useTeams(enabled = true): TeamRecord[] | null {
     return () => void listeners.delete(l);
   }, []);
   useEffect(() => {
-    if (!enabled) return;
     let live = true;
     void loadTeams().then((ts) => live && setTeams(ts));
     return () => {
       live = false;
     };
-  }, [enabled, v]);
+  }, [v]);
   return teams;
 }

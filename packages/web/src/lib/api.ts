@@ -4,28 +4,40 @@
 import { linkRoot } from "@gunk/shared";
 import type {
   ApiTokenRecord,
+  AuthProviders,
+  CapabilityRole,
   DevicePeek,
   FileEntry,
   HistoryEntry,
-  IndexRow,
   InviteRecord,
+  InvitesResponse,
+  ItemMetaResponse,
+  ItemResponse,
+  ItemsResponse,
   Json,
   LinkAccess,
   ListQuery,
-  ListRow,
   MemberAccess,
+  OpenResponse,
   OrgSettings,
-  OwnerItemMeta,
-  ResolvedAccess,
-  Role,
+  SessionInfo,
+  SessionResponse,
+  SettingsResponse,
   ShareInput,
+  ShareResponse,
+  SignedOut,
   TeamMember,
   TeamRecord,
   TeamRole,
+  TeamsResponse,
   TokenScope,
+  TokensResponse,
   UserRecord,
+  UserResponse,
   UserRole,
+  UsersResponse,
   UserStatus,
+  UserSummary,
 } from "@gunk/shared";
 
 export class ApiError extends Error {
@@ -75,18 +87,6 @@ function safeJson(s: string): unknown {
 const item = (id: string) => `/api/items/${encodeURIComponent(id)}`;
 const seg = encodeURIComponent;
 
-/** `GET /api/session`, as sent: older servers answer `{ authenticated, actor, scope, via }`; see me.ts. */
-export type RawSession = {
-  authenticated: boolean;
-  /** null: a team service token. Absent: a server from before users and teams. */
-  user?: (Partial<UserRecord> & { id: string; name: string }) | null;
-  teams?: unknown;
-  admin?: boolean;
-  actor?: string;
-  scope?: string;
-  via?: string;
-};
-export type Providers = { github: boolean; password: boolean; legacyPassword: boolean; orgName: string };
 export type InvitePreview = {
   kind: "join" | "reset";
   email: string | null;
@@ -94,15 +94,6 @@ export type InvitePreview = {
   expiresAt: string;
   role?: UserRole;
   invitedBy?: string | null;
-};
-export type ItemSnapshot = {
-  item: OwnerItemMeta;
-  access: ResolvedAccess;
-  files: FileEntry[];
-  textRev: number;
-  dataRev: number;
-  body?: string;
-  data?: Json;
 };
 export type ListScope = NonNullable<ListQuery["scope"]>;
 export type ListParams = {
@@ -115,12 +106,6 @@ export type ListParams = {
   cursor?: string;
   limit?: number;
 };
-/** `ListRow` from a server with users and teams; older ones leave out the display fields. */
-export type ListItem = IndexRow & Partial<Pick<ListRow, "ownerName" | "teamSlug">>;
-export type ShareResult = { item: OwnerItemMeta; viewUrl: string | null; editUrl: string | null };
-export type ShareChange = ShareInput;
-/** `role` is "read"/"write" from older servers, else the Role the capability carries. */
-export type Opened = { url: string; expiresAt: string; role: "read" | "write" | Role };
 export type MetaPatch = { title?: string; tags?: string[]; pinned?: boolean; ttl?: string | null; slug?: string | null };
 export type CreateInput = {
   title: string;
@@ -136,75 +121,60 @@ export type UserChange = { role?: UserRole; status?: UserStatus; name?: string; 
 export type InviteInput = { email?: string; role?: UserRole; teamId?: string; teamRole?: TeamRole; ttl?: string };
 export type TokenInput = { name: string; scope: TokenScope; teamId?: string; ttl?: string };
 
-/**
- * `{ users: [...] }` or a bare value: list routes wrap their rows in an object
- * named after them, as `/api/tokens` does; this reads either.
- */
-export function unwrapKey<T>(res: unknown, key: string): T {
-  if (res && typeof res === "object" && !Array.isArray(res) && key in res) return (res as Record<string, T>)[key]!;
-  return res as T;
-}
-
 export const Api = {
-  session: () => api<RawSession>("/api/session"),
-  /** The legacy owner password (`POST /api/session`), for servers without `/api/auth/login`. */
-  login: (password: string) => api<RawSession>("/api/session", { method: "POST", json: { password } }),
-  logout: (everywhere = false) => api<RawSession>(everywhere ? "/api/session?all=1" : "/api/session", { method: "DELETE" }),
+  session: () => api<SessionResponse>("/api/session"),
+  logout: (everywhere = false) => api<SignedOut>(everywhere ? "/api/session?all=1" : "/api/session", { method: "DELETE" }),
 
-  providers: () => api<Providers>("/api/auth/providers"),
+  providers: () => api<AuthProviders>("/api/auth/providers"),
   /** Without an email: the owner password (while OWNER_PASSWORD is set). */
   signIn: (password: string, email?: string) =>
-    api<RawSession>("/api/auth/login", { method: "POST", json: email ? { email, password } : { password } }),
+    api<SessionInfo>("/api/auth/login", { method: "POST", json: email ? { email, password } : { password } }),
   peekInvite: (invite: string) => api<InvitePreview>("/api/auth/invite", { method: "POST", json: { invite } }),
   register: (input: { invite: string; name?: string; email?: string; password: string }) =>
-    api<RawSession>("/api/auth/register", { method: "POST", json: input }),
+    api<SessionInfo>("/api/auth/register", { method: "POST", json: input }),
   /** Without `approve`: what's asking, for the page; with it, the decision. */
   device: async (userCode: string, approve?: boolean) =>
-    unwrapKey<DevicePeek>(
-      await api<unknown>("/api/auth/device/approve", { method: "POST", json: approve === undefined ? { userCode } : { userCode, approve } }),
-      "device",
-    ),
+    (await api<{ device: DevicePeek }>("/api/auth/device/approve", { method: "POST", json: approve === undefined ? { userCode } : { userCode, approve } }))
+      .device,
 
-  patchMe: (patch: MePatch) => api<{ user?: UserRecord }>("/api/me", { method: "PATCH", json: patch }),
+  patchMe: (patch: MePatch) => api<UserResponse>("/api/me", { method: "PATCH", json: patch }),
   unlinkIdentity: (provider: string) => api<unknown>(`/api/me/identities/${seg(provider)}`, { method: "DELETE" }),
 
-  users: async () => unwrapKey<UserRecord[]>(await api<unknown>("/api/users"), "users"),
-  patchUser: (id: string, change: UserChange) => api<{ user?: UserRecord }>(`/api/users/${seg(id)}`, { method: "PATCH", json: change }),
+  /** Everyone, as far as the caller may see them. */
+  users: async (): Promise<UserSummary[]> => (await api<UsersResponse>("/api/users")).users,
+  /** Full records: only for an admin acting as admin (Settings → Users), who is sent them. */
+  allUsers: async () => (await api<UsersResponse>("/api/users")).users as UserRecord[],
+  patchUser: (id: string, change: UserChange) => api<UserResponse>(`/api/users/${seg(id)}`, { method: "PATCH", json: change }),
   resetUser: (id: string) => api<{ url: string }>(`/api/users/${seg(id)}/reset`, { method: "POST", json: {} }),
 
-  invites: async () => unwrapKey<InviteRecord[]>(await api<unknown>("/api/invites"), "invites"),
+  invites: async () => (await api<InvitesResponse>("/api/invites")).invites,
   createInvite: (input: InviteInput) => api<{ invite: InviteRecord; url: string }>("/api/invites", { method: "POST", json: input }),
   revokeInvite: (id: string) => api<unknown>(`/api/invites/${seg(id)}`, { method: "DELETE" }),
 
-  teams: async () => unwrapKey<TeamRecord[]>(await api<unknown>("/api/teams"), "teams"),
-  createTeam: async (input: { slug: string; name: string }) =>
-    unwrapKey<TeamRecord>(await api<unknown>("/api/teams", { method: "POST", json: input }), "team"),
+  teams: async () => (await api<TeamsResponse>("/api/teams")).teams,
+  createTeam: async (input: { slug: string; name: string }) => (await api<{ team: TeamRecord }>("/api/teams", { method: "POST", json: input })).team,
   team: (idOrSlug: string) => api<{ team: TeamRecord; members: TeamMember[] }>(`/api/teams/${seg(idOrSlug)}`),
   patchTeam: async (id: string, patch: { name?: string; slug?: string; archived?: boolean }) =>
-    unwrapKey<TeamRecord>(await api<unknown>(`/api/teams/${seg(id)}`, { method: "PATCH", json: patch }), "team"),
+    (await api<{ team: TeamRecord }>(`/api/teams/${seg(id)}`, { method: "PATCH", json: patch })).team,
   setMember: (team: string, user: string, role: TeamRole) =>
-    api<unknown>(`/api/teams/${seg(team)}/members/${seg(user)}`, { method: "PUT", json: { role } }),
+    api<{ member: TeamMember }>(`/api/teams/${seg(team)}/members/${seg(user)}`, { method: "PUT", json: { role } }),
   removeMember: (team: string, user: string) => api<unknown>(`/api/teams/${seg(team)}/members/${seg(user)}`, { method: "DELETE" }),
 
-  settings: async () => unwrapKey<OrgSettings>(await api<unknown>("/api/settings"), "settings"),
-  patchSettings: async (patch: Partial<OrgSettings>) =>
-    unwrapKey<OrgSettings>(await api<unknown>("/api/settings", { method: "PATCH", json: patch }), "settings"),
+  settings: () => api<SettingsResponse>("/api/settings"),
+  patchSettings: (patch: Partial<OrgSettings>) => api<SettingsResponse>("/api/settings", { method: "PATCH", json: patch }),
 
-  tokens: async (all = false) => unwrapKey<ApiTokenRecord[]>(await api<unknown>(all ? "/api/tokens?all=1" : "/api/tokens"), "tokens"),
+  tokens: async (all = false) => (await api<TokensResponse>(all ? "/api/tokens?all=1" : "/api/tokens")).tokens,
   createToken: (input: TokenInput) => api<{ token: string; record: ApiTokenRecord }>("/api/tokens", { method: "POST", json: input }),
   deleteToken: (id: string) => api<unknown>(`/api/tokens/${seg(id)}`, { method: "DELETE" }),
 
-  list(p: ListParams) {
-    return api<{ items: ListItem[]; cursor: string | null }>(`/api/items?${listQuery(p)}`);
-  },
-  create: (input: CreateInput) =>
-    api<{ item: OwnerItemMeta; viewUrl: string | null; editUrl: string | null }>("/api/items", { method: "POST", json: input }),
+  list: (p: ListParams) => api<ItemsResponse>(`/api/items?${listQuery(p)}`),
+  create: (input: CreateInput) => api<ShareResponse>("/api/items", { method: "POST", json: input }),
   get: (id: string, opts: { body?: boolean; data?: boolean } = {}) =>
-    api<ItemSnapshot>(`${item(id)}?body=${opts.body ? 1 : 0}&data=${opts.data ? 1 : 0}`),
-  patch: (id: string, patch: MetaPatch) => api<{ item: OwnerItemMeta }>(item(id), { method: "PATCH", json: patch }),
+    api<ItemResponse>(`${item(id)}?body=${opts.body ? 1 : 0}&data=${opts.data ? 1 : 0}`),
+  patch: (id: string, patch: MetaPatch) => api<ItemMetaResponse>(item(id), { method: "PATCH", json: patch }),
   remove: (id: string) => api<{ deletingAt: string }>(item(id), { method: "DELETE" }),
-  share: (id: string, change: ShareChange) => api<ShareResult>(`${item(id)}/share`, { method: "POST", json: change }),
-  open: (id: string, role: "read" | "write" = "write") => api<Opened>(`${item(id)}/open`, { method: "POST", json: { role } }),
+  share: (id: string, change: ShareInput) => api<ShareResponse>(`${item(id)}/share`, { method: "POST", json: change }),
+  open: (id: string, role: CapabilityRole = "write") => api<OpenResponse>(`${item(id)}/open`, { method: "POST", json: { role } }),
   history: (id: string) => api<HistoryEntry[]>(`${item(id)}/history`),
   restore: (id: string, historyId: string) =>
     api<{ textRev: number; dataRev: number }>(`${item(id)}/restore`, { method: "POST", json: { historyId } }),
@@ -239,7 +209,7 @@ export function isWriteRefused(e: unknown): boolean {
 }
 
 /** Opens a write capability, or a read one when the caller may only view. */
-export async function openBest(id: string): Promise<Opened> {
+export async function openBest(id: string): Promise<OpenResponse> {
   try {
     return await Api.open(id, "write");
   } catch (e) {

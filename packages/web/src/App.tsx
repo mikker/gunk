@@ -1,8 +1,8 @@
 import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { Api, ApiError, setUnauthorizedHandler } from "./lib/api";
+import { Api, setUnauthorizedHandler } from "./lib/api";
 import { devicePage, invitePage, itemPage, type Loader, reloadForNewBuild, settingsPage } from "./lib/lazy";
-import { setMe, toMe } from "./lib/me";
+import { checkSession, setMe, useAuth } from "./lib/me";
 import { matchPath, navigate, PUBLIC_PAGES, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
 import { Dashboard } from "./pages/Dashboard";
@@ -10,9 +10,6 @@ import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Offline } from "./pages/Offline";
 import { Button, ConfirmHost, ToastHost } from "./ui/kit";
-
-// "offline": the session check never reached the server (the installed app, opened offline).
-type Auth = "unknown" | "in" | "out" | "offline";
 
 /** A page from its own chunk (lazy.ts). */
 function Lazy<P extends object>({ page, props }: { page: Loader<P>; props: P }) {
@@ -39,27 +36,13 @@ function Lazy<P extends object>({ page, props }: { page: Loader<P>; props: P }) 
 export function App() {
   const { path } = useLocation();
   const route = matchPath(path);
-  const [auth, setAuth] = useState<Auth>("unknown");
+  const auth = useAuth();
   // The session ran out on a page with edits the server doesn't have yet: stay,
   // and ask for a login in another tab rather than unmounting the page.
   const [expired, setExpired] = useState(false);
 
-  const checkSession = (): Promise<void> =>
-    Api.session()
-      .then((s) => {
-        const me = toMe(s);
-        setMe(me);
-        setAuth(me ? "in" : "out");
-      })
-      .catch((e: unknown) => setAuth(e instanceof ApiError ? "out" : "offline"));
-
-  const signedOut = () => {
-    setMe(null);
-    setAuth("out");
-  };
-
   useEffect(() => {
-    setUnauthorizedHandler(() => (hasUnsaved() ? setExpired(true) : signedOut()));
+    setUnauthorizedHandler(() => (hasUnsaved() ? setExpired(true) : setMe(null)));
     void checkSession();
   }, []);
 
@@ -90,11 +73,11 @@ export function App() {
   }, [auth, route.name]);
 
   let page;
-  if (route.name === "login") page = <Login onLogin={checkSession} />;
-  else if (route.name === "invite") page = <Lazy page={invitePage} props={{ onSignedIn: checkSession }} />;
+  if (route.name === "login") page = <Login />;
+  else if (route.name === "invite") page = <Lazy page={invitePage} props={{}} />;
   else if (auth === "offline") page = <Offline onRetry={() => void checkSession()} />;
   else if (auth !== "in") page = <div class="loading">Loading…</div>;
-  else if (route.name === "dashboard") page = <Dashboard onLogout={signedOut} />;
+  else if (route.name === "dashboard") page = <Dashboard />;
   else if (route.name === "item") page = <Lazy key={route.id} page={itemPage} props={{ id: route.id }} />;
   else if (route.name === "settings") page = <Lazy page={settingsPage} props={{ section: route.section }} />;
   else if (route.name === "device") page = <Lazy page={devicePage} props={{}} />;

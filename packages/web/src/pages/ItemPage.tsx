@@ -27,6 +27,7 @@ import { Missing } from "./Missing";
 type Pane = "preview" | "data";
 type Drawer = "files" | "history" | null;
 type Pop = "share" | "details" | null;
+type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
 // The side pane (Preview, Data) starts hidden; showing it sticks, per browser.
 const SIDE_KEY = "gunk.sidePane";
@@ -52,10 +53,12 @@ export function ItemPage({ id }: { id: string }) {
     if (isNew) history.replaceState(null, "", location.pathname);
     return isNew;
   });
-  const [meta, setMeta] = useState<OwnerItemMeta | null>(null);
-  const [access, setAccess] = useState<ResolvedAccess | null>(null);
+  // The item as `GET /api/items/:id` last said, its meta kept up to date by our own edits. Nothing that
+  // depends on what we may do (the editor, the controls) shows before it.
+  const [snap, setSnap] = useState<Snap | null>(null);
+  const meta = snap?.meta ?? null;
+  const setMeta = (m: OwnerItemMeta) => setSnap((s) => s && { ...s, meta: m });
   const me = useMe();
-  const [files, setFiles] = useState<FileEntry[]>([]);
   const [missing, setMissing] = useState(false);
   const [session, setSession] = useState<ItemSession | null>(null);
   const [root, setRoot] = useState<string | null>(null);
@@ -73,11 +76,7 @@ export function ItemPage({ id }: { id: string }) {
 
   const reload = () =>
     Api.get(id)
-      .then((r) => {
-        setMeta(r.item);
-        setAccess(r.access ?? null);
-        setFiles(r.files);
-      })
+      .then((r) => setSnap({ meta: r.item, access: r.access, files: r.files }))
       .catch((e) => {
         if (isGoneError(e)) setMissing(true);
         // A 401 is the app's to handle (login, or the session-expired banner).
@@ -127,17 +126,15 @@ export function ItemPage({ id }: { id: string }) {
   const onMeta = (m: OwnerItemMeta) => {
     const accessChanged = meta && m.accessVersion !== meta.accessVersion;
     setMeta(m);
-    // A share change bumps accessVersion, which retires our capability for HTTP,
-    // and may change what we may do here (a transfer): read both again.
-    if (accessChanged) {
-      void session?.cap.refresh().catch(() => {});
-      void reload();
-    }
+    // A share change may change what we may do here (a transfer): read it again. (It also
+    // fences our capability; the sockets' 4003 gets a fresh one, see Capability.onSocketClose.)
+    if (accessChanged) void reload();
   };
 
-  // Until the snapshot says otherwise, offer what an owner gets; the server decides anyway.
-  const write = access?.write ?? true;
-  const editMeta = access ? canEditMeta(access) : true;
+  const access = snap?.access ?? null;
+  const files = snap?.files ?? [];
+  const write = access?.write ?? false;
+  const editMeta = access ? canEditMeta(access) : false;
 
   const title = meta ? meta.title || "Untitled" : "…";
   const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
@@ -160,7 +157,7 @@ export function ItemPage({ id }: { id: string }) {
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
         {session && <Peers session={session} sock={session.json} />}
-        {meta && (
+        {snap && meta && access && (
           <div class="bar-actions">
             {!write && <span class="badge read-only">View only</span>}
             {editMeta && (
@@ -196,7 +193,7 @@ export function ItemPage({ id }: { id: string }) {
                 />
               }
             >
-              <SharePanel meta={meta} access={access ?? { role: "owner", write: true, member: true, accessVersion: meta.accessVersion }} onChange={onMeta} />
+              <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
             <Button
               variant="ghost"
@@ -246,8 +243,8 @@ export function ItemPage({ id }: { id: string }) {
             ) : (
               <div class="doc-title muted">…</div>
             )}
-            <p class="doc-stamp">{meta ? docStamp(meta, Date.now(), me?.legacy ? null : (me?.uid ?? null)) : "\u00a0"}</p>
-            {session ? (
+            <p class="doc-stamp">{meta ? docStamp(meta, Date.now(), me?.uid ?? null) : "\u00a0"}</p>
+            {session && snap ? (
               <Editor
                 key={write ? "w" : "r"}
                 session={session}

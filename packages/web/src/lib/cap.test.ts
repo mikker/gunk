@@ -41,11 +41,29 @@ test("a 404 from /open marks the capability gone, once, and stops it", async () 
   }
 });
 
-test("capRole: view reads; edit and owner write", async () => {
-  const { capRole } = await import("./cap");
-  expect(capRole("read")).toBe("read");
-  expect(capRole("view")).toBe("read");
-  expect(capRole("write")).toBe("write");
-  expect(capRole("edit")).toBe("write");
-  expect(capRole("owner")).toBe("write");
+test("onSocketClose: refresh on 4003, when stale, or after a few failures; else just retry", async () => {
+  const { Capability, FAILURES_BEFORE_REFRESH } = await import("./cap");
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    const body = { url: `http://h/c/cap${calls}/`, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), role: "write" };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as unknown as typeof fetch;
+  try {
+    const cap = new Capability("x");
+    // No capability yet: that's stale.
+    await cap.onSocketClose(1006, 1);
+    expect(calls).toBe(1);
+    expect(cap.wsUrl("_yjs")).toBe("ws://h/c/cap1/_yjs");
+    expect(cap.onSocketClose(1006, 1)).toBeNull();
+    expect(cap.onSocketClose(null, FAILURES_BEFORE_REFRESH - 1)).toBeNull();
+    await cap.onSocketClose(null, FAILURES_BEFORE_REFRESH);
+    await cap.onSocketClose(4003, 1);
+    expect(calls).toBe(3);
+    expect(cap.wsUrl("_ws")).toBe("ws://h/c/cap3/_ws");
+    cap.close();
+  } finally {
+    globalThis.fetch = real;
+  }
 });

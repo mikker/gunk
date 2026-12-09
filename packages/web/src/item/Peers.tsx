@@ -1,14 +1,16 @@
 // Who's here: editors from Yjs awareness, and everyone else (agents, apps,
-// guests) from `_ws` presence.
+// guests) from `_ws` presence. Each is coloured by their uid (identity.ts), as
+// their cursor is; someone without one by their actor.
 
+import { actorUserId } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import type { JsonSocket } from "../lib/jsonws";
-import { actorName, hueIndex, initials } from "../lib/format";
-import { PALETTE_SIZE } from "../lib/identity";
+import { actorName } from "../lib/format";
+import { Avatar } from "../ui/Avatar";
 import type { ItemSession } from "./session";
 import { useSocket } from "./useSocket";
 
-type Face = { key: string; name: string; color: number; you?: boolean };
+type Face = { key: string; name: string; id: string; you?: boolean };
 
 export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocket | null }) {
   const [, setN] = useState(0);
@@ -25,14 +27,9 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   const aw = session.provider?.awareness;
   if (aw) {
     aw.getStates().forEach((state, client) => {
-      const u = state.user as { name?: unknown; color?: unknown } | undefined;
+      const u = state.user as { name?: unknown; id?: unknown } | undefined;
       if (!u || typeof u.name !== "string") return;
-      faces.push({
-        key: `y${client}`,
-        name: u.name,
-        color: typeof u.color === "number" ? u.color % PALETTE_SIZE : 0,
-        you: client === session.doc.clientID,
-      });
+      faces.push({ key: `y${client}`, name: u.name, id: typeof u.id === "string" ? u.id : u.name, you: client === session.doc.clientID });
     });
   }
   // Web tabs show up through awareness already; list the rest.
@@ -40,7 +37,7 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
     if (p.state.via === "web") continue;
     // The server's name for a signed-in person beats what the client says it is.
     const name = p.name || (typeof p.state.name === "string" ? p.state.name : actorName(p.actor));
-    faces.push({ key: `j${p.id}`, name: `${name}${p.role === "view" ? ", viewing" : ""}`, color: hueIndex(p.actor, PALETTE_SIZE) });
+    faces.push({ key: `j${p.id}`, name: `${name}${p.role === "view" ? ", viewing" : ""}`, id: actorUserId(p.actor) ?? p.actor });
   }
   faces.sort((a, b) => Number(!!b.you) - Number(!!a.you));
 
@@ -48,9 +45,7 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   return (
     <div class="peers" aria-label={`${faces.length} here`}>
       {shown.map((f) => (
-        <span key={f.key} class={`avatar tc${f.color}${f.you ? " you" : ""}`} title={f.you ? `${f.name}, you` : f.name}>
-          {initials(f.name)}
-        </span>
+        <Avatar key={f.key} size="stack" name={f.name} id={f.id} title={f.you ? `${f.name}, you` : f.name} />
       ))}
       {faces.length > shown.length && <span class="avatar more">+{faces.length - shown.length}</span>}
     </div>

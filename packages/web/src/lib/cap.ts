@@ -1,21 +1,21 @@
 // The owner capability for an item (PLAN §4.2): `POST /api/items/:id/open` mints
 // a `/c/<cap>/` root valid for an hour. The editor's sockets, preview images and
-// file links all go through it, so it is refreshed ahead of expiry, after a share
-// change (which bumps accessVersion and fences HTTP), and on a failed reconnect.
+// file links all go through it, so it is refreshed ahead of expiry, and when a
+// socket says it no longer works (onSocketClose): a share change bumps
+// accessVersion, which fences HTTP and closes the sockets with 4003.
 
-import { ApiError, type Opened, openBest } from "./api";
+import { CLOSE, type CapabilityRole } from "@gunk/shared";
+import { ApiError, openBest } from "./api";
 import { isGoneError } from "./gone";
 
 /** Refresh this long before expiry; a short-lived capability, at 80% of its life. */
 export const REFRESH_AHEAD_MS = 5 * 60_000;
 const MIN_DELAY_MS = 5_000;
 
-export type CapState = { root: string; expiresAt: number; role: "read" | "write" };
+/** Sockets that failed to open this many times in a row ask for a fresh capability (or learn from `/open` the item is gone). */
+export const FAILURES_BEFORE_REFRESH = 3;
 
-/** "read"/"write" from older servers, or the Role a capability carries: view reads, edit and owner write. */
-export function capRole(role: Opened["role"]): "read" | "write" {
-  return role === "read" || role === "view" ? "read" : "write";
-}
+export type CapState = { root: string; expiresAt: number; role: CapabilityRole };
 
 export function refreshDelay(expiresAt: number, now: number = Date.now()): number {
   const left = expiresAt - now;
@@ -47,6 +47,25 @@ export class Capability {
     return this.state?.root ?? null;
   }
 
+  /** The socket URL for `name` under the current capability (after ensure). */
+  wsUrl(name: string): string {
+    if (!this.state) throw new Error("no capability yet");
+    return wsUrl(this.state.root, name);
+  }
+
+  /**
+   * The one rule for a socket that closed (or never opened) after `attempts`
+   * tries in a row: mint a fresh capability when the server fenced this one
+   * (4003: expired, or a share change), when it is about to expire, or after a
+   * few failures (a socket refused at the upgrade closes with 1006; `/open`
+   * then says whether the item is gone). Returns the refresh, or null: just retry.
+   */
+  onSocketClose(code: number | null, attempts: number): Promise<CapState> | null {
+    const stale = !this.state || isStale(this.state.expiresAt);
+    if (code !== CLOSE.forbidden && !stale && attempts < FAILURES_BEFORE_REFRESH) return null;
+    return this.refresh();
+  }
+
   onChange(f: (s: CapState) => void): () => void {
     this.listeners.add(f);
     return () => void this.listeners.delete(f);
@@ -65,7 +84,7 @@ export class Capability {
     // A viewer can't open a write capability; openBest falls back to read.
     this.inflight = openBest(this.itemId)
       .then((r) => {
-        const s: CapState = { root: r.url, expiresAt: Date.parse(r.expiresAt), role: capRole(r.role) };
+        const s: CapState = { root: r.url, expiresAt: Date.parse(r.expiresAt), role: r.role };
         this.state = s;
         this.schedule();
         for (const l of this.listeners) l(s);

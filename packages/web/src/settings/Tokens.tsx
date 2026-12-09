@@ -1,7 +1,7 @@
 // API tokens: yours, and team service tokens for teams you own (PLAN-AUTH §4.1).
 // Admins can list everyone's. The plaintext shows once, at creation.
 
-import type { ApiTokenRecord, TokenScope, UserRecord } from "@gunk/shared";
+import type { ApiTokenRecord, TokenScope, UserSummary } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { relativeTime } from "../lib/format";
@@ -17,8 +17,8 @@ export function Tokens() {
   const me = useMe()!;
   const [all, setAll] = useState(false);
   const { data: tokens, reload } = useLoad(() => Api.tokens(all), [] as ApiTokenRecord[], [all]);
-  const teams = useTeams(!me.legacy);
-  const { data: users } = useLoad(() => (all ? Api.users() : Promise.resolve([])), [] as UserRecord[], [all]);
+  const teams = useTeams();
+  const { data: users } = useLoad(() => (all ? Api.users() : Promise.resolve([])), [] as UserSummary[], [all]);
   const userName = (id: string) => users?.find((u) => u.id === id)?.name ?? "someone";
   const [revealed, setRevealed] = useState<string | null>(null);
   const teamName = (id: string) => teams?.find((t) => t.id === id)?.name ?? "a team";
@@ -46,7 +46,7 @@ export function Tokens() {
       <Section
         title="Tokens"
         actions={
-          me.admin && !me.legacy ? (
+          me.admin ? (
             <label class="set-toggle">
               <input type="checkbox" checked={all} onChange={(e) => setAll(e.currentTarget.checked)} />
               Everyone's
@@ -87,7 +87,7 @@ export function Tokens() {
 
 function NewToken({ onCreated }: { onCreated: (token: string) => void }) {
   const me = useMe()!;
-  const teams = useTeams(!me.legacy);
+  const teams = useTeams();
   const [name, setName] = useState("");
   const [scope, setScope] = useState<TokenScope>("rw");
   const [team, setTeam] = useState("");
