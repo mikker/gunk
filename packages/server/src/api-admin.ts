@@ -22,7 +22,6 @@
 
 import {
   type ApiRoute,
-  expiresAtFromTtl,
   GunkError,
   hashInviteSecret,
   type InviteRecord,
@@ -31,7 +30,6 @@ import {
   mintInvite,
   normalizeEmail,
   type OrgSettings,
-  parseTtl,
   type Principal,
   type TeamRecord,
   type TeamRole,
@@ -39,7 +37,14 @@ import {
   type UserRole,
 } from "@gunk/shared";
 import { type Ctx, indexStub, json, readJsonObject, unwrap } from "./context";
-import { type Authed, requireAdmin, requireUser } from "./principals";
+import { expiresAtField, oneOf, optionalOneOf, parseTtlField, str, teamRefField } from "./fields";
+import { actsAsAdmin, type Authed, requireAdmin, requireUser } from "./principals";
+
+const USER_ROLES = ["admin", "member"] as const satisfies readonly UserRole[];
+const TEAM_ROLES = ["owner", "member"] as const satisfies readonly TeamRole[];
+const TOKEN_SCOPES = ["admin", "rw", "ro"] as const satisfies readonly TokenScope[];
+/** The longest an invite link may live. */
+const INVITE_MAX_TTL_MS = 30 * 86_400_000;
 
 type AdminRoute = Extract<
   ApiRoute,
@@ -53,7 +58,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
     // Users
     case "users.list": {
       const users = await index.listUsers();
-      if (p.admin && p.scope === "admin") return json({ users });
+      if (actsAsAdmin(p)) return json({ users });
       return json({ users: users.map(({ id, name, email, role, status }) => ({ id, name, email, role, status })) });
     }
     case "user.patch": {
@@ -62,7 +67,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const patch: Parameters<typeof index.updateUser>[1] = {};
       if (b.name !== undefined) patch.name = str(b.name, "name");
       if (b.email !== undefined) patch.email = b.email === null ? null : normalizeEmail(str(b.email, "email"));
-      if (b.role !== undefined) patch.role = oneOf(b.role, ["admin", "member"] as const, "role");
+      if (b.role !== undefined) patch.role = oneOf(b.role, USER_ROLES, "role");
       if (b.status !== undefined) patch.status = oneOf(b.status, ["active", "disabled"] as const, "status");
       if (b.revokeSessions !== undefined) patch.revokeSessions = b.revokeSessions === true;
       const user = unwrap(await index.updateUser(route.user, patch));
@@ -86,7 +91,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
 
     // Invites
     case "invites.list": {
-      if (p.admin && p.scope === "admin") return json({ invites: await index.listInvites({}) });
+      if (actsAsAdmin(p)) return json({ invites: await index.listInvites({}) });
       const owned = ownedTeams(p);
       if (owned.length === 0) throw new GunkError("forbidden", "only admins and team owners can see invites");
       const lists = await Promise.all(owned.map((teamId) => index.listInvites({ teamId })));
@@ -96,27 +101,21 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const uid = requireUser(p);
       const b = await readJsonObject(c.request);
       const email = b.email === undefined || b.email === null || b.email === "" ? null : normalizeEmail(str(b.email, "email"));
-      const role: UserRole = b.role === undefined ? "member" : oneOf(b.role, ["admin", "member"] as const, "role");
-      const teamRef = b.teamId ?? b.team;
-      const team = teamRef === undefined || teamRef === null ? null : await liveTeam(c, str(teamRef, "team"));
-      const teamRole: TeamRole | null = team ? (b.teamRole === undefined ? "member" : oneOf(b.teamRole, ["owner", "member"] as const, "teamRole")) : null;
-      const isAdmin = p.admin && p.scope === "admin";
-      if (!isAdmin) {
+      const role: UserRole = optionalOneOf(b.role, USER_ROLES, "role") ?? "member";
+      const teamRef = teamRefField(b);
+      const team = teamRef ? await liveTeam(c, teamRef) : null;
+      const teamRole: TeamRole | null = team ? (optionalOneOf(b.teamRole, TEAM_ROLES, "teamRole") ?? "member") : null;
+      if (!actsAsAdmin(p)) {
         if (!team || p.teams[team.id] !== "owner") throw new GunkError("forbidden", "only admins, or team owners for their team, can invite");
         if (role !== "member") throw new GunkError("forbidden", "only admins can invite admins");
       }
-      let ttlMs: number = LIMITS.inviteTtlMs;
-      if (b.ttl !== undefined) {
-        const ms = typeof b.ttl === "string" ? parseTtl(b.ttl, 30 * 24 * 3600 * 1000) : null;
-        if (ms === null) throw new GunkError("bad_request", "ttl must look like 2h, 7d or 4w (at most 30d)");
-        ttlMs = ms;
-      }
+      const ttlMs = parseTtlField(b.ttl, INVITE_MAX_TTL_MS) ?? LIMITS.inviteTtlMs;
       return inviteResponse(c, { kind: "join", email, userId: null, role, teamId: team?.id ?? null, teamRole, createdBy: uid, ttlMs });
     }
     case "invite.delete": {
       const inv = await index.getInvite(route.invite);
       if (!inv) throw new GunkError("not_found", "no such invite");
-      if (!(p.admin && p.scope === "admin") && !(inv.teamId && p.teams[inv.teamId] === "owner")) {
+      if (!actsAsAdmin(p) && !(inv.teamId && p.teams[inv.teamId] === "owner")) {
         throw new GunkError("forbidden", "only admins, or owners of the invite's team, can revoke it");
       }
       return json(unwrap(await index.revokeInvite(route.invite)));
@@ -127,7 +126,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       return json({ teams: await index.listTeams({ archived: c.url.searchParams.get("archived") === "1" }) });
     case "teams.create": {
       const uid = requireUser(p);
-      if (!(p.admin && p.scope === "admin")) {
+      if (!actsAsAdmin(p)) {
         const settings = await index.getSettings();
         if (!settings.membersCreateTeams) throw new GunkError("forbidden", "only admins can create teams");
       }
@@ -164,7 +163,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       }
       requireTeamOwner(p, team.id);
       const b = await readJsonObject(c.request);
-      const role: TeamRole = b.role === undefined ? "member" : oneOf(b.role, ["owner", "member"] as const, "role");
+      const role: TeamRole = optionalOneOf(b.role, TEAM_ROLES, "role") ?? "member";
       const member = unwrap(await index.setMember(team.id, route.user, role));
       c.state.principals.forget(route.user);
       return json({ member });
@@ -196,20 +195,16 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const uid = requireUser(p);
       const b = await readJsonObject(c.request);
       if (typeof b.name !== "string") throw new GunkError("bad_request", "name is required");
-      const scope: TokenScope = b.scope === undefined ? "rw" : oneOf(b.scope, ["admin", "rw", "ro"] as const, "scope");
-      const teamRef = b.teamId ?? b.team;
-      const team = teamRef === undefined || teamRef === null ? null : await liveTeam(c, str(teamRef, "team"));
+      const scope: TokenScope = optionalOneOf(b.scope, TOKEN_SCOPES, "scope") ?? "rw";
+      const teamRef = teamRefField(b);
+      const team = teamRef ? await liveTeam(c, teamRef) : null;
       if (team) {
         requireTeamOwner(p, team.id);
         if (scope === "admin") throw new GunkError("bad_request", "a team token can't have admin scope");
-      } else if (scope === "admin" && !(p.admin && p.scope === "admin")) {
+      } else if (scope === "admin" && !actsAsAdmin(p)) {
         throw new GunkError("forbidden", "only admins can create admin tokens");
       }
-      let expiresAt: string | null = null;
-      if (b.ttl !== undefined && b.ttl !== null) {
-        expiresAt = typeof b.ttl === "string" ? expiresAtFromTtl(b.ttl) : null;
-        if (!expiresAt) throw new GunkError("bad_request", "ttl must look like 30m, 2h, 7d or 4w (at most 365d)");
-      }
+      const expiresAt = expiresAtField(b.ttl);
       const created = unwrap(
         await index.createToken({ name: b.name, scope, userId: team ? null : uid, teamId: team?.id ?? null, createdBy: uid, expiresAt }),
       );
@@ -219,7 +214,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const uid = requireUser(p);
       const record = await index.getToken(route.tokenId);
       const mine = record && (record.userId === uid || (record.teamId !== null && p.teams[record.teamId] === "owner"));
-      if (!record || (!mine && !(p.admin && p.scope === "admin"))) throw new GunkError("not_found", "no such token");
+      if (!record || (!mine && !actsAsAdmin(p))) throw new GunkError("not_found", "no such token");
       const r = unwrap(await index.deleteToken(route.tokenId));
       c.state.tokens.forget(route.tokenId);
       return json(r);
@@ -234,7 +229,7 @@ function ownedTeams(p: Principal): string[] {
 }
 
 function requireTeamOwner(p: Principal, teamId: string): void {
-  if (p.admin && p.scope === "admin") return;
+  if (actsAsAdmin(p)) return;
   if (p.uid !== null && p.teams[teamId] === "owner") return;
   throw new GunkError("forbidden", "only the team's owners (or an admin) can do this");
 }
@@ -272,14 +267,4 @@ async function inviteResponse(
   );
   // The secret rides in the fragment, so it never reaches logs or a Referer. Shown once.
   return json({ invite, url: `${c.origin}/_/invite#${code}` }, 201);
-}
-
-function str(v: unknown, field: string): string {
-  if (typeof v !== "string") throw new GunkError("bad_request", `${field} must be a string`);
-  return v;
-}
-
-function oneOf<T extends string>(v: unknown, options: readonly T[], field: string): T {
-  if (typeof v === "string" && (options as readonly string[]).includes(v)) return v as T;
-  throw new GunkError("bad_request", `${field} must be ${options.map((o) => JSON.stringify(o)).join(" or ")}`);
 }

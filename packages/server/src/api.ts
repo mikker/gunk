@@ -32,18 +32,15 @@ import {
   capRoot,
   type CapabilityRole,
   type CreateItemInput,
-  expiresAtFromTtl,
   isJson,
   isValidSlug,
   type Json,
-  type LinkAccess,
   LIMITS,
   linkRoot,
   type ListQuery,
   looksLikeId,
   type MetaPatch,
   mintId,
-  parseTtl,
   rpcErrorResponse,
   type ShareTokens,
   signCapability,
@@ -53,7 +50,6 @@ import {
   type ItemFetchTarget,
   isUserId,
   type ItemDORpc,
-  type MemberAccess,
   type Principal,
   type ShareInput,
 } from "@gunk/shared";
@@ -74,9 +70,14 @@ import {
 import { type Ctx, indexStub, itemStub, json, readJsonObject, unwrap } from "./context";
 import { deleteFile, putFile } from "./files";
 import { withPrivateCache } from "./headers";
+import { expiresAtField, oneOf, optionalOneOf, parseLinkAccess, parseMemberAccess, parseTtlField, teamRefField } from "./fields";
 import { maxJsonBodyBytes } from "./limits";
 import { githubCallback, githubStart } from "./oauth";
 import { actsAsAdmin, authenticate, type Authed, grantOf, viewerOf } from "./principals";
+
+const LIST_SCOPES = ["visible", "mine", "team", "org", "all"] as const satisfies readonly NonNullable<ListQuery["scope"]>[];
+const ROTATE = ["view", "edit", "both"] as const satisfies readonly NonNullable<ShareInput["rotate"]>[];
+const CAP_ROLES = ["read", "write"] as const satisfies readonly CapabilityRole[];
 
 export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   switch (route.name) {
@@ -206,7 +207,7 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
   const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess") ?? "none";
   if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
   const pinned = b.pinned === true;
-  const expiresAt = parseTtlField(b.ttl);
+  const expiresAt = expiresAtField(b.ttl);
   if (pinned && expiresAt) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
   if (b.body !== undefined && typeof b.body !== "string") throw new GunkError("bad_request", "body must be a string");
   if (b.data !== undefined && !isJson(b.data)) throw new GunkError("bad_request", "data must be JSON");
@@ -223,7 +224,7 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
     linkAccess,
     ...access,
     pinned,
-    expiresAt: expiresAt ?? null,
+    expiresAt,
     by: a.by,
     ...(b.body !== undefined ? { body: b.body as string } : {}),
     ...(b.data !== undefined ? { data: b.data as Json } : {}),
@@ -243,39 +244,31 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
  * Who owns a new item and who else gets it (PLAN-AUTH §4.1). A team token
  * always creates team-owned items in its team; a user owns what they create,
  * optionally filed in a team they belong to (admins: any team). Defaults:
- * teamAccess "write" with a team, orgAccess from the settings.
+ * teamAccess "write" with a team ("none" without), orgAccess from the
+ * settings. ItemDO refuses what breaks the ownership rules (ownershipProblem).
  */
 async function createAccess(
   c: Ctx,
   p: Principal,
   b: Record<string, unknown>,
 ): Promise<Pick<CreateItemInput, "ownerId" | "teamId" | "teamAccess" | "orgAccess">> {
-  const teamRef = b.teamId ?? b.team;
-  if (teamRef !== undefined && teamRef !== null && typeof teamRef !== "string") throw new GunkError("bad_request", "team must be a team ID or slug");
-  let teamAccess = parseMemberAccess(b.teamAccess, "teamAccess");
-  let orgAccess = parseMemberAccess(b.orgAccess, "orgAccess");
+  const teamRef = teamRefField(b);
+  const teamAccess = parseMemberAccess(b.teamAccess, "teamAccess");
+  const orgAccess = parseMemberAccess(b.orgAccess, "orgAccess") ?? (await indexStub(c.env).getSettings()).defaultOrgAccess;
   let teamId: string | null = null;
-  let ownerId: string | null = p.uid;
   if (p.uid === null) {
     // A team service token: its one team, while it is live (checked fresh, not from the token cache).
     teamId = Object.keys(p.teams)[0]!;
-    const team = await liveTeam(c, typeof teamRef === "string" && teamRef !== "" ? teamRef : teamId);
+    const team = await liveTeam(c, teamRef ?? teamId);
     if (team.id !== teamId) throw new GunkError("forbidden", "a team token creates items in its own team only");
     // Its items are team-owned: with no team access nobody but an admin could reach them.
     if (teamAccess === "none") throw new GunkError("bad_request", 'a team token\'s items need teamAccess "read" or "write"');
-  } else if (typeof teamRef === "string" && teamRef !== "") {
+  } else if (teamRef) {
     const team = await liveTeam(c, teamRef);
     if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you're not a member of that team");
     teamId = team.id;
   }
-  if (teamId === null) {
-    if (teamAccess !== undefined && teamAccess !== "none") throw new GunkError("bad_request", "teamAccess needs a team");
-    teamAccess = "none";
-  }
-  teamAccess ??= "write";
-  orgAccess ??= (await indexStub(c.env).getSettings()).defaultOrgAccess;
-  if (p.uid === null) ownerId = null;
-  return { ownerId, teamId, teamAccess, orgAccess };
+  return { ownerId: p.uid, teamId, teamAccess: teamAccess ?? (teamId === null ? "none" : "write"), orgAccess };
 }
 
 async function listItems(c: Ctx, a: Authed): Promise<Response> {
@@ -294,11 +287,8 @@ async function listItems(c: Ctx, a: Authed): Promise<Response> {
   }
   const scope = q.get("scope");
   if (scope !== null) {
-    if (scope !== "visible" && scope !== "mine" && scope !== "team" && scope !== "org" && scope !== "all") {
-      throw new GunkError("bad_request", "scope must be visible, mine, team, org or all");
-    }
-    if (scope === "all" && !actsAsAdmin(a.p)) throw new GunkError("forbidden", "only admins can list every item");
-    query.scope = scope;
+    query.scope = oneOf(scope, LIST_SCOPES, "scope");
+    if (query.scope === "all" && !actsAsAdmin(a.p)) throw new GunkError("forbidden", "only admins can list every item");
   }
   const team = q.get("team");
   if (team) query.team = team;
@@ -325,19 +315,15 @@ async function shareItem(c: Ctx, item: ItemDORpc, caller: Caller, a: Authed): Pr
   const input: ShareInput = {};
   const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess");
   if (linkAccess) input.linkAccess = linkAccess;
-  const rotate = b.rotate;
-  if (rotate !== undefined) {
-    if (rotate !== "view" && rotate !== "edit" && rotate !== "both") throw new GunkError("bad_request", 'rotate must be "view", "edit" or "both"');
-    input.rotate = rotate;
-  }
+  const rotate = optionalOneOf(b.rotate, ROTATE, "rotate");
+  if (rotate) input.rotate = rotate;
   const teamAccess = parseMemberAccess(b.teamAccess, "teamAccess");
   if (teamAccess) input.teamAccess = teamAccess;
   const orgAccess = parseMemberAccess(b.orgAccess, "orgAccess");
   if (orgAccess) input.orgAccess = orgAccess;
-  const teamRef = b.teamId !== undefined ? b.teamId : b.team;
+  const teamRef = teamRefField(b);
   if (teamRef === null) input.teamId = null;
   else if (teamRef !== undefined) {
-    if (typeof teamRef !== "string") throw new GunkError("bad_request", "team must be a team ID or slug, or null");
     const team = await liveTeam(c, teamRef);
     if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you can only move items into teams you belong to");
     input.teamId = team.id;
@@ -367,7 +353,7 @@ async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> 
   }
   if (b.ttl !== undefined) {
     if (b.pinned === true && b.ttl !== null) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
-    patch.expiresAt = b.ttl === null ? null : parseTtlField(b.ttl)!;
+    patch.expiresAt = expiresAtField(b.ttl);
   }
   const item = itemStub(c.env, id);
   if (b.slug === undefined) return json({ item: unwrap(await item.patchMeta(caller, patch)) });
@@ -391,23 +377,15 @@ async function openItem(c: Ctx, id: string, caller: Caller, a: Authed): Promise<
   const { p } = a;
   const b = await readJsonObject(c.request);
   const canWrite = p.scope !== "ro";
-  let role: CapabilityRole;
-  if (b.role === undefined) role = canWrite ? "write" : "read";
-  else if (b.role === "read" || b.role === "write") role = b.role;
-  else throw new GunkError("bad_request", 'role must be "read" or "write"');
+  const role: CapabilityRole = optionalOneOf(b.role, CAP_ROLES, "role") ?? (canWrite ? "write" : "read");
   if (role === "write" && !canWrite) throw new GunkError("read_only", "a read-only token can only open read capabilities");
-  let ttlMs: number = LIMITS.ownerCapTtlMs;
-  if (b.ttl !== undefined) {
-    const ms = typeof b.ttl === "string" ? parseTtl(b.ttl, LIMITS.ownerCapMaxTtlMs) : null;
-    if (ms === null) throw new GunkError("bad_request", "ttl must look like 30m, 2h or 7d (at most 30d)");
-    ttlMs = ms;
-  }
+  const asked = parseTtlField(b.ttl, LIMITS.ownerCapMaxTtlMs) ?? LIMITS.ownerCapTtlMs;
   if (p.uid === null) throw new GunkError("forbidden", "a team token can't open capabilities");
   const item = itemStub(c.env, id);
   const opened = unwrap(await item.openCapability(caller, role));
   // A cap whose role came from team or org access lives at most memberCapMaxTtlMs (PLAN-AUTH §3.3):
   // membership changes don't fence caps. Only the owner's and admins' may live longer.
-  ttlMs = Math.min(ttlMs, capMaxTtlMs(opened.rule));
+  const ttlMs = Math.min(asked, capMaxTtlMs(opened.rule));
   const e = Math.floor((Date.now() + ttlMs) / 1000);
   const cap = await signCapability(await c.key(), { i: id, r: opened.role, v: opened.accessVersion, e, u: p.uid });
   return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
@@ -455,23 +433,4 @@ function parseSlug(v: unknown): string | undefined {
     throw new GunkError("bad_request", "slug must be 1-64 chars of [a-z0-9-], not starting or ending with -");
   }
   return v;
-}
-
-function parseLinkAccess(v: unknown, field: string): LinkAccess | undefined {
-  if (v === undefined) return undefined;
-  if (v === "none" || v === "read" || v === "write") return v;
-  throw new GunkError("bad_request", `${field} must be "none", "read" or "write"`);
-}
-
-function parseMemberAccess(v: unknown, field: string): MemberAccess | undefined {
-  if (v === undefined) return undefined;
-  if (v === "none" || v === "read" || v === "write") return v;
-  throw new GunkError("bad_request", `${field} must be "none", "read" or "write"`);
-}
-
-function parseTtlField(v: unknown): string | undefined {
-  if (v === undefined || v === null) return undefined;
-  const at = typeof v === "string" ? expiresAtFromTtl(v) : null;
-  if (!at) throw new GunkError("bad_request", "ttl must look like 30m, 2h, 7d or 4w (at most 365d)");
-  return at;
 }
