@@ -103,15 +103,8 @@ export async function authenticate(c: Ctx): Promise<Authed> {
     if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
     const record = await sessionRecord(c, s.u, s.v);
     if (record) {
-      const p: Principal = {
-        uid: record.user.id,
-        name: record.user.name,
-        admin: record.user.role === "admin",
-        teams: record.teams,
-        scope: record.user.role === "admin" ? "admin" : "rw",
-        via: "session",
-      };
-      return { p, by: named(attribution(userActor(p.uid!), c.request, "web"), p.name) };
+      const p = principalFrom(record, "admin", "session");
+      return { p, by: named(attribution(userActor(record.user.id), c.request, "web"), p.name) };
     }
   }
   throw new GunkError("unauthorized", "authentication required");
@@ -156,20 +149,27 @@ async function fromBearer(c: Ctx, m: BearerMatch): Promise<Authed | null> {
   }
   const record = r.userId ? await c.state.principals.get(r.userId, index) : null;
   if (!record) return null; // unknown or disabled user: every token of theirs stops (within principalCacheMs)
+  const p = principalFrom(record, r.scope, "token", r.id);
+  // Tokens from before PLAN-AUTH keep their actor (token:<name>); a name only goes with a person's actor.
+  const by = attribution(r.actor, c.request);
+  return { p, by: r.actor === userActor(record.user.id) ? named(by, p.name) : by };
+}
+
+/**
+ * A person's principal. Admin scope works only while the user is an admin
+ * (§2.1): asked for by anyone else, it is rw. A session asks for "admin".
+ */
+export function principalFrom(record: PrincipalRecord, scope: TokenScope, via: Principal["via"], tokenId?: string): Principal {
   const admin = record.user.role === "admin";
-  const p: Principal = {
+  return {
     uid: record.user.id,
     name: record.user.name,
     admin,
     teams: record.teams,
-    // Admin scope works only while the user is an admin (§2.1).
-    scope: r.scope === "admin" && !admin ? "rw" : r.scope,
-    via: "token",
-    tokenId: r.id,
+    scope: scope === "admin" && !admin ? "rw" : scope,
+    via,
+    ...(tokenId ? { tokenId } : {}),
   };
-  // Tokens from before PLAN-AUTH keep their actor (token:<name>); a name only goes with a person's actor.
-  const by = attribution(r.actor, c.request);
-  return { p, by: r.actor === userActor(record.user.id) ? named(by, p.name) : by };
 }
 
 function named(by: Attribution, name: string): Attribution {

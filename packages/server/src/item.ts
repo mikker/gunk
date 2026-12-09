@@ -64,6 +64,16 @@ export const INDEX_EDIT_PUSH_MS = 5_000;
 /** The meta fields whose change bumps accessVersion (PLAN-AUTH A5). */
 const ACCESS_FIELDS = ["linkAccess", "viewTokenGen", "editTokenGen", "ownerId", "teamId", "teamAccess", "orgAccess"] as const satisfies readonly (keyof ItemMeta)[];
 
+/**
+ * Why an item's ownership is invalid, or null: a team-owned item (no owner)
+ * needs a team, and without a team there is no team access.
+ */
+export function ownershipProblem(m: Pick<ItemMeta, "ownerId" | "teamId" | "teamAccess">): string | null {
+  if (m.ownerId === null && m.teamId === null) return "a team-owned item needs a team";
+  if (m.teamId === null && m.teamAccess !== "none") return "teamAccess needs a team";
+  return null;
+}
+
 type YStats = { snapshotBytes: number; rows: number; bytes: number };
 
 export class Item {
@@ -196,8 +206,8 @@ export class Item {
     const dataJson = JSON.stringify(data);
     if (utf8ByteLength(dataJson) > this.limits.dataBytes) return err("too_large", "data is over the size limit");
 
-    if (input.ownerId === null && input.teamId === null) return err("bad_request", "a team-owned item needs a team");
-    if (input.teamId === null && input.teamAccess !== "none") return err("bad_request", "teamAccess needs a team");
+    const problem = ownershipProblem(input);
+    if (problem) return err("bad_request", problem);
 
     const iso = new Date(now).toISOString();
     const meta: ItemMeta = {
@@ -272,8 +282,7 @@ export class Item {
   /**
    * One sharing change (links, rotation, owner, team, team and org access), one
    * accessVersion bump. Returns the new meta and whether access changed (the
-   * caller fences sockets). bad_request when the result would break the
-   * invariants: ownerId null needs a team; no team means teamAccess "none".
+   * caller fences sockets). bad_request when the result breaks ownershipProblem.
    */
   share(by: Attribution, input: ShareInput, now: number): RpcResult<{ meta: ItemMeta; accessChanged: boolean }> {
     const meta = this.meta()!;
@@ -288,8 +297,8 @@ export class Item {
     }
     if (input.teamAccess !== undefined) next.teamAccess = input.teamAccess;
     if (input.orgAccess !== undefined) next.orgAccess = input.orgAccess;
-    if (next.ownerId === null && next.teamId === null) return err("bad_request", "a team-owned item needs a team");
-    if (next.teamId === null && next.teamAccess !== "none") return err("bad_request", "teamAccess needs a team");
+    const problem = ownershipProblem(next);
+    if (problem) return err("bad_request", problem);
     const accessChanged = ACCESS_FIELDS.some((f) => next[f] !== meta[f]);
     if (!accessChanged) return ok({ meta, accessChanged });
     next.accessVersion += 1;
@@ -324,7 +333,7 @@ export class Item {
     for (const u of updates) Y.applyUpdate(doc, u);
     this.ystats = { snapshotBytes: snapshot.byteLength, rows: updates.length, bytes: updates.reduce((n, u) => n + u.byteLength, 0) };
     doc.on("update", (update: Uint8Array, origin: unknown) => this.onYUpdate(update, origin));
-    bodyText(doc).observe((event) => this.out.textDelta(fromYDelta(event.delta as never), this.by?.actor ?? "owner"));
+    bodyText(doc).observe((event) => this.out.textDelta(fromYDelta(event.delta as never), (this.by ?? this.meta()!.updatedBy).actor));
     this.ydoc = doc;
     return doc;
   }

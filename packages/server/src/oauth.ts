@@ -27,7 +27,7 @@ import {
   timingSafeEqual,
   verifyOAuthState,
 } from "@gunk/shared";
-import { signIn } from "./api-auth";
+import { startSession } from "./api-auth";
 import { isHttps } from "./auth";
 import { type Ctx, indexStub } from "./context";
 import { sessionUserId } from "./principals";
@@ -141,8 +141,8 @@ export async function githubCallback(c: Ctx): Promise<Response> {
     const profile = await fetchProfile(cfg, code, state.pv, redirectUri(c), settings.allowedGithubOrgs);
     const uid = await resolveUser(c, state, profile, settings);
     if (state.m === "link") return redirect(state.r, [clear]);
-    const res = await signIn(c, uid, "session");
-    return redirect(state.r, [clear, res.headers.get("Set-Cookie")!]);
+    const { cookie } = await startSession(c, uid);
+    return redirect(state.r, [clear, cookie]);
   } catch (e) {
     if (e instanceof OAuthFailure) return fail(e.reason);
     if (e instanceof GunkError && e.code === "forbidden") return fail("disabled");

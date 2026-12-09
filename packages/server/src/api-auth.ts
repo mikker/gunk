@@ -27,7 +27,6 @@ import {
   hashDeviceCode,
   hashInviteSecret,
   hashPassword,
-  type IndexDORpc,
   LEGACY_OWNER_ID,
   LIMITS,
   mintDeviceCode,
@@ -36,17 +35,17 @@ import {
   normalizeUserCode,
   parseInviteCode,
   passwordProblem,
-  type Principal,
   type PrincipalRecord,
   type SessionInfo,
   sessionClearCookie,
   sessionSetCookie,
   signSession,
+  userActor,
   verifyPassword,
 } from "@gunk/shared";
 import { clientIp, isHttps, loginOriginProblem, sameSecret } from "./auth";
 import { type Ctx, indexStub, json, readJsonObject, unwrap } from "./context";
-import { authenticate, type Authed, maybeAuthenticate, requireUser } from "./principals";
+import { actsAsAdmin, authenticate, type Authed, maybeAuthenticate, principalFrom, requireUser } from "./principals";
 
 /** The device flow's poll interval, seconds (PLAN-AUTH §2.6). */
 export const DEVICE_POLL_INTERVAL = 5;
@@ -55,7 +54,7 @@ export const DEVICE_POLL_INTERVAL = 5;
 // Session
 
 /** Who the caller is: the principal, the user record and their teams. */
-export async function sessionInfo(c: Ctx, a: Authed, via: Principal["via"] = a.p.via): Promise<SessionInfo> {
+async function sessionInfo(c: Ctx, a: Authed): Promise<SessionInfo> {
   const index = indexStub(c.env);
   const [record, teams] = await Promise.all([
     a.p.uid ? c.state.principals.get(a.p.uid, () => index) : Promise.resolve(null),
@@ -68,7 +67,7 @@ export async function sessionInfo(c: Ctx, a: Authed, via: Principal["via"] = a.p
     teams: teams.filter((t) => a.p.teams[t.id]).map((t) => ({ id: t.id, slug: t.slug, name: t.name, role: a.p.teams[t.id]! })),
     admin: a.p.admin,
     scope: a.p.scope,
-    via,
+    via: a.p.via,
   };
 }
 
@@ -93,27 +92,28 @@ async function sessionCookie(c: Ctx, record: PrincipalRecord): Promise<string> {
   return sessionSetCookie(value, { secure: isHttps(c.origin), maxAgeSeconds: LIMITS.sessionTtlMs / 1000 });
 }
 
-/** Signs `uid` in: a cookie for their current session version, last_login_at, and the SessionInfo body. */
-export async function signIn(c: Ctx, uid: string, via: Principal["via"]): Promise<Response> {
+/**
+ * Starts a session for `uid`: their current record (forbidden when disabled),
+ * last_login_at, and the `Set-Cookie` for it.
+ */
+export async function startSession(c: Ctx, uid: string): Promise<{ record: PrincipalRecord; cookie: string }> {
   const index = indexStub(c.env);
   const record = await c.state.principals.get(uid, () => index, { fresh: true });
   if (!record) throw new GunkError("forbidden", "this account is disabled");
   c.exec.waitUntil(index.updateUser(uid, { lastLoginAt: new Date().toISOString() }).catch(() => {}));
-  const p: Principal = {
-    uid,
-    name: record.user.name,
-    admin: record.user.role === "admin",
-    teams: record.teams,
-    scope: record.user.role === "admin" ? "admin" : "rw",
-    via: "session",
-  };
-  const info = await sessionInfo(c, { p, by: { actor: `user:${uid}`, name: p.name } }, via);
-  return json(info, 200, { "Set-Cookie": await sessionCookie(c, record) });
+  return { record, cookie: await sessionCookie(c, record) };
+}
+
+/** Signs `uid` in: startSession, answered with the SessionInfo of the new session. */
+async function signIn(c: Ctx, uid: string, via: "session" | "legacy_password"): Promise<Response> {
+  const { record, cookie } = await startSession(c, uid);
+  const p = principalFrom(record, "admin", via);
+  const info = await sessionInfo(c, { p, by: { actor: userActor(uid), name: p.name } });
+  return json(info, 200, { "Set-Cookie": cookie });
 }
 
 export async function sessionLogout(c: Ctx): Promise<Response> {
-  const problem = loginOriginProblem(c.request, c.origin);
-  if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
+  publicOriginCheck(c);
   if (c.url.searchParams.get("all") === "1") {
     const a = await authenticate(c);
     const uid = requireUser(a.p);
@@ -146,7 +146,7 @@ export async function login(c: Ctx): Promise<Response> {
   if (typeof password !== "string") throw new GunkError("bad_request", "password is required");
   if (email !== undefined && (typeof email !== "string" || !email.trim())) throw new GunkError("bad_request", "email must be a string");
   const index = indexStub(c.env);
-  type Outcome = { uid: string; via: Principal["via"] } | "wrong" | "disabled";
+  type Outcome = { uid: string; via: "session" | "legacy_password" } | "wrong" | "disabled";
   const outcome = await c.state.logins.attempt(clientIp(c.request), async (): Promise<Outcome> => {
     if (typeof email === "string") {
       const found = await index.loginLookup(normalizeEmail(email));
@@ -263,7 +263,7 @@ export async function deviceToken(c: Ctx): Promise<Response> {
 
 /** Throws forbidden unless the request came with a browser session (not a bearer token). */
 function requireCookieSession(a: Authed, what: string): void {
-  if (a.p.via !== "session" && a.p.via !== "legacy_password") throw new GunkError("forbidden", `${what} needs a browser session, not a token`);
+  if (a.p.via !== "session") throw new GunkError("forbidden", `${what} needs a browser session, not a token`);
 }
 
 export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
@@ -277,8 +277,7 @@ export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
   const index = indexStub(c.env);
   if (b.approve === undefined) return json({ device: unwrap(await index.peekDevice(userCode)) });
   if (typeof b.approve !== "boolean") throw new GunkError("bad_request", "approve must be a boolean");
-  if (a.p.scope === "ro") throw new GunkError("read_only", "this token is read-only");
-  const decision = b.approve ? { approve: true as const, uid, admin: a.p.admin && a.p.scope === "admin" } : { approve: false as const };
+  const decision = b.approve ? { approve: true as const, uid, admin: actsAsAdmin(a.p) } : { approve: false as const };
   return json({ device: unwrap(await index.approveDevice(userCode, decision)) });
 }
 
@@ -324,19 +323,15 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
     if (right === null) return rateLimited();
     if (!right) throw new GunkError("forbidden", "the current password is wrong");
   }
-  if (patch.name !== undefined || patch.email !== undefined) unwrap(await index.updateUser(uid, patch));
+  const profileChanged = patch.name !== undefined || patch.email !== undefined;
+  if (profileChanged) unwrap(await index.updateUser(uid, patch));
+  if (pw) unwrap(await index.setPassword(uid, await hashPassword(pw.next)));
 
-  const headers: Record<string, string> = {};
-  if (pw) {
-    unwrap(await index.setPassword(uid, await hashPassword(pw.next)));
-    c.state.principals.forget(uid);
-    // Every other session is logged out; keep this one.
-    const record = await c.state.principals.get(uid, () => index, { fresh: true });
-    if (record) headers["Set-Cookie"] = await sessionCookie(c, record);
-  }
-  c.state.principals.forget(uid);
-  const record = await c.state.principals.get(uid, () => index, { fresh: true });
+  // Read back once after the writes (a fresh read also refreshes this isolate's cache).
+  const record = profileChanged || pw ? await c.state.principals.get(uid, () => index, { fresh: true }) : current;
   if (!record) throw new GunkError("unauthorized", "authentication required");
+  // A new password logs every other session out; keep this one, at the new session version.
+  const headers: Record<string, string> = pw ? { "Set-Cookie": await sessionCookie(c, record) } : {};
   return json({ user: record.user }, 200, headers);
 }
 
@@ -351,7 +346,7 @@ export async function meUnlink(c: Ctx, a: Authed, provider: string): Promise<Res
 
 /** GET /api/auth/providers: what the login page offers. */
 export async function providers(c: Ctx): Promise<Response> {
-  const settings = await (indexStub(c.env) as IndexDORpc).getSettings();
+  const settings = await indexStub(c.env).getSettings();
   return json({
     github: !!c.env.GITHUB_CLIENT_ID,
     password: true,
