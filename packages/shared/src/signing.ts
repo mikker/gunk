@@ -21,13 +21,13 @@ export async function importSigningKey(secret: string): Promise<SigningKey> {
   );
 }
 
-/** HMAC-SHA256 over `gunk:<purpose>:<message>`, as unpadded base64url, truncated to `chars`. */
+/** HMAC-SHA256 over `goop:<purpose>:<message>`, as unpadded base64url, truncated to `chars`. */
 export async function hmacB64url(
   key: SigningKey,
   purpose: SigningPurpose,
   message: string,
   chars = 43,
 ): Promise<string> {
-  const sig = await crypto.subtle.sign("HMAC", key, utf8(`gunk:${purpose}:${message}`));
+  const sig = await crypto.subtle.sign("HMAC", key, utf8(`goop:${purpose}:${message}`));
   return b64urlEncode(new Uint8Array(sig)).slice(0, chars);
 }

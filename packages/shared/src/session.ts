@@ -1,16 +1,16 @@
 // Session cookie (PLAN §4.2, PLAN-AUTH §2.2):
-// `gunk_session=<b64url(JSON {u, v, e, n})>.<sig>`, HttpOnly; SameSite=Lax;
+// `goop_session=<b64url(JSON {u, v, e, n})>.<sig>`, HttpOnly; SameSite=Lax;
 // Path=/; Secure when the request is https. Rotating SIGNING_KEY logs every
 // session out; bumping the user's session_version logs out that user's.
 //
-// OAuth state cookie (PLAN-AUTH §2.3): `gunk_oauth=<b64url(JSON)>.<sig>`, purpose
+// OAuth state cookie (PLAN-AUTH §2.3): `goop_oauth=<b64url(JSON)>.<sig>`, purpose
 // "oauth", Path=/api/auth/, Max-Age=600.
 
 import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, timingSafeEqual, utf8 } from "./encoding";
 import { LEGACY_OWNER_ID } from "./principal";
 import { hmacB64url, type SigningKey, type SigningPurpose } from "./signing";
 
-export const SESSION_COOKIE = "gunk_session";
+export const SESSION_COOKIE = "goop_session";
 export const SESSION_SIG_LENGTH = 43;
 
 export type SessionPayload = {
@@ -61,7 +61,7 @@ export async function verifySession(
 // ---------------------------------------------------------------------------
 // OAuth state cookie
 
-export const OAUTH_COOKIE = "gunk_oauth";
+export const OAUTH_COOKIE = "goop_oauth";
 /** The cookie's Path: only the OAuth routes ever see it. */
 export const OAUTH_COOKIE_PATH = "/api/auth/";
 /** Seconds the cookie (and the flow) lives. */

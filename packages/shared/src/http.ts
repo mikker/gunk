@@ -24,4 +24,4 @@ export function parseIfMatch(header: string | null | undefined, kind: "d" | "t")
 }
 
 /** Request headers the Worker sets for ItemDO.fetch(); it strips any the client sent (see rpc.ts). */
-export const INTERNAL_HEADER_PREFIX = "x-gunk-";
+export const INTERNAL_HEADER_PREFIX = "x-goop-";

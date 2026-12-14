@@ -326,7 +326,7 @@ export type ItemFetchContext = {
 };
 
 /** The one internal header. The Worker MUST delete it from incoming requests before routing. */
-export const ITEM_FETCH_CONTEXT_HEADER = "x-gunk-context";
+export const ITEM_FETCH_CONTEXT_HEADER = "x-goop-context";
 
 /** Returns a copy of `request` carrying `ctx`. */
 export function setItemFetchContext(request: Request, ctx: ItemFetchContext): Request {
