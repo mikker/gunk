@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck && tsc -p scripts",
-    "test": "bun run --filter '*' test",
+    "test": "bun test ./scripts/deploy-lib.test.ts && bun run --filter '*' test",
     "check": "bun run typecheck && bun run test",
     "build": "bun run --cwd packages/web build",
     "dev": "bun run --cwd packages/server dev",

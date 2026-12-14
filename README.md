@@ -21,17 +21,27 @@ reused on every deploy. Details: AGENTS.md, "Deploying".
 
 ### Temporary second Cloudflare domain
 
+**Before deploying**, choose a bare hostname in a Cloudflare zone you control.
+Check DNS and Workers’ Domains & Routes to confirm who owns the hostname and
+any matching routes. Noninteractive Wrangler can displace existing records.
+Confirm the hostname is safe to reassign and record its current DNS records,
+route patterns and target Workers (or note that none exist) for rollback.
+
 Set `GOOP_SECONDARY_DOMAIN=temporary.example.com` on each `bun run deploy:cloudflare`
-while needed. Use a bare hostname in a Cloudflare zone you control. Keep the
-primary domain and origin unchanged. Both domains serve the same Worker,
+while needed. Keep the primary domain and origin unchanged.
+Both domains serve the same Worker,
 secrets, signing key and storage. Sign in separately with a password on the
 second domain; GitHub sign-in stays on the primary. Links use the domain
 that issued them.
 
-To roll back, unset `GOOP_SECONDARY_DOMAIN` and redeploy normally. Verify the
-second custom domain is gone from the Worker's Domains & Routes and remove it
-there if still attached. Replace shared secondary URLs with primary ones
-before removal; there is no redirect.
+**To roll back:**
+
+1. Replace shared secondary URLs with primary ones and switch CLI defaults
+   and any `GOOP_URL` overrides to the primary origin. There is no redirect.
+2. Unset `GOOP_SECONDARY_DOMAIN` and run `bun run deploy:cloudflare` again.
+3. Verify the secondary hostname is absent from the Worker's Domains & Routes.
+   If still attached, remove it there and verify again.
+4. Restore any previous DNS records and Worker mappings you recorded.
 
 ## Install the CLI
 
