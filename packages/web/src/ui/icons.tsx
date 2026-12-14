@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 
 const paths: Record<string, JSX.Element> = {
-  pin: <path d="M12 17v5M9 3h6l-1 6 4 4H6l4-4z" />,
+  pin: <path d="M12 15v6M8 3h8l-1 7 4 4v1H5v-1l4-4z" />,
   link: (
     <>
       <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
@@ -26,8 +26,8 @@ const paths: Record<string, JSX.Element> = {
   share: <path d="M12 3v12M7 8l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" />,
   search: (
     <>
-      <circle cx="11" cy="11" r="6" />
-      <path d="M20 20l-4.5-4.5" />
+      <circle cx="10.5" cy="10.5" r="7" />
+      <path d="M20 20l-4.55-4.55" />
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
@@ -114,7 +114,7 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="1.8"
+      stroke-width="2.2"
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"
