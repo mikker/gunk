@@ -1,9 +1,4 @@
-// The dashboard (PLAN §6.2, PLAN-AUTH §4.4): search, filters, the team
-// switcher, New Note (and new items from templates), and the items as cards:
-// an edge-to-edge preview (an app live, a note's body) with a menu of per-item
-// actions in its corner, and below it the icon and title, then one quiet line
-// of metadata. Tags stay off the cards (the filter bar has them). An app's
-// card opens the app; its item page is a click away, in the menu and beside it.
+// Dashboard feed: notes open the item; apps open live, with details beside the menu.
 
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -17,7 +12,7 @@ import { linkClick, navigate } from "../lib/router";
 import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
 import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
-import { Button, confirmDialog, Menu, Segmented, Select, toast, toastError } from "../ui/kit";
+import { Button, confirmDialog, Menu, Select, toast, toastError } from "../ui/kit";
 import { Avatar } from "../ui/Avatar";
 import { UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
@@ -190,21 +185,18 @@ export function Dashboard() {
       )}
       <main class="dash-main">
         <div class="filters">
-          {me && (
-            <Select pill on={scope !== "visible"} label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
-          )}
-          <Segmented
-            pills
-            label="Lifecycle"
-            value={life}
-            onChange={setLife}
-            options={[
-              { value: "all", label: "All" },
-              { value: "pinned", label: "Pinned" },
-              { value: "expiring", label: "Expiring" },
-            ]}
-          />
-          <div class="spacer" />
+          <div class="lifecycle" role="radiogroup" aria-label="Lifecycle">
+            {([
+              ["all", "All", "files"],
+              ["pinned", "Pinned", "pin"],
+              ["expiring", "Expiring", "hourglass"],
+            ] as const).map(([value, label, icon]) => (
+              <button type="button" role="radio" aria-checked={life === value} onClick={() => setLife(value)}>
+                <Icon name={icon} />
+                {label}
+              </button>
+            ))}
+          </div>
           <Select
             pill
             on={access !== "any"}
@@ -221,6 +213,11 @@ export function Dashboard() {
           <Select pill on={!!tag} label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
         </div>
 
+        {me && (
+          <h1 class="dash-scope">
+            <Select label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
+          </h1>
+        )}
         {visible === null ? (
           <p class="loading">Loading…</p>
         ) : visible.length === 0 ? (
@@ -369,7 +366,7 @@ function Card({ item, me, onChange, onDeleted }: {
         />
       </div>
       <h2 class="card-title">
-        <Icon name={app ? "app" : "doc"} size={16} />
+        <Icon name={app ? "app" : "doc"} size={20} />
         {app ? (
           // The app, in a new tab. A button: where it goes is minted on click.
           <button type="button" class="card-link" title="Open app" onClick={() => void open()}>

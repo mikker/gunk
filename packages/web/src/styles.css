@@ -168,8 +168,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .login-card input, .login-card .btn { width: 100%; justify-content: center; }
 .error { color: var(--danger); margin: 0; }
 
-/* Dashboard: a bar, pill filters, and a grid of cards on the grey canvas. */
-.dash { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: var(--canvas); }
+/* Dashboard: a compact filter rail and a centred feed. */
+.dash { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); background: var(--bg); }
 .dash-bar {
   position: sticky;
   top: 0;
@@ -179,27 +179,25 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   gap: 8px;
   height: 56px;
   padding: 0 max(20px, calc((100vw - 1240px) / 2));
-  background: color-mix(in srgb, var(--canvas) 78%, transparent);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: var(--title-weight); font-size: 15px; color: var(--text); text-decoration: none; }
-.dash-bar .search { flex: 0 1 240px; }
-.dash-main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 80px; }
-.notice { max-width: 1200px; margin: 12px auto 0; padding: 8px 12px; border-radius: var(--radius); background: var(--sunk); }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 20px; }
+.dash-bar .search { flex: 0 1 200px; }
+.dash-main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 80px; }
+.notice { max-width: 1200px; margin: 0 auto; padding: 8px 12px; border-radius: var(--radius); background: var(--sunk); }
+.filters, .lifecycle { display: flex; gap: 2px; }
 .search {
-  flex: 1 1 160px;
   display: flex;
   align-items: center;
   gap: 8px;
   height: var(--control);
   padding: 0 10px;
-  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--field);
   color: var(--muted);
 }
+.search:hover, .search:focus-within { background: var(--hover); }
 .search:focus-within { outline: var(--ring); }
 .search input { border: 0; padding: 0; height: calc(var(--control) - 2px); flex: 1; width: 0; background: transparent; color: var(--text); }
 .search input:focus-visible { outline: none; }
@@ -209,60 +207,72 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .select select { appearance: none; padding-right: 30px; color: var(--text); cursor: pointer; }
 .select .icon { position: absolute; right: 9px; pointer-events: none; }
 
-/* Pills: the chosen one filled grey, the rest outlined on the card colour. */
-.segmented.pills { gap: 6px; }
-.segmented.pills button, .select.pill select {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--muted);
-}
-.segmented.pills button::after { font-weight: var(--title-weight); }
-.segmented.pills button:hover, .select.pill select:hover { color: var(--text); border-color: var(--card-border-hover); background: var(--card); }
-.segmented.pills button.on, .select.pill.on select {
-  font-weight: var(--title-weight);
-  color: var(--text);
-  background: light-dark(#e4e4e7, rgba(255, 255, 255, 0.12));
-  border-color: transparent;
-}
-.select.pill select { padding-right: 32px; }
-.select.pill .icon { right: 12px; }
-
-.cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 28px 20px;
-}
-/* A card: the preview edge to edge in a rounded frame, the actions tucked in
-   its corner, and below it (on the canvas) the title and one quiet line of
-   metadata (after Figma's and Are.na's galleries). */
-.card { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.card-frame {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: var(--card);
-  box-shadow: 0 1px 2px var(--shadow-c), 0 2px 10px var(--shadow-c);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.card:hover .card-frame, .card:focus-within .card-frame { border-color: var(--card-border-hover); box-shadow: 0 1px 2px var(--shadow-c), 0 6px 20px var(--shadow-c); }
-.card-title {
+.filters select, .lifecycle button {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 10px 2px 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  gap: 10px;
+  height: var(--control);
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.filters select { width: 100%; padding-right: 30px; text-overflow: ellipsis; field-sizing: content; }
+.filters .select { max-width: 210px; }
+.filters select:hover, .filters .on select, .lifecycle button:hover, .lifecycle [aria-checked=true] { background: var(--hover); }
+.filters .on select, .lifecycle [aria-checked=true] { font-weight: var(--title-weight); }
+.dash-scope { margin: 0 0 20px; font-size: 28px; line-height: 34px; }
+.dash-scope .select { max-width: 100%; vertical-align: top; }
+.dash-scope select {
+  max-width: 100%;
+  height: auto;
+  border: none;
+  background: transparent;
+  font: inherit;
+  padding: 0 28px 0 0;
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+.dash-scope option { font: var(--text-md) var(--font); }
+.dash-scope .select:hover { color: var(--text); }
+@media (min-width: 880px) {
+  .dash-main { display: grid; grid-template-columns: 210px minmax(0, 720px); column-gap: clamp(40px, 8vw, 120px); }
+  .dash-main > :not(.filters) { grid-column: 2; }
+  .filters { grid-row: 1 / span 3; position: sticky; top: 68px; align-self: start; }
+  .filters, .lifecycle { flex-direction: column; }
+  .lifecycle { margin-bottom: 16px; }
+}
+@media (max-width: 879px) {
+  .dash-main .filters { flex-wrap: wrap; overflow: visible; padding-bottom: 16px; }
+  .dash-main .filters > .select { flex: 0 1 auto; max-width: 49%; }
+  .dash-scope select { font-size: inherit !important; }
+  .dash-scope { font-size: 24px; margin-bottom: 8px; }
+}
+
+.dash-main .cards { list-style: none; margin: 0; padding: 0; }
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 18px 0 22px;
+  min-width: 0;
+}
+.card + .card::before { content: ""; position: absolute; inset: 0 0 auto 32px; height: 1px; background: var(--card-border); }
+.card-frame { grid-column: 1 / -1; grid-row: 2; margin: 4px 0 0 32px; min-width: 0; }
+.card-title {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: var(--title-weight);
+  line-height: 22px;
   min-width: 0;
 }
 .card-title > .icon { flex: none; color: var(--muted); }
@@ -278,62 +288,50 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .card-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
 button.card-link { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .card-link:focus-visible { outline: none; }
-.card:has(.card-link:focus-visible) .card-frame { outline: var(--ring); outline-offset: 1px; }
+.card-link:focus-visible::after { outline: var(--ring); outline-offset: 1px; }
 .card-meta {
+  grid-area: 1 / 2;
   display: flex;
   align-items: center;
   gap: 0 6px;
   min-width: 0;
-  margin: 2px 2px 0;
+  margin: 0;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 18px;
   color: var(--muted);
   white-space: nowrap;
 }
 .card-meta > * { flex: none; }
+.card-meta { flex-wrap: wrap; }
 .card-meta > span + span::before { content: "·"; margin-right: 6px; color: var(--faint); }
 .card-meta > .avatar + span::before, .card-meta > .meta-icon::before { content: none; }
 .card-meta .badge, .card-meta .expiry, .card-meta .meta-icon { display: inline-flex; align-items: center; gap: 3px; }
 .card-meta .team-chip { flex: 0 1 auto; }
 .card-meta .expiry { color: var(--text); }
 .card-empty { margin: auto; font-size: 13px; color: var(--faint); }
-/* Actions: a small floating pill in the frame's top-right corner, on hover and focus (always on touch). */
-.card-actions {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: 0 1px 2px var(--shadow-c), 0 2px 8px var(--shadow-c);
-  opacity: 0;
-  transition: opacity 0.12s;
+.card-actions { grid-area: 1 / 3; display: flex; position: relative; z-index: 1; }
+.card-actions .btn-icon { width: var(--control); height: var(--control); color: var(--muted); }
+@media (max-width: 640px) {
+  .card { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .card-title { grid-column: 1 / 3; }
+  .card-meta { grid-area: 2 / 1 / 3 / -1; margin-left: 32px; }
+  .card-frame { grid-row: 3; margin-top: 10px; }
 }
-.card:hover .card-actions, .card:focus-within .card-actions, .card.menu-open .card-actions { opacity: 1; }
-@media (hover: none) { .card-actions { opacity: 1; } }
-.card-actions .btn-icon { width: 26px; height: 26px; }
-.card.menu-open { z-index: 2; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* The card's preview: small type, fading out toward the bottom edge. */
+/* Short notes read in full; long notes fade at the cutoff. */
 .excerpt {
-  flex: 1;
-  min-height: 0;
+  max-height: 154px;
   overflow: hidden;
-  padding: 14px 16px 0;
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 22px;
   color: var(--preview);
   overflow-wrap: anywhere;
-  mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  mask-image: linear-gradient(#000 120px, transparent 154px);
 }
 .excerpt p, .excerpt pre { margin: 0 0 6px; }
+.excerpt > :last-child { margin-bottom: 0; }
 .excerpt .x-h { color: var(--text); font-weight: var(--title-weight); margin-top: 10px; }
 .excerpt .x-h:first-child { margin-top: 0; }
 .excerpt .x-h1 { font-size: 14px; }
@@ -357,9 +355,10 @@ button.card-link { padding: 0; border: 0; background: none; font: inherit; text-
    box), scaled to the card's width and cropped to the space there is. A shimmer until it has loaded, then a fade. */
 .app-preview {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--card-border);
   background: var(--sunk);
   pointer-events: none;
   user-select: none;
