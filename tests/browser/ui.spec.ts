@@ -14,6 +14,7 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
 
   await page.goto(base() + "/_/");
   await expect(page).toHaveURL(/\/_\/login/);
+  await expect(page.getByRole("button", { name: "Owner password" })).toBeVisible();
   await page.getByLabel("Password").fill(SECRETS.OWNER_PASSWORD);
   await page.getByRole("button", { name: /log in|sign in/i }).click();
 

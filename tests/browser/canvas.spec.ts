@@ -28,6 +28,14 @@ const heroFrames = (frames: Shown["frames"]) => Object.entries(frames).filter(([
 const view = (page: Page) => page.evaluate(() => (window as unknown as { canvasDebug: { view(): { x: number; y: number; z: number } } }).canvasDebug.view());
 const connected = (page: Page) => page.waitForFunction(() => (window as unknown as { goop: { status: string } }).goop.status === "connected");
 
+async function fit(canvas: Page) {
+  await canvas.locator("#zoom-fit").click();
+  // Fit updates the view immediately but paints the transform on the next frame.
+  const z = (await view(canvas)).z;
+  await expect(canvas.locator("#zoom-pct")).toHaveText(`${Math.round(z * 100)}%`);
+  return z;
+}
+
 /** The frame on the board whose label reads `label`. */
 async function frameBox(page: Page, label: string) {
   const id = await page.locator(".sc-label", { hasText: label }).getAttribute("data-id");
@@ -63,6 +71,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
 
   // The brief.
   await canvas.locator(".sc-sticky").dblclick();
+  await expect(canvas.locator(".sc-sticky textarea")).toBeFocused();
   await canvas.keyboard.type("Logo directions");
   await canvas.keyboard.press("Control+Enter");
   await expect.poll(async () => (await data(id)).rounds.brief?.ask).toBe("Logo directions");
@@ -90,6 +99,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
 
   // A note.
   await canvas.locator("#add-note").click();
+  await expect(canvas.locator(".sc-note textarea")).toBeFocused();
   await canvas.keyboard.type("**B** reads best");
   await canvas.keyboard.press("Control+Enter");
   await expect(canvas.locator(".sc-note strong")).toHaveText("B");
@@ -119,14 +129,13 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await expect(canvas.locator(".sc-head")).toHaveCount(0);
 
   // Move a frame by dragging it.
-  await canvas.locator("#zoom-fit").click();
+  const z = await fit(canvas);
   let box = await frameBox(canvas, "Dropped");
   const startPos = Object.values((await data(id)).frames).find((f) => f.label === "Dropped")!.pos!;
   await canvas.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await canvas.mouse.down();
   await canvas.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 5 });
   await canvas.mouse.up();
-  const z = (await view(canvas)).z;
   await expect.poll(async () => Object.values((await data(id)).frames).find((f) => f.label === "Dropped")!.pos!.x).toBeCloseTo(startPos.x + 80 / z, -1);
 
   // Pick it.
@@ -137,6 +146,7 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
   await canvas.keyboard.press("c");
   box = await frameBox(canvas, "Picked");
   await canvas.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.5);
+  await expect(canvas.locator(".sc-pop textarea")).toBeFocused();
   await canvas.keyboard.type("Bigger header");
   await canvas.keyboard.press("Enter");
   await expect(canvas.locator(".sc-pin__dot", { hasText: "1" })).toBeVisible();
@@ -170,9 +180,12 @@ test("a canvas from the dashboard: pan, zoom, notes, frames, marks, kept across 
 
   // A mark on hero writes its frame to data. Then an agent places the same file itself, in a second round, written
   // without "./": the auto frame gives way (its mark shows on the agent's), and both rounds get their heads.
+  // The pushed frame can be outside the restored viewport.
+  await fit(canvas);
   await canvas.keyboard.press("c");
   box = await frameBox(canvas, "hero");
   await canvas.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(canvas.locator(".sc-pop textarea")).toBeFocused();
   await canvas.keyboard.type("Hero note");
   await canvas.keyboard.press("Enter");
   await canvas.keyboard.press("v");

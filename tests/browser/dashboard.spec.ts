@@ -21,6 +21,8 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await logIn(context);
   await page.goto(base() + "/_/");
   await page.getByLabel("Search").fill(run);
+  // Wait for the debounced search before measuring a card in the feed.
+  await expect(page.locator(".card")).toHaveCount(2);
   const appCard = page.locator(".card", { hasText: `Preview app ${run}` });
   const noteCard = page.locator(".card", { hasText: `Preview note ${run}` });
   await expect(appCard).toBeVisible();
@@ -42,6 +44,7 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await expect(noteCard).not.toContainText("#design");
 
   // Clicking the card (anywhere, the preview too) opens the app in a new tab.
+  await appCard.locator(".app-preview").scrollIntoViewIfNeeded();
   const box = (await appCard.locator(".app-preview").boundingBox())!;
   const [tab] = await Promise.all([context.waitForEvent("page"), page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)]);
   await tab.waitForURL(/\/c\/[^/]+\/$/);

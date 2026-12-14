@@ -39,6 +39,9 @@ async function openEditor(page: Page, url: string): Promise<void> {
   await expect(page.locator("#src")).toBeEditable();
 }
 
+// On macOS Cmd+Home/End scrolls the textarea without moving the caret.
+const startKey = process.platform === "darwin" ? "Meta+ArrowUp" : "Control+Home";
+const endKey = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
 const value = (page: Page) => page.locator("#src").inputValue();
 
 test("the edit link edits live: saved, shared with a second browser, the API and reloads", async ({ browser }) => {
@@ -62,9 +65,9 @@ test("the edit link edits live: saved, shared with a second browser, the API and
 
   // A types at the end, B at the start, at the same time.
   await a.locator("#src").focus();
-  await a.keyboard.press("ControlOrMeta+End");
+  await a.keyboard.press(endKey);
   await b.locator("#src").focus();
-  await b.keyboard.press("ControlOrMeta+Home");
+  await b.keyboard.press(startKey);
   await Promise.all([a.keyboard.type(" Typed by A.", { delay: 15 }), b.keyboard.type("B was here.\n\n", { delay: 15 })]);
 
   const want = "B was here.\n\n" + BODY + " Typed by A.";
@@ -133,9 +136,9 @@ test("edits merge with the owner typing in the item page (Yjs and CodeMirror)", 
   await openEditor(guest, created.editUrl!);
 
   await cm.click();
-  await owner.keyboard.press("ControlOrMeta+Home");
+  await owner.keyboard.press(startKey);
   await guest.locator("#src").focus();
-  await guest.keyboard.press("ControlOrMeta+End");
+  await guest.keyboard.press(endKey);
   await Promise.all([owner.keyboard.type("Owner: ", { delay: 20 }), guest.keyboard.type(" Guest.", { delay: 20 })]);
 
   const want = "Owner: Top line.\n\nMiddle.\n\nBottom line. Guest.";

@@ -37,6 +37,7 @@ test("drop and paste images into the editor: uploaded, linked, previewed", async
   page.on("pageerror", (e) => errors.push(String(e)));
 
   await page.goto(base() + "/_/");
+  await expect(page.getByRole("button", { name: "Owner password" })).toBeVisible();
   await page.getByLabel("Password").fill(SECRETS.OWNER_PASSWORD);
   await page.getByRole("button", { name: /log in|sign in/i }).click();
   await page.getByRole("button", { name: "New note" }).first().click();
