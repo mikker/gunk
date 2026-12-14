@@ -1,6 +1,6 @@
 {
   "name": "@goop/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "The `goop` CLI and SKILL.md (PLAN §7).",
