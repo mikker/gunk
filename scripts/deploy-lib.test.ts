@@ -10,7 +10,13 @@ test("OAuth loads only the account from disk and drops inherited API credentials
     const file = join(dir, "cloudflare.env");
     await Bun.write(file, "CLOUDFLARE_ACCOUNT_ID=saved\nCLOUDFLARE_API_TOKEN=stored\nCLOUDFLARE_API_KEY=stored");
     const opts = { GOOP_CLOUDFLARE_AUTH: "oauth", GOOP_CLOUDFLARE_ENV: file };
-    const env: Record<string, string> = { ...opts, CLOUDFLARE_API_TOKEN: "dns", CLOUDFLARE_API_KEY: "dummy" };
+    const env: Record<string, string> = {
+      ...opts,
+      CLOUDFLARE_API_TOKEN: "dns",
+      CLOUDFLARE_API_KEY: "dummy",
+      CF_API_TOKEN: "legacy-token",
+      CF_API_KEY: "legacy-key",
+    };
     expect(await loadCloudflareEnv(env)).toEqual({ accountId: "saved" });
     expect(env).toEqual({ ...opts, CLOUDFLARE_ACCOUNT_ID: "saved" });
     expect(await loadCloudflareEnv({ ...opts, CLOUDFLARE_ACCOUNT_ID: "shell" })).toEqual({ accountId: "shell" });

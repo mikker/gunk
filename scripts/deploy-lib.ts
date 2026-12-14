@@ -145,6 +145,8 @@ export async function loadCloudflareEnv(env: Record<string, string | undefined> 
     // API credentials take precedence over Wrangler's stored login.
     delete env.CLOUDFLARE_API_TOKEN;
     delete env.CLOUDFLARE_API_KEY;
+    delete env.CF_API_TOKEN;
+    delete env.CF_API_KEY;
     const accountId = env.CLOUDFLARE_ACCOUNT_ID || (await saved()).CLOUDFLARE_ACCOUNT_ID;
     if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (or put it in ~/.config/goop/cloudflare.env)");
     env.CLOUDFLARE_ACCOUNT_ID = accountId;
