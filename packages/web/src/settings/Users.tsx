@@ -1,7 +1,7 @@
 // Users (admins): role, disable, revoke sessions, and a password-reset link
 // to hand over (nothing sends email, A9).
 
-import { LEGACY_OWNER_ID, type UserRecord, type UserRole } from "@gunk/shared";
+import { LEGACY_OWNER_ID, type UserRecord, type UserRole } from "@goop/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { relativeTime } from "../lib/format";

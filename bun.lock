@@ -3,28 +3,28 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "gunk",
+      "name": "goop",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^5.9.3",
       },
     },
     "packages/cli": {
-      "name": "@gunk/cli",
+      "name": "@goop/cli",
       "version": "0.2.0",
       "bin": {
-        "gunk": "./src/main.ts",
+        "goop": "./src/main.ts",
       },
       "dependencies": {
-        "@gunk/shared": "workspace:*",
-        "@gunk/templates": "workspace:*",
+        "@goop/shared": "workspace:*",
+        "@goop/templates": "workspace:*",
       },
     },
     "packages/server": {
-      "name": "@gunk/server",
+      "name": "@goop/server",
       "version": "0.0.0",
       "dependencies": {
-        "@gunk/shared": "workspace:*",
+        "@goop/shared": "workspace:*",
         "fast-diff": "^1.3.0",
         "lib0": "^0.2.120",
         "yjs": "^13.6.33",
@@ -38,15 +38,15 @@
       },
     },
     "packages/shared": {
-      "name": "@gunk/shared",
+      "name": "@goop/shared",
       "version": "0.0.0",
     },
     "packages/templates": {
-      "name": "@gunk/templates",
+      "name": "@goop/templates",
       "version": "0.0.0",
     },
     "packages/web": {
-      "name": "@gunk/web",
+      "name": "@goop/web",
       "version": "0.0.0",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
@@ -54,8 +54,8 @@
         "@codemirror/language": "^6.13.1",
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.44.2",
-        "@gunk/shared": "workspace:*",
-        "@gunk/templates": "workspace:*",
+        "@goop/shared": "workspace:*",
+        "@goop/templates": "workspace:*",
         "@lezer/highlight": "^1.2.5",
         "@lezer/markdown": "^1.8.3",
         "dompurify": "^3.5.1",
@@ -73,10 +73,10 @@
       },
     },
     "tests": {
-      "name": "@gunk/tests",
+      "name": "@goop/tests",
       "version": "0.0.0",
       "devDependencies": {
-        "@gunk/shared": "workspace:*",
+        "@goop/shared": "workspace:*",
         "@playwright/test": "^1.65.2",
         "lib0": "^0.2.120",
         "y-protocols": "^1.0.7",
@@ -185,17 +185,17 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
-    "@gunk/cli": ["@gunk/cli@workspace:packages/cli"],
+    "@goop/cli": ["@goop/cli@workspace:packages/cli"],
 
-    "@gunk/server": ["@gunk/server@workspace:packages/server"],
+    "@goop/server": ["@goop/server@workspace:packages/server"],
 
-    "@gunk/shared": ["@gunk/shared@workspace:packages/shared"],
+    "@goop/shared": ["@goop/shared@workspace:packages/shared"],
 
-    "@gunk/templates": ["@gunk/templates@workspace:packages/templates"],
+    "@goop/templates": ["@goop/templates@workspace:packages/templates"],
 
-    "@gunk/tests": ["@gunk/tests@workspace:tests"],
+    "@goop/tests": ["@goop/tests@workspace:tests"],
 
-    "@gunk/web": ["@gunk/web@workspace:packages/web"],
+    "@goop/web": ["@goop/web@workspace:packages/web"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

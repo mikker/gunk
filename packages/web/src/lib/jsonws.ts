@@ -2,7 +2,7 @@
 // of `data` and the presence list, sends ops, and reconnects with backoff.
 // The URL is asked for on every connect, so a refreshed capability is picked up.
 
-import { applyDataOp, CLOSE, type Json, type Peer, type ServerMessage } from "@gunk/shared";
+import { applyDataOp, CLOSE, type Json, type Peer, type ServerMessage } from "@goop/shared";
 
 export type DataState = { data: Json | null; dataRev: number; tooLarge: boolean };
 export type Status = "connecting" | "open" | "closed";

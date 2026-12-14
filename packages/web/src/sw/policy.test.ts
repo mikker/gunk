@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { cacheName, isCacheable, staleCaches, strategyFor, type RequestLike } from "./policy";
 
-const ORIGIN = "https://gunk.work";
+const ORIGIN = "https://goop.page";
 
 function req(path: string, init: { method?: string; mode?: string; headers?: Record<string, string>; origin?: string } = {}): RequestLike {
   return {

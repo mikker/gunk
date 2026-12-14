@@ -1,5 +1,5 @@
-import type { ItemMetaResponse, ItemsResponse, JsonObject, ShareResponse } from "@gunk/shared";
-import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@gunk/templates";
+import type { ItemMetaResponse, ItemsResponse, JsonObject, ShareResponse } from "@goop/shared";
+import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@goop/templates";
 import { ACCESS_FLAGS, ACCESS_HELP, audience, createAccessInput, ownerLabel } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { itemPath, pointerPath } from "../client";
@@ -15,7 +15,7 @@ export const newItem: Command = {
     "       [--team <team>] [--team-access none|read|write] [--org-access none|read|write] [--private]",
   summary: "Create an item (a note, a JSON doc, a home for files, or an app from a template)",
   help:
-    "--template <name> makes the template's app (its index.html and seed data); `--template list` (or `gunk templates`)\n" +
+    "--template <name> makes the template's app (its index.html and seed data); `--template list` (or `goop templates`)\n" +
     "lists them. With a template, --data merges over its seed data's top level and --tag adds to its tags.\n" +
     ACCESS_HELP,
   flags: {
@@ -62,7 +62,7 @@ export const newItem: Command = {
 export const templates: Command = {
   name: "templates",
   usage: "",
-  summary: "List the templates `gunk new --template <name>` makes",
+  summary: "List the templates `goop new --template <name>` makes",
   flags: {},
   args: [0, 0],
   async run(ctx) {
@@ -72,17 +72,17 @@ export const templates: Command = {
 
 function listTemplates(ctx: Ctx): void {
   const list = TEMPLATES.map((t) => ({ name: t.name, title: t.title, description: t.description }));
-  ctx.result({ templates: list }, () => [table(list.map((t) => [t.name, t.description]), ["NAME", "DESCRIPTION"]), "", "gunk new --template <name> [title]"]);
+  ctx.result({ templates: list }, () => [table(list.map((t) => [t.name, t.description]), ["NAME", "DESCRIPTION"]), "", "goop new --template <name> [title]"]);
 }
 
 async function templateNamed(name: string): Promise<Template> {
   if (!findTemplate(name)) {
-    throw new UsageError(`no template called "${name}"; there's ${TEMPLATES.map((t) => t.name).join(", ")} (gunk templates)`);
+    throw new UsageError(`no template called "${name}"; there's ${TEMPLATES.map((t) => t.name).join(", ")} (goop templates)`);
   }
   return loadTemplate(name);
 }
 
-/** `gunk new --template`: the item with the template's seed data, then its files, then an owner link to open it. */
+/** `goop new --template`: the item with the template's seed data, then its files, then an owner link to open it. */
 async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, data: unknown): Promise<void> {
   if (data !== undefined && (data === null || typeof data !== "object" || Array.isArray(data))) {
     throw new UsageError("with --template, --data must be a JSON object (it merges over the template's data)");
@@ -119,7 +119,7 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
     `Created ${id}  ${r.item.title} (from the ${t.name} template)${sharedWith(r.item)}`,
     ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
     ...urlLines(r),
-    ...(r.viewUrl ? [] : [`(not shared: \`gunk share ${id} --write\` for links others can use)`]),
+    ...(r.viewUrl ? [] : [`(not shared: \`goop share ${id} --write\` for links others can use)`]),
   ]);
 }
 

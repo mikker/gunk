@@ -1,7 +1,7 @@
 // The org's teams (GET /api/teams: everyone sees every name, A1), loaded once
 // per page and shared by the switcher, the share dialog and Settings.
 
-import type { TeamRecord } from "@gunk/shared";
+import type { TeamRecord } from "@goop/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "./api";
 

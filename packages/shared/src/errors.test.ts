@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { ERROR_STATUS, errorResponse, isErrorBody, GunkError } from "./errors";
+import { ERROR_STATUS, errorResponse, isErrorBody, GoopError } from "./errors";
 
-test("GunkError carries status and envelope", () => {
-  const e = new GunkError("conflict", "stale", { rev: 3 });
+test("GoopError carries status and envelope", () => {
+  const e = new GoopError("conflict", "stale", { rev: 3 });
   expect(e.status).toBe(409);
   expect(e.toBody()).toEqual({ error: { code: "conflict", message: "stale", details: { rev: 3 } } });
-  expect(new GunkError("gone", "x").toBody()).toEqual({ error: { code: "gone", message: "x" } });
+  expect(new GoopError("gone", "x").toBody()).toEqual({ error: { code: "gone", message: "x" } });
 });
 
 test("errorResponse", async () => {

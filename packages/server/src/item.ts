@@ -30,7 +30,7 @@ import {
   type RpcResult,
   type ShareInput,
   type TextDelta,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { bodyText, checkBodyUpdate, fromYDelta, replaceOnce, setText } from "./body";
 import { applyDataWrite, dataState, type DataState } from "./data";
 import { excerpt } from "./excerpt";

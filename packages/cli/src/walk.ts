@@ -1,4 +1,4 @@
-// Turns `gunk push <file-or-dir>` into the list of files to upload, with
+// Turns `goop push <file-or-dir>` into the list of files to upload, with
 // their remote paths (POSIX, relative to the pushed dir; a single file lands at
 // its basename).
 //
@@ -9,7 +9,7 @@
 
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
-import { normalizeFilePath } from "@gunk/shared";
+import { normalizeFilePath } from "@goop/shared";
 
 export type LocalFile = { path: string; abs: string; size: number };
 

@@ -1,5 +1,5 @@
 {
-  "name": "@gunk/server",
+  "name": "@goop/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "build:web": "bun run --cwd ../web build"
   },
   "dependencies": {
-    "@gunk/shared": "workspace:*",
+    "@goop/shared": "workspace:*",
     "fast-diff": "^1.3.0",
     "lib0": "^0.2.120",
     "yjs": "^13.6.33"

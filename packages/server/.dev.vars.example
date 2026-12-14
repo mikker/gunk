@@ -1,7 +1,7 @@
 # Copy to .dev.vars (git-ignored). Read by both `wrangler dev` and `celld dev`.
 # Generate real values with: openssl rand -base64 32
 OWNER_PASSWORD=change-me
-BOOTSTRAP_TOKEN=gk_dev_bootstrap_change_me
+BOOTSTRAP_TOKEN=gp_dev_bootstrap_change_me
 SIGNING_KEY=dev-signing-key-change-me-0123456789abcdef
 # Optional: the origin browsers use, when it differs from the request URL
 # (e.g. behind a TLS proxy). Empty: derived from each request.

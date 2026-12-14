@@ -1,6 +1,6 @@
 // Fixture data for the harness: realistic, stable within a page load.
 
-import type { FileEntry, HistoryEntry, IndexRow, Json, LinkAccess, OwnerItemMeta } from "@gunk/shared";
+import type { FileEntry, HistoryEntry, IndexRow, Json, LinkAccess, OwnerItemMeta } from "@goop/shared";
 
 const now = Date.now();
 const MIN = 60_000;
@@ -82,7 +82,7 @@ export const NOTE_BODY = `The goal is one calm week: ship the CLI, the share lin
 ## This week
 
 - Cut the release on Tuesday, after the smoke test
-- Write the changelog with \`gunk text\`
+- Write the changelog with \`goop text\`
 - Move the old links over, then rotate them
 - [ ] Ask Ana for a second look at the onboarding
 
@@ -105,7 +105,7 @@ bun run deploy:cloudflare --dry-run
 2. Who owns the status page?
 `;
 
-export const SITE_BODY = `A one-page site for the launch, pushed with \`gunk push ./site\`. **Open app** shows it.
+export const SITE_BODY = `A one-page site for the launch, pushed with \`goop push ./site\`. **Open app** shows it.
 
 ## Files
 
@@ -134,8 +134,8 @@ const STANDUP = `A tiny poll for the morning standup. Everyone votes on **what t
 
 
 export const ROWS: IndexRow[] = [
-  row({ id: NOTE_ID, title: "Launch plan for 0.2", excerpt: "# Launch plan for 0.2\n\nThe goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.\n\n## This week\n\n- Cut the release on Tuesday, after the smoke test\n- Write the changelog with `gunk text`\n- Move the old links over, then rotate them\n- [ ] Ask Ana for a second look at the onboarding", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
-  row({ id: SITE_ID, title: "Gunk landing page", excerpt: "# Gunk landing page\n\nA one-page site for the launch, pushed with `gunk push ./site`. **Open app** shows it.\n\n## Files\n\n- `index.html`: the page\n- `style.css`: warm paper, one orange", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
+  row({ id: NOTE_ID, title: "Launch plan for 0.2", excerpt: "# Launch plan for 0.2\n\nThe goal is one calm week: ship the CLI, the share links and the new dashboard, then **stop**.\n\n## This week\n\n- Cut the release on Tuesday, after the smoke test\n- Write the changelog with `goop text`\n- Move the old links over, then rotate them\n- [ ] Ask Ana for a second look at the onboarding", tags: ["launch", "plans"], linkAccess: "write", expiresAt: ahead(6 * DAY + 3 * HOUR), fileCount: 4, updatedAt: ago(4 * MIN) }),
+  row({ id: SITE_ID, title: "Goop landing page", excerpt: "# Goop landing page\n\nA one-page site for the launch, pushed with `goop push ./site`. **Open app** shows it.\n\n## Files\n\n- `index.html`: the page\n- `style.css`: warm paper, one orange", tags: ["site", "launch"], linkAccess: "read", hasIndexHtml: true, fileCount: 4, totalBytes: 4_420, updatedAt: ago(55 * MIN), createdBy: "token:codex" }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8standup", title: "Standup poll", excerpt: STANDUP, tags: ["team"], linkAccess: "read", pinned: true, hasIndexHtml: true, fileCount: 3, updatedAt: ago(40 * MIN) }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8reading", title: "Reading list", excerpt: "- [x] *The Dispossessed*, Ursula K. Le Guin\n- [ ] *A Pattern Language*\n- [ ] *Seeing Like a State*\n- [ ] Re-read *Gödel, Escher, Bach* (the dialogues only)", tags: ["books"], pinned: true, updatedAt: ago(1 * DAY) }),
   row({ id: "01JDX4Q8M7ZK2V9R3T6W1YB5C8interv", title: "Interview notes, Ana from Brickwise", excerpt: "**Context:** Ana runs ops at Brickwise, 14 people, all on Notion today.\n\n> We don't need another wiki. We need somewhere the agents can put things that we can actually find again.\n\n- Shares most docs with one client at a time\n- Wants links that expire on their own", tags: ["research"], expiresAt: ahead(20 * HOUR), fileCount: 1, updatedAt: ago(3 * HOUR) }),
@@ -147,7 +147,7 @@ export const ROWS: IndexRow[] = [
 
 export const OTHER_BODY = `# Notes
 
-A short note, with a [link](https://gunk.work) and a list:
+A short note, with a [link](https://goop.page) and a list:
 
 - one
 - two

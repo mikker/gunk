@@ -11,7 +11,7 @@ const sha = (b: Uint8Array | string) => new Bun.CryptoHasher("sha256").update(b)
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "gunk-update-"));
+  dir = await mkdtemp(join(tmpdir(), "goop-update-"));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -53,7 +53,7 @@ const bin = new TextEncoder().encode("#!/bin/sh\necho 0.2.0\n");
 const manifest = (v: string, b = bin) => ({
   version: v,
   publishedAt: "2026-01-01T00:00:00Z",
-  files: { "linux-x64": { key: `cli/${v}/gunk-linux-x64`, sha256: sha(b), size: b.length } },
+  files: { "linux-x64": { key: `cli/${v}/goop-linux-x64`, sha256: sha(b), size: b.length } },
 });
 
 describe("manifests and downloads", () => {
@@ -81,18 +81,18 @@ describe("manifests and downloads", () => {
 
   test("checks size and sha256", async () => {
     const file = manifest("0.2.0").files["linux-x64"];
-    const ok = fakeFetch({ "https://g.test/cli/0.2.0/gunk-linux-x64": () => new Response(bin) });
+    const ok = fakeFetch({ "https://g.test/cli/0.2.0/goop-linux-x64": () => new Response(bin) });
     expect(await downloadVerified("https://g.test", file, { fetch: ok })).toEqual(bin);
-    const tampered = fakeFetch({ "https://g.test/cli/0.2.0/gunk-linux-x64": () => new Response(bin.map((b, i) => (i === 3 ? b ^ 1 : b))) });
+    const tampered = fakeFetch({ "https://g.test/cli/0.2.0/goop-linux-x64": () => new Response(bin.map((b, i) => (i === 3 ? b ^ 1 : b))) });
     await expect(downloadVerified("https://g.test", file, { fetch: tampered })).rejects.toThrow("sha256 mismatch");
-    const short = fakeFetch({ "https://g.test/cli/0.2.0/gunk-linux-x64": () => new Response(bin.slice(1)) });
+    const short = fakeFetch({ "https://g.test/cli/0.2.0/goop-linux-x64": () => new Response(bin.slice(1)) });
     await expect(downloadVerified("https://g.test", file, { fetch: short })).rejects.toThrow("expected");
   });
 });
 
 describe("replacing the executable", () => {
   async function oldExe(): Promise<string> {
-    const target = join(dir, "gunk");
+    const target = join(dir, "goop");
     await Bun.write(target, "#!/bin/sh\necho 0.1.0\n");
     await Bun.$`chmod 755 ${target}`;
     return target;
@@ -104,7 +104,7 @@ describe("replacing the executable", () => {
     expect(await readFile(target, "utf8")).toBe(new TextDecoder().decode(bin));
     expect((await stat(target)).mode & 0o777).toBe(0o755);
     expect((await Bun.$`${target}`.text()).trim()).toBe("0.2.0");
-    expect(await readdir(dir)).toEqual(["gunk"]);
+    expect(await readdir(dir)).toEqual(["goop"]);
   });
 
   test("a binary that doesn't run or says the wrong version leaves the old one", async () => {
@@ -112,7 +112,7 @@ describe("replacing the executable", () => {
     await expect(replaceExecutable(target, bin, (f) => checkBinary(f, "0.3.0"))).rejects.toThrow('says it\'s "0.2.0", not 0.3.0');
     await expect(replaceExecutable(target, new TextEncoder().encode("#!/bin/sh\nexit 3\n"), (f) => checkBinary(f, "0.2.0"))).rejects.toThrow("doesn't run");
     expect((await Bun.$`${target}`.text()).trim()).toBe("0.1.0");
-    expect(await readdir(dir)).toEqual(["gunk"]);
+    expect(await readdir(dir)).toEqual(["goop"]);
   });
 
   test("an unwritable folder is a clear error", async () => {
@@ -134,13 +134,13 @@ test("release origin: --server, else the default server, else the built-in one",
   expect(releaseOrigin(config, "b")).toBe("https://b.test");
   expect(releaseOrigin(config, "https://b.test/")).toBe("https://b.test");
   expect(() => releaseOrigin(config, "c")).toThrow('no server named "c"');
-  expect(releaseOrigin({ servers: {} })).toBe("https://gunk.work");
+  expect(releaseOrigin({ servers: {} })).toBe("https://goop.page");
 });
 
 test("compiled detection", () => {
-  expect(isCompiled("/$bunfs/root/gunk")).toBe(true);
-  expect(isCompiled("B:/~BUN/root/gunk.exe")).toBe(true);
-  expect(isCompiled("/home/me/gunk/packages/cli/src/main.ts")).toBe(false);
+  expect(isCompiled("/$bunfs/root/goop")).toBe(true);
+  expect(isCompiled("B:/~BUN/root/goop.exe")).toBe(true);
+  expect(isCompiled("/home/me/goop/packages/cli/src/main.ts")).toBe(false);
 });
 
 describe("the update notice", () => {
@@ -148,7 +148,7 @@ describe("the update notice", () => {
   test("checks once a day and tells at most once a day", () => {
     expect(noticeDue({}, 1000, "0.1.0")).toEqual({ check: true, line: null });
     expect(noticeDue({ checkedAt: 1000, latest: "0.1.0" }, 2000, "0.1.0")).toEqual({ check: false, line: null });
-    expect(noticeDue({ checkedAt: 1000, latest: "0.2.0" }, 2000, "0.1.0").line).toContain("gunk 0.2.0 is available");
+    expect(noticeDue({ checkedAt: 1000, latest: "0.2.0" }, 2000, "0.1.0").line).toContain("goop 0.2.0 is available");
     expect(noticeDue({ checkedAt: 1000, latest: "0.2.0", notifiedAt: 1500 }, 2000, "0.1.0").line).toBeNull();
     expect(noticeDue({ checkedAt: 1000, latest: "0.2.0", notifiedAt: 1500 }, 1500 + day, "0.1.0").line).not.toBeNull();
     expect(noticeDue({ checkedAt: 1000 }, 1000 + day, "0.1.0").check).toBe(true);
@@ -156,8 +156,8 @@ describe("the update notice", () => {
   });
 
   test("prints once, caches, and stays quiet when disabled", async () => {
-    const env = { GUNK_CONFIG: join(dir, "config.json") };
-    await Bun.write(env.GUNK_CONFIG, JSON.stringify({ default: "a", servers: { a: { url: "https://g.test", token: "t" } } }));
+    const env = { GOOP_CONFIG: join(dir, "config.json") };
+    await Bun.write(env.GOOP_CONFIG, JSON.stringify({ default: "a", servers: { a: { url: "https://g.test", token: "t" } } }));
     const seen: string[] = [];
     const f = fakeFetch({ "https://g.test/cli/latest.json": () => Response.json(manifest("0.2.0")) }, seen);
     let out = "";
@@ -165,7 +165,7 @@ describe("the update notice", () => {
     let t = 10 * day;
     const run = () => startNotice({ env, enabled: true, fetch: f, now: () => t, current: "0.1.0" }, err)();
     await run();
-    expect(out).toBe("gunk 0.2.0 is available (you have 0.1.0): run `gunk update`\n");
+    expect(out).toBe("goop 0.2.0 is available (you have 0.1.0): run `goop update`\n");
     await run();
     expect(out.split("\n").length).toBe(2); // not again today
     expect(seen.length).toBe(1); // and no second fetch
@@ -174,13 +174,13 @@ describe("the update notice", () => {
     expect(out.split("\n").length).toBe(3);
     expect(seen.length).toBe(2);
     await startNotice({ env, enabled: false, fetch: f, now: () => t + 5 * day }, err)();
-    await startNotice({ env: { ...env, GUNK_NO_UPDATE_NOTICE: "1" }, enabled: true, fetch: f, now: () => t + 5 * day }, err)();
+    await startNotice({ env: { ...env, GOOP_NO_UPDATE_NOTICE: "1" }, enabled: true, fetch: f, now: () => t + 5 * day }, err)();
     expect(seen.length).toBe(2);
     expect(JSON.parse(await readFile(join(dir, "update-check.json"), "utf8"))).toMatchObject({ latest: "0.2.0" });
   });
 
   test("offline is silent", async () => {
-    const env = { GUNK_CONFIG: join(dir, "config.json") };
+    const env = { GOOP_CONFIG: join(dir, "config.json") };
     let out = "";
     const offline: Fetch = async () => {
       throw new Error("ECONNREFUSED");

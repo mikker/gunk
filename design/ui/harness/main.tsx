@@ -106,7 +106,7 @@ function Harness() {
   if (route.name === "item") return <ItemPage key={route.id} id={route.id} />;
   if (route.name === "login") return <Login onLogin={() => {}} />;
   if (route.name !== "dashboard") return <Missing />;
-  if (page === "login") return <Login onLogin={() => {}} host="gunk.work" />;
+  if (page === "login") return <Login onLogin={() => {}} host="goop.page" />;
   if (page === "missing") return <Missing what="item" />;
   if (page === "item-new") return <NewItem />;
   if (page.startsWith("site")) return <ItemPage id={SITE_ID} />;

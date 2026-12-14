@@ -2,7 +2,7 @@
 // env.ts). Everything else in LIMITS stays fixed.
 
 // No Env import: scripts/deploy-lib.ts uses this file too.
-import { LIMITS, resolveLimits, type Limits } from "@gunk/shared";
+import { LIMITS, resolveLimits, type Limits } from "@goop/shared";
 
 /** The Env vars that override a storage limit, and the limit each sets. */
 export const LIMIT_VARS = {

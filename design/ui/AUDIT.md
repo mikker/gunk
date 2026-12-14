@@ -1,4 +1,4 @@
-# Gunk web UI audit
+# Goop web UI audit
 
 Scope: `packages/web` (login, dashboard, item page and its drawers, popovers,
 dialogs and toasts, the missing page), plus what the server renders for a
@@ -61,7 +61,7 @@ Proposed text is what the harness shows in every direction.
 
 | Where | Current | Proposed | Rule |
 |---|---|---|---|
-| :36 heading | Gunk | keep | keep |
+| :36 heading | Goop | keep | keep |
 | :39 host pill | `location.host` | keep (anti-phishing, PLAN §4.3) | keep |
 | :43 placeholder / label | Password | keep | keep |
 | :52 button | Log in / Checking… | keep | keep |
@@ -79,15 +79,15 @@ Proposed text is what the harness shows in every direction.
 
 | Where | Current | Proposed | Rule |
 |---|---|---|---|
-| :87 brand | Gunk | keep | keep |
+| :87 brand | Goop | keep | keep |
 | :91, :148 | New note | keep | keep |
 | :93 icon button | Log out | keep | keep |
-| :97 banner | Plain HTTP: the session cookie isn't Secure. Put a TLS proxy in front before real use. | This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Gunk. | U14; "before real use" is a permission slip (C3) |
+| :97 banner | Plain HTTP: the session cookie isn't Secure. Put a TLS proxy in front before real use. | This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Goop. | U14; "before real use" is a permission slip (C3) |
 | :105 search | Search | keep | keep |
 | :112 tag select | All tags | keep | keep |
 | :118–125 access filter | Any / Private / Read / Write | Any / Private / View / Edit | U11 |
 | :129–135 lifecycle filter | All / Pinned / Expiring | keep | keep |
-| :145 empty | No gunk yet. Make a note, or push something with the CLI. | keep | keep |
+| :145 empty | No goop yet. Make a note, or push something with the CLI. | keep | keep |
 | :145 empty, filtered | Nothing matches. Try a looser filter. | Nothing matches. + a **Clear filters** button | C2: the advice is a permission slip; a button acts on it |
 | :161 | Load more | keep | keep |
 | :192 toast | No view link: sharing is off | This item isn't shared. | U14 (the buttons are disabled when unshared, so this only shows after a race) |
@@ -122,7 +122,7 @@ Proposed text is what the harness shows in every direction.
 | :187 drawer heading | Files / History | keep | keep (a drawer with no heading lost its bearings in the mocks; the pressed toolbar button is too far away) |
 | :188 | Close | keep | keep |
 | :206 upload status | Uploading 3 files… 40% | keep | keep |
-| :90 document title | {title} · Gunk | keep | keep |
+| :90 document title | {title} · Goop | keep | keep |
 
 ### Details popover (`item/DetailsPanel.tsx`)
 
@@ -178,7 +178,7 @@ Proposed text is what the harness shows in every direction.
 | :26, :47 | Restore | keep | keep |
 | :31 toast | Restored | keep | keep |
 | :37 | Loading… | keep | keep |
-| :38 empty | No snapshots yet. They're taken as you work, at most every ten minutes. | No snapshots yet. Gunk takes one at most every ten minutes while you edit. | U29 |
+| :38 empty | No snapshots yet. They're taken as you work, at most every ten minutes. | No snapshots yet. Goop takes one at most every ten minutes while you edit. | U29 |
 | :51 | (empty body) | Empty | U13 (parentheses) |
 | :45 actor | owner, token:codex, guest:3fa2 | Owner shown as "You"; tokens without the "token:" prefix | U33 (internal prefix) |
 
@@ -241,7 +241,7 @@ Proposed text is what the harness shows in every direction.
 | artifact.ts:117 fallback title | {title} / Untitled | keep | keep |
 | artifact.ts:103 | Files (section heading) | keep | keep |
 | markdown.ts:70 | This body is too large to preview here (over 512 KB). | This note is over 512 KB, too large to show here. | U13 |
-| artifact.ts:75 JSON error | this link has expired; open the item again | This link expired. Open the item again from Gunk. | U14, sentence case |
+| artifact.ts:75 JSON error | this link has expired; open the item again | This link expired. Open the item again from Goop. | U14, sentence case |
 | artifact.ts:76, :81, :41, :61 | not found / no such file | Not found. | sentence case |
 | artifact.ts:39 | method not allowed | keep (API clients only) | keep |
 
@@ -272,11 +272,11 @@ radius, `--warn-soft`, `--on-accent` for white-on-colour, the logo greens.
   `color-scheme` on `:root` (the harness forces it with `data-scheme`).
 - **Accent:** blue, with a green logo. The brand mark and the accent
   disagree. `current-clean` keeps the blue as the baseline; the other
-  directions move the accent to gunk green or to ink.
+  directions move the accent to goop green or to ink.
 
 ### Login
 
-- Logo, heading "Gunk", host pill, input, button. Good, no boxes.
+- Logo, heading "Goop", host pill, input, button. Good, no boxes.
 - The host pill (filled, mono, 13 px) is a box, but it carries the
   anti-phishing host and should stay visible. Fine as plain mono text.
 - Inputs and the button grow to 38 px here, 32 px elsewhere. Pick one.

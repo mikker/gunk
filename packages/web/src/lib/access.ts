@@ -1,7 +1,7 @@
 // Who may do what at an item, as the UI shows it (PLAN-AUTH §3.2). The server
 // decides; these only pick which controls to offer.
 
-import { type IndexRow, type MemberAccess, type ResolvedAccess, type Role, type UserAccessItem, userAccess } from "@gunk/shared";
+import { type IndexRow, type MemberAccess, type ResolvedAccess, type Role, type UserAccessItem, userAccess } from "@goop/shared";
 import type { Me } from "./me";
 
 /** May change sharing and delete (role owner, with write). */

@@ -52,7 +52,7 @@ import {
   rpcErrorResponse,
   type RpcError,
   userAccess,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access";
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Caller, LIMITS, MAX_FILE_PATH_BYTES, normalizeFilePath, type FileEntry, type FilesSummary, filesKey, type RpcResult } from "@gunk/shared";
+import { type Caller, LIMITS, MAX_FILE_PATH_BYTES, normalizeFilePath, type FileEntry, type FilesSummary, filesKey, type RpcResult } from "@goop/shared";
 import { limitStream, parseContentLength, parseRange, putFile, TooLargeError } from "./files";
 
 test("parseRange", () => {
@@ -88,7 +88,7 @@ function fakes(opts: { rows?: string[]; putFile?: RpcResult<FilesSummary> } = {}
 }
 
 const upload = (path: string) =>
-  new Request("https://gunk.test/api/items/x/files/" + path, { method: "PUT", headers: { "Content-Length": "0" }, body: "" });
+  new Request("https://goop.test/api/items/x/files/" + path, { method: "PUT", headers: { "Content-Length": "0" }, body: "" });
 
 test("the longest path normalizeFilePath allows fits in an R2 key", async () => {
   const { item, bucket, objects } = fakes();
@@ -126,7 +126,7 @@ test("a new file the manifest rejects leaves no bytes behind", async () => {
 test("the size check uses the maxBytes it's given, before any work", async () => {
   const { item, bucket, calls } = fakes();
   const sized = (n: number) =>
-    new Request("https://gunk.test/api/items/x/files/big.bin", { method: "PUT", headers: { "Content-Length": String(n) }, body: "x".repeat(n) });
+    new Request("https://goop.test/api/items/x/files/big.bin", { method: "PUT", headers: { "Content-Length": String(n) }, body: "x".repeat(n) });
   const r = await putFile({ request: sized(11), bucket, item, id: ID, path: "big.bin", caller, maxBytes: 10 });
   expect(r.status).toBe(413);
   expect(((await r.json()) as { error: { details: { limit: number } } }).error.details.limit).toBe(10);

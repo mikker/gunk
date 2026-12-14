@@ -4,7 +4,7 @@
 // (testing/http.ts).
 
 import { env, SELF } from "cloudflare:test";
-import { CLOSE, type ListRow, type OwnerItemMeta, type ResolvedAccess, type UserRecord } from "@gunk/shared";
+import { CLOSE, type ListRow, type OwnerItemMeta, type ResolvedAccess, type UserRecord } from "@goop/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   admin,
@@ -243,7 +243,7 @@ describe("CLI device flow", () => {
   it("start, approve in the browser, poll once for the token", async () => {
     const u = await newUser();
     const start = await body<{ deviceCode: string; userCode: string; verificationUrl: string; interval: number; expiresIn: number }>(
-      await post("/api/auth/device", { clientName: "gunk cli on test" }),
+      await post("/api/auth/device", { clientName: "goop cli on test" }),
     );
     expect(start).toMatchObject({ interval: 5, expiresIn: 600 });
     expect(start.verificationUrl).toBe(`${ORIGIN}/_/device?code=${start.userCode}`);
@@ -251,7 +251,7 @@ describe("CLI device flow", () => {
     expect((await body<{ error: { details: { reason: string } } }>(await poll(), 400)).error.details.reason).toBe("authorization_pending");
 
     const peek = await body<{ device: { clientName: string; status: string } }>(await post("/api/auth/device/approve", { userCode: start.userCode.toLowerCase() }, u.cookie));
-    expect(peek.device).toMatchObject({ clientName: "gunk cli on test", status: "pending" });
+    expect(peek.device).toMatchObject({ clientName: "goop cli on test", status: "pending" });
     expect((await post("/api/auth/device/approve", { userCode: start.userCode, approve: true })).status).toBe(401);
     await body(await post("/api/auth/device/approve", { userCode: start.userCode, approve: true }, u.cookie));
 
@@ -273,18 +273,18 @@ describe("GitHub sign-in", () => {
     fakeGitHub({ id, login: `octo${id}`, name: "Octo Cat", emails: [{ email, verified: true, primary: true }] });
     const refused = await githubFlow("return=/_/items");
     expect(location(refused)).toBe("/_/login?error=not_invited");
-    expect(refused.headers.get("set-cookie")).toContain("gunk_oauth=;");
+    expect(refused.headers.get("set-cookie")).toContain("goop_oauth=;");
 
     const inv = await body<{ url: string }>(await post("/api/invites", { email }, admin), 201);
     const joined = await githubFlow(`return=/_/items&invite=${encodeURIComponent(inv.url.split("#")[1]!)}`);
     expect(location(joined)).toBe("/_/items");
-    const session = joined.headers.getSetCookie().find((c) => c.startsWith("gunk_session="))!;
+    const session = joined.headers.getSetCookie().find((c) => c.startsWith("goop_session="))!;
     const me = await body<{ user: UserRecord }>(await call("/api/session", { headers: { Cookie: session.split(";")[0]!, ...browser } }));
     expect(me.user).toMatchObject({ email, name: "Octo Cat", identities: [{ provider: "github", login: `octo${id}` }] });
 
     const again = await githubFlow("return=/_/");
     expect(location(again)).toBe("/_/");
-    expect(again.headers.getSetCookie().some((c) => c.startsWith("gunk_session="))).toBe(true);
+    expect(again.headers.getSetCookie().some((c) => c.startsWith("goop_session="))).toBe(true);
   });
 
   it("a verified email links to an existing user; unverified doesn't", async () => {

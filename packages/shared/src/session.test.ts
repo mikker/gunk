@@ -89,7 +89,7 @@ describe("session cookie", () => {
     expect(sessionClearCookie({ secure: false })).toContain("Max-Age=0");
   });
   test("readCookie", () => {
-    expect(readCookie("a=1; gunk_session=xyz.abc; b=2", SESSION_COOKIE)).toBe("xyz.abc");
+    expect(readCookie("a=1; goop_session=xyz.abc; b=2", SESSION_COOKIE)).toBe("xyz.abc");
     expect(readCookie("a=1", SESSION_COOKIE)).toBeNull();
     expect(readCookie(null, SESSION_COOKIE)).toBeNull();
   });

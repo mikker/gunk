@@ -11,14 +11,14 @@ import {
   mintId,
   signCapability,
   signSession,
-} from "@gunk/shared";
+} from "@goop/shared";
 import type { Env } from "./env";
 import { ARTIFACT_HEADERS } from "./headers";
 import { handle } from "./router";
 import { FakeItem } from "./testing/fake-item";
 
 const SIGNING_KEY = "test-signing-key";
-const ORIGIN = "https://gunk.test";
+const ORIGIN = "https://goop.test";
 /** Every token belongs to the legacy owner (PLAN-AUTH Wave 0). */
 const LEGACY_TOKEN = { userId: "usr_owner", teamId: null, createdBy: "usr_owner" };
 
@@ -51,7 +51,7 @@ function makeEnv() {
   };
   const env = {
     SIGNING_KEY,
-    BOOTSTRAP_TOKEN: "gk_bootstrap_test",
+    BOOTSTRAP_TOKEN: "gp_bootstrap_test",
     OWNER_PASSWORD: "pw",
     ITEMS: {
       idFromName(name: string) {
@@ -78,7 +78,7 @@ function call(env: Env, path: string, init?: RequestInit) {
   return handle(new Request(ORIGIN + path, init), env, exec);
 }
 
-const bootstrap = { Authorization: "Bearer gk_bootstrap_test" };
+const bootstrap = { Authorization: "Bearer gp_bootstrap_test" };
 
 async function createItem(env: Env, body: Record<string, unknown> = {}) {
   const r = await call(env, "/api/items", { method: "POST", headers: bootstrap, body: JSON.stringify({ title: "T", ...body }) });
@@ -120,7 +120,7 @@ test("/_sdk.js is public JS with a long cache", async () => {
   expect(r.status).toBe(200);
   expect(r.headers.get("content-type")).toContain("javascript");
   expect(r.headers.get("cache-control")).toContain("max-age=86400");
-  expect(await r.text()).toContain("w.gunk = api");
+  expect(await r.text()).toContain("w.goop = api");
 });
 
 test("/_/ serves ASSETS with the trusted CSP", async () => {
@@ -218,12 +218,12 @@ test("only /_/sw.js may be fetched as a service worker script", async () => {
 test("API needs credentials", async () => {
   const { env } = makeEnv();
   expect((await call(env, "/api/items")).status).toBe(401);
-  expect((await call(env, "/api/items", { headers: { Authorization: "Bearer gk_wrong" } })).status).toBe(401);
+  expect((await call(env, "/api/items", { headers: { Authorization: "Bearer gp_wrong" } })).status).toBe(401);
 });
 
 test("cookie-authenticated API: same-origin headers required, Origin: null rejected", async () => {
   const { env } = makeEnv();
-  const Cookie = `gunk_session=${await signSession(key, { uid: "usr_owner", version: 0, expiresAtMs: Date.now() + 60_000 })}`;
+  const Cookie = `goop_session=${await signSession(key, { uid: "usr_owner", version: 0, expiresAtMs: Date.now() + 60_000 })}`;
   const so = { Cookie, "Sec-Fetch-Site": "same-origin" };
   expect((await call(env, "/api/items", { method: "POST", headers: { Cookie }, body: "{}" })).status).toBe(403);
   expect((await call(env, "/api/items", { headers: { Cookie, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
@@ -263,7 +263,7 @@ test("login, who-am-I and logout", async () => {
 
 test("the session cookie is not Secure over http", async () => {
   const { env } = makeEnv();
-  const r = await handle(new Request("http://gunk.test/api/session", { method: "POST", body: JSON.stringify({ password: "pw" }) }), env, exec);
+  const r = await handle(new Request("http://goop.test/api/session", { method: "POST", body: JSON.stringify({ password: "pw" }) }), env, exec);
   expect(r.headers.get("set-cookie")).not.toContain("Secure");
 });
 
@@ -310,7 +310,7 @@ test("off Cloudflare, a client-sent CF-Connecting-IP doesn't pick the rate-limit
 
 test("plain HTTP to a LAN host: cookie writes work with an exact Origin and no Sec-Fetch-Site", async () => {
   const { env } = makeEnv();
-  const plain = "http://gunk.lan:8080";
+  const plain = "http://goop.lan:8080";
   const login = await handle(new Request(plain + "/api/session", { method: "POST", headers: { Origin: plain }, body: JSON.stringify({ password: "pw" }) }), env, exec);
   expect(login.status).toBe(200);
   expect(login.headers.get("set-cookie")).not.toContain("Secure");
@@ -333,9 +333,9 @@ test("plain HTTP to a LAN host: cookie writes work with an exact Origin and no S
 
 test("behind a TLS proxy celld doesn't trust, PUBLIC_ORIGIN sets the Origin check, Secure and handed-out URLs", async () => {
   const { env } = makeEnv();
-  const pub = "https://gunk.work";
+  const pub = "https://goop.page";
   const e = { ...env, PUBLIC_ORIGIN: pub } as Env;
-  // celld sees http://127.0.0.1:8080; the browser is on https://gunk.work.
+  // celld sees http://127.0.0.1:8080; the browser is on https://goop.page.
   const inner = "http://127.0.0.1:8080";
   const so = { "Sec-Fetch-Site": "same-origin", Origin: pub };
   const login = await handle(new Request(inner + "/api/session", { method: "POST", headers: so, body: JSON.stringify({ password: "pw" }) }), e, exec);
@@ -368,7 +368,7 @@ test("behind a TLS proxy celld doesn't trust, PUBLIC_ORIGIN sets the Origin chec
 
 test("a malformed PUBLIC_ORIGIN fails loudly", async () => {
   const { env } = makeEnv();
-  const r = await handle(new Request(ORIGIN + "/api/session"), { ...env, PUBLIC_ORIGIN: "gunk.work" } as Env, exec);
+  const r = await handle(new Request(ORIGIN + "/api/session"), { ...env, PUBLIC_ORIGIN: "goop.page" } as Env, exec);
   expect(r.status).toBe(500);
 });
 
@@ -448,7 +448,7 @@ test("data and text proxy to ItemDO.fetch with an owner context; a client contex
   const forged: ItemFetchContext = { id: item.id, caller: { grant: { kind: "user", uid: "usr_owner", admin: true, teams: {}, scope: "admin" }, by: { actor: "evil" } }, target: { kind: "meta" } };
   const r = await call(env, `/api/items/${item.id}/data/a`, {
     method: "PUT",
-    headers: { ...bootstrap, [ITEM_FETCH_CONTEXT_HEADER]: btoa(JSON.stringify(forged)), "X-Gunk-Other": "1" },
+    headers: { ...bootstrap, [ITEM_FETCH_CONTEXT_HEADER]: btoa(JSON.stringify(forged)), "X-Goop-Other": "1" },
     body: "1",
   });
   expect(r.status).toBe(200);

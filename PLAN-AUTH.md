@@ -1,6 +1,6 @@
-# Gunk — Users & Teams (PLAN-AUTH)
+# Goop — Users & Teams (PLAN-AUTH)
 
-> Native users and teams for a single-org Gunk instance. Extends [PLAN.md](PLAN.md);
+> Native users and teams for a single-org Goop instance. Extends [PLAN.md](PLAN.md);
 > its D1–D9 still hold. This plan replaces PLAN §1's non-goal "multiple users,
 > teams or RBAC" and amends §2.2, §3.2, §4 and §5.1.
 
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS team_members(
 CREATE INDEX IF NOT EXISTS team_members_by_user ON team_members(user_id);
 CREATE TABLE IF NOT EXISTS invites(
   id TEXT PRIMARY KEY,                    -- inv_…
-  secret_hash TEXT NOT NULL UNIQUE,       -- sha256b64url('gunk:invite:' + secret)
+  secret_hash TEXT NOT NULL UNIQUE,       -- sha256b64url('goop:invite:' + secret)
   kind TEXT NOT NULL,                     -- 'join' | 'reset'
   email TEXT,                             -- join: optional lock; reset: NULL
   user_id TEXT,                           -- reset: the user whose password it sets
@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS invites(
 CREATE TABLE IF NOT EXISTS device_codes(  -- CLI device flow (§4.1)
   device_hash TEXT PRIMARY KEY,           -- sha256 of the device code the CLI holds
   user_code TEXT NOT NULL UNIQUE,         -- 'BCDF-GHJK' shown to the human
-  client_name TEXT NOT NULL,              -- e.g. 'gunk cli on mbp'
+  client_name TEXT NOT NULL,              -- e.g. 'goop cli on mbp'
   status TEXT NOT NULL,                   -- 'pending' | 'approved' | 'denied' | 'done'
   user_id TEXT, token_id TEXT,
   token_plain TEXT,                       -- set on approve, cleared on the first successful poll
@@ -267,7 +267,7 @@ Configured by env (§6). Absent `GITHUB_CLIENT_ID`, the button isn't shown and t
 1. `GET /api/auth/github?return=/_/items/…&mode=login|link` (top-level navigation)
    - `return` must start with `/_/`; else `/_/`.
    - Mints `state` (16 random bytes) and a PKCE `verifier`. Sets cookie
-     `gunk_oauth = b64url({s, pv, r, m, x, inv?}).sig` (HMAC purpose **`oauth`**,
+     `goop_oauth = b64url({s, pv, r, m, x, inv?}).sig` (HMAC purpose **`oauth`**,
      `HttpOnly; SameSite=Lax; Path=/api/auth/; Max-Age=600; Secure` on https).
      `inv` is an invite secret when the flow started from an invite page.
      `mode=link` requires a valid session (attaches GitHub to the current user).
@@ -332,7 +332,7 @@ CPU on it.
   `usr_owner` (`via: "legacy_password"`).
 - The login gate (`createLoginGate`) keys on `ip` and on `ip|email`.
 - `POST /api/session { password }` stays as an alias, so CLIs from before this change
-  can still `gunk login --password-stdin`.
+  can still `goop login --password-stdin`.
 
 ### 2.5 Bootstrap and migration
 
@@ -571,20 +571,20 @@ bearer resolves to a principal like `/api`.
 ### 4.3 CLI (`packages/cli`)
 
 ```bash
-gunk login [<url>]                 # default: device flow; opens the browser, prints the code
-gunk login <url> --token-stdin     # unchanged
-gunk login <url> --password-stdin [--email me@x]   # email+password, or legacy owner password
-gunk whoami                        # user, admin?, teams, token scope
-gunk ls [--mine|--org|--all] [--team <slug>]
-gunk new|push … [--team <slug>] [--team-access read|write|none] [--org read|write|none] [--private]
-gunk share <item> [--team <slug>] [--team-access …] [--org …] [--owner <email>|--to-team]  # plus the existing link flags
-gunk teams                         # list mine (and all with --all)
-gunk teams create <slug> [--name "…"] | gunk teams add <slug> <email> [--owner] | gunk teams rm <slug> <email>
-gunk invite [<email>] [--team <slug>] [--admin] [--ttl 7d]       # prints the link
-gunk tokens [create <name> [--team <slug>] [--scope ro|rw|admin] | rm <id>]
+goop login [<url>]                 # default: device flow; opens the browser, prints the code
+goop login <url> --token-stdin     # unchanged
+goop login <url> --password-stdin [--email me@x]   # email+password, or legacy owner password
+goop whoami                        # user, admin?, teams, token scope
+goop ls [--mine|--org|--all] [--team <slug>]
+goop new|push … [--team <slug>] [--team-access read|write|none] [--org read|write|none] [--private]
+goop share <item> [--team <slug>] [--team-access …] [--org …] [--owner <email>|--to-team]  # plus the existing link flags
+goop teams                         # list mine (and all with --all)
+goop teams create <slug> [--name "…"] | goop teams add <slug> <email> [--owner] | goop teams rm <slug> <email>
+goop invite [<email>] [--team <slug>] [--admin] [--ttl 7d]       # prints the link
+goop tokens [create <name> [--team <slug>] [--scope ro|rw|admin] | rm <id>]
 ```
 
-- Config per server gains `defaultTeam?`; `gunk config team <slug>` sets it, and
+- Config per server gains `defaultTeam?`; `goop config team <slug>` sets it, and
   `new`/`push` use it when `--team` isn't given. `--private` overrides it.
 - `ls` shows owner name and team in its table; `--json` includes the new fields.
 - SKILL.md: teach agents `--team` and that org-visible items are visible to everyone

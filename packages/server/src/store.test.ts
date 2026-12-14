@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ItemMeta } from "@gunk/shared";
+import type { ItemMeta } from "@goop/shared";
 import { normalizeMeta } from "./store";
 
 const legacy = {

@@ -1,6 +1,6 @@
 // Stands in for packages/web/src/lib/api.ts: the same exports, backed by fixtures.
 
-import type { FileEntry, HistoryEntry, IndexRow, LinkAccess, OwnerItemMeta } from "@gunk/shared";
+import type { FileEntry, HistoryEntry, IndexRow, LinkAccess, OwnerItemMeta } from "@goop/shared";
 import type { ItemSnapshot, ListParams, MetaPatch, Opened, Session, ShareResult } from "../../../packages/web/src/lib/api";
 import { fixtureDir, HISTORY, metaFor, NOTE_FILES, NOTE_ID, ROWS, SITE_FILES, SITE_ID, withAccess } from "./fixtures";
 
@@ -138,7 +138,7 @@ export function encodePath(path: string): string {
 
 /** Share links as they'd look in production. */
 export function linkUrl(token: string | null): string | null {
-  return token ? `https://gunk.work/s/${token}/` : null;
+  return token ? `https://goop.page/s/${token}/` : null;
 }
 
 

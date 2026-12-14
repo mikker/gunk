@@ -5,7 +5,7 @@
 
 import {
   type Attribution,
-  GunkError,
+  GoopError,
   type Grant,
   type IndexDORpc,
   LEGACY_OWNER_ID,
@@ -17,7 +17,7 @@ import {
   type TokenScope,
   userActor,
   type Viewer,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { attribution, BOOTSTRAP_ACTOR, type BearerMatch, readSession, sameOriginProblem } from "./auth";
 import { type Ctx, indexStub } from "./context";
 
@@ -94,20 +94,20 @@ export async function authenticate(c: Ctx): Promise<Authed> {
       waitUntil: (pr) => c.exec.waitUntil(pr),
     });
     const a = m ? await fromBearer(c, m) : null;
-    if (!a) throw new GunkError("unauthorized", "invalid token");
+    if (!a) throw new GoopError("unauthorized", "invalid token");
     return a;
   }
   const s = await readSession(c.request, await c.key());
   if (s) {
     const problem = sameOriginProblem(c.request, c.origin);
-    if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
+    if (problem) throw new GoopError("forbidden", `cross-site request refused: ${problem}`);
     const record = await sessionRecord(c, s.u, s.v);
     if (record) {
       const p = principalFrom(record, "admin", "session");
       return { p, by: named(attribution(userActor(record.user.id), c.request, "web"), p.name) };
     }
   }
-  throw new GunkError("unauthorized", "authentication required");
+  throw new GoopError("unauthorized", "authentication required");
 }
 
 /**
@@ -192,7 +192,7 @@ export async function maybeAuthenticate(c: Ctx): Promise<Authed | null> {
   try {
     return await authenticate(c);
   } catch (e) {
-    if (e instanceof GunkError && e.code === "unauthorized") return null;
+    if (e instanceof GoopError && e.code === "unauthorized") return null;
     throw e;
   }
 }
@@ -220,11 +220,11 @@ export function viewerOf(p: Principal): Viewer {
 
 /** Throws forbidden unless the principal is an admin (with admin scope). */
 export function requireAdmin(p: Principal): void {
-  if (!actsAsAdmin(p)) throw new GunkError("forbidden", "only an admin can do this");
+  if (!actsAsAdmin(p)) throw new GoopError("forbidden", "only an admin can do this");
 }
 
 /** Throws forbidden unless the principal is a person (not a team service token). */
 export function requireUser(p: Principal): string {
-  if (p.uid === null) throw new GunkError("forbidden", "a team token can't do this");
+  if (p.uid === null) throw new GoopError("forbidden", "a team token can't do this");
   return p.uid;
 }

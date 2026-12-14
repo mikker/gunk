@@ -36,7 +36,7 @@ export function loadItemPage(): Promise<ItemPageType> {
   return itemPage.load();
 }
 
-const RELOADED_AT = "gunk.chunkReloadAt";
+const RELOADED_AT = "goop.chunkReloadAt";
 
 /**
  * After a deploy, a tab still running the old build asks for a chunk the

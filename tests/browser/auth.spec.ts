@@ -4,7 +4,7 @@
 //
 // Skipped until the server has the users & teams routes (GET
 // /api/auth/providers answers 200) and the login page has an email field
-// (the web UI's half); GitHub also needs GUNK_E2E_GITHUB and github: true.
+// (the web UI's half); GitHub also needs GOOP_E2E_GITHUB and github: true.
 
 import { type Page, expect, test } from "@playwright/test";
 import { authProviders, invitePerson, type Person, rand, teamOf } from "../lib/auth";
@@ -68,7 +68,7 @@ test("email + password login; a team item reaches a teammate but not an outsider
 });
 
 test("Continue with GitHub logs in a user whose verified email matches", async ({ page }) => {
-  const githubUrl = process.env.GUNK_E2E_GITHUB;
+  const githubUrl = process.env.GOOP_E2E_GITHUB;
   test.skip(!githubUrl || providers.body?.github !== true, "no fake GitHub wired to this server (run through run.ts)");
   const R = rand();
   const person = await invitePerson(api(), { name: "Gia" });
@@ -79,7 +79,7 @@ test("Continue with GitHub logs in a user whose verified email matches", async (
   await loginPage(page);
   await page.getByRole("link", { name: /github/i }).or(page.getByRole("button", { name: /github/i })).first().click();
   await expect(page).toHaveURL(new RegExp(`^${base().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/_/(?!login)`), { timeout: 15_000 });
-  const session = (await page.context().cookies(base())).find((c) => c.name === "gunk_session");
+  const session = (await page.context().cookies(base())).find((c) => c.name === "goop_session");
   expect(session).toBeTruthy();
   const me = await (await page.request.get(base() + "/api/session")).json();
   expect(me.user?.id).toBe(person.id);

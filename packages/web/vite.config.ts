@@ -12,7 +12,7 @@ import { defineConfig, type Plugin } from "vite";
 const BASE = "/_/";
 const SW_FILE = "sw.js";
 // The minifier may requote the marker string with ' " or `.
-const SW_MARKER = /(["'`])__GUNK_SW_BUILD__\1/;
+const SW_MARKER = /(["'`])__GOOP_SW_BUILD__\1/;
 const PUBLIC_DIR = join(import.meta.dirname, "public");
 
 /**
@@ -22,7 +22,7 @@ const PUBLIC_DIR = join(import.meta.dirname, "public");
  */
 function swBuild(): Plugin {
   return {
-    name: "gunk-sw-build",
+    name: "goop-sw-build",
     apply: "build",
     enforce: "post",
     generateBundle(_options, bundle) {
@@ -65,13 +65,13 @@ export const REACT_ALIASES = [
 const TEMPLATES_DIR = join(import.meta.dirname, "../templates") + sep;
 
 /**
- * @gunk/templates imports its apps as text (`with { type: "text" }`, which Bun
+ * @goop/templates imports its apps as text (`with { type: "text" }`, which Bun
  * reads and Rolldown doesn't): resolved here as Vite's `?raw`. The chunk that
  * imports them loads only when a template is used.
  */
 function templateText(): Plugin {
   return {
-    name: "gunk-template-text",
+    name: "goop-template-text",
     enforce: "pre",
     async resolveId(source, importer) {
       if (!importer?.startsWith(TEMPLATES_DIR) || !source.startsWith(".") || !source.endsWith(".html")) return null;

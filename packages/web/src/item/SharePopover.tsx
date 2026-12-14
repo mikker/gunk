@@ -2,7 +2,7 @@
 // whole org) and the external link (None / Read / Write, copy, rotate). One
 // change is one POST …/share, one accessVersion bump. Read-only below role owner.
 
-import type { LinkAccess, MemberAccess, OwnerItemMeta, ResolvedAccess, ShareInput, UserSummary } from "@gunk/shared";
+import type { LinkAccess, MemberAccess, OwnerItemMeta, ResolvedAccess, ShareInput, UserSummary } from "@goop/shared";
 import { useEffect, useState } from "preact/hooks";
 import { canManage, MEMBER_ACCESS_LABEL, teamChange, teamChoices } from "../lib/access";
 import { Api, linkUrl } from "../lib/api";

@@ -1,7 +1,7 @@
 // The org (admins, PLAN-AUTH §1.2 settings): its name, who may sign up with
 // GitHub without an invite, what new items give everyone, and who makes teams.
 
-import type { OrgSettings } from "@gunk/shared";
+import type { OrgSettings } from "@goop/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { parseList } from "../lib/settings";

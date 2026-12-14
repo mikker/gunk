@@ -7,12 +7,12 @@
 // preact/compat races between a commit and its effects show up there (see
 // packages/web/src/ui/effects.ts).
 //
-// GUNK_E2E_SHOTS=<dir> saves screenshots of the open menus there.
+// GOOP_E2E_SHOTS=<dir> saves screenshots of the open menus there.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { api, base, fromPreview, logIn } from "./env";
 
-const SHOTS = process.env.GUNK_E2E_SHOTS;
+const SHOTS = process.env.GOOP_E2E_SHOTS;
 
 /** Collects page errors, console errors and CSP violations (reported by the page itself). */
 async function watch(page: Page): Promise<() => Promise<string[]>> {

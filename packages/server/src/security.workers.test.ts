@@ -4,7 +4,7 @@
 // tokens and archived teams, and who may change an item's owner. Its own file,
 // so its sign-ups have their own isolate's login limiter.
 
-import type { OwnerItemMeta, UserRecord } from "@gunk/shared";
+import type { OwnerItemMeta, UserRecord } from "@goop/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   admin,
@@ -33,7 +33,7 @@ async function githubOnlyUser() {
   fakeGitHub({ id, login: `g${id}`, name: "GitHub Only", emails: [{ email, verified: true, primary: true }] });
   const inv = await body<{ url: string }>(await post("/api/invites", {}, admin), 201);
   const r = await githubFlow(`return=/_/&invite=${encodeURIComponent(inv.url.split("#")[1]!)}`);
-  const session = r.headers.getSetCookie().find((c) => c.startsWith("gunk_session="))!;
+  const session = r.headers.getSetCookie().find((c) => c.startsWith("goop_session="))!;
   const cookie = { Cookie: session.split(";")[0]!, ...browser };
   const user = (await body<{ user: UserRecord }>(await call("/api/session", { headers: cookie }))).user;
   const tok = await body<{ token: string }>(await post("/api/tokens", { name: unique("rw"), scope: "rw" }, cookie), 201);

@@ -1,12 +1,12 @@
 // Parsing the fields of /api request bodies. Each throws bad_request naming the
 // field; `undefined` (and, where noted, `null`) means the field was left out.
 
-import { GunkError, type LinkAccess, LIMITS, type MemberAccess, parseTtl } from "@gunk/shared";
+import { GoopError, type LinkAccess, LIMITS, type MemberAccess, parseTtl } from "@goop/shared";
 
 const DAY_MS = 86_400_000;
 
 export function str(v: unknown, field: string): string {
-  if (typeof v !== "string") throw new GunkError("bad_request", `${field} must be a string`);
+  if (typeof v !== "string") throw new GoopError("bad_request", `${field} must be a string`);
   return v;
 }
 
@@ -14,7 +14,7 @@ export function str(v: unknown, field: string): string {
 export function oneOf<T extends string>(v: unknown, options: readonly T[], field: string): T {
   if (typeof v === "string" && (options as readonly string[]).includes(v)) return v as T;
   const quoted = options.map((o) => JSON.stringify(o));
-  throw new GunkError("bad_request", `${field} must be ${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}`);
+  throw new GoopError("bad_request", `${field} must be ${quoted.slice(0, -1).join(", ")} or ${quoted.at(-1)}`);
 }
 
 /** oneOf, or undefined when left out. */
@@ -39,7 +39,7 @@ export function parseMemberAccess(v: unknown, field: string): MemberAccess | und
 export function parseTtlField(v: unknown, maxMs: number, field = "ttl"): number | undefined {
   if (v === undefined || v === null) return undefined;
   const ms = typeof v === "string" ? parseTtl(v, maxMs) : null;
-  if (ms === null) throw new GunkError("bad_request", `${field} must look like 30m, 2h, 7d or 4w (at most ${Math.floor(maxMs / DAY_MS)}d)`);
+  if (ms === null) throw new GoopError("bad_request", `${field} must look like 30m, 2h, 7d or 4w (at most ${Math.floor(maxMs / DAY_MS)}d)`);
   return ms;
 }
 
@@ -58,6 +58,6 @@ export function teamRefField(b: Record<string, unknown>): string | null | undefi
   const v = b.teamId !== undefined ? b.teamId : b.team;
   if (v === undefined || v === null) return v;
   if (v === "") return undefined;
-  if (typeof v !== "string") throw new GunkError("bad_request", "team must be a team ID or slug, or null");
+  if (typeof v !== "string") throw new GoopError("bad_request", "team must be a team ID or slug, or null");
   return v;
 }

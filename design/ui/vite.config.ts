@@ -35,7 +35,7 @@ type Next = () => void;
 type Server = { middlewares: { use(f: (req: { url?: string }, res: unknown, next: Next) => void): void } };
 
 const harness = {
-  name: "gunk-harness",
+  name: "goop-harness",
   enforce: "pre" as const,
   // A fixture item's root (`/fixture/site/`) serves its index.html, as an artifact root does.
   configureServer(server: Server) {

@@ -22,7 +22,7 @@ const tempVars = !(await Bun.file(devVars).exists());
 if (tempVars) await Bun.write(devVars, Bun.file(`${import.meta.dir}/../.dev.vars.example`));
 
 // workerd reads no .dev.vars: its project (temp folder) gets them as `vars`.
-const workerdDir = runtime === "workerd" ? await mkdtemp(join(tmpdir(), "gunk-smoke-")) : null;
+const workerdDir = runtime === "workerd" ? await mkdtemp(join(tmpdir(), "goop-smoke-")) : null;
 const cmd =
   runtime === "celld"
     ? ["celld", "dev", ".", "--port", String(port), "--no-watch"]
@@ -64,7 +64,7 @@ const checks: [string, number][] = [
   ["/install.sh", 200],
   ["/_/manifest.webmanifest", 200],
   ["/_/sw.js", 200],
-  ["/cli/0.0.0/gunk-linux-x64", 404],
+  ["/cli/0.0.0/goop-linux-x64", 404],
   ["/cli/0.0.0/..%2Flatest.json", 404],
 ];
 
@@ -131,7 +131,7 @@ async function flow(): Promise<void> {
 
   const login = await fetch(`${base}/api/session`, { method: "POST", headers: browser, body: JSON.stringify({ password }) });
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0]!;
-  step("log in", login.status === 200 && cookie.startsWith("gunk_session="), `-> ${login.status}`);
+  step("log in", login.status === 200 && cookie.startsWith("goop_session="), `-> ${login.status}`);
   const auth = { ...browser, Cookie: cookie };
 
   const body = `# Smoke ${port}\n\nhello`;

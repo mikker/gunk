@@ -13,7 +13,7 @@ import {
   mintInvite,
   type RpcResult,
   type Viewer,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { describe, expect, it } from "vitest";
 import { IndexDO } from "./index-do";
 
@@ -37,7 +37,7 @@ const user = (ix: DurableObjectStub<IndexDO>, name: string, over: { email?: stri
 describe("migration from a v1 database", () => {
   it("keeps legacy items, tokens and the owner working", async () => {
     const stub = fresh();
-    const token = "gk_" + "L".repeat(43);
+    const token = "gp_" + "L".repeat(43);
     const hash = await hashApiToken(token);
     await runInDurableObject(stub, (_i: IndexDO, state) => {
       const sql = state.storage.sql;
@@ -273,9 +273,9 @@ describe("device codes", () => {
     const a = await user(ix, "Ada");
     const deviceCode = mintDeviceCode();
     const deviceHash = await hashDeviceCode(deviceCode);
-    value(await ix.createDevice({ deviceHash, userCode: "BCDF-GHJK", clientName: "gunk cli on mbp", scope: "admin", ip: "1.2.3.4", expiresAt: LATER() }));
+    value(await ix.createDevice({ deviceHash, userCode: "BCDF-GHJK", clientName: "goop cli on mbp", scope: "admin", ip: "1.2.3.4", expiresAt: LATER() }));
     expect(code(await ix.createDevice({ deviceHash: "other", userCode: "BCDF-GHJK", clientName: "x", scope: "rw", ip: null, expiresAt: LATER() }))).toBe("conflict");
-    expect(value(await ix.peekDevice("BCDF-GHJK"))).toMatchObject({ clientName: "gunk cli on mbp", ip: "1.2.3.4", status: "pending" });
+    expect(value(await ix.peekDevice("BCDF-GHJK"))).toMatchObject({ clientName: "goop cli on mbp", ip: "1.2.3.4", status: "pending" });
     expect(value(await ix.pollDevice(deviceHash))).toEqual({ status: "pending" });
     expect(value(await ix.pollDevice(deviceHash))).toEqual({ status: "slow_down" });
 
@@ -285,13 +285,13 @@ describe("device codes", () => {
     expect(done).toMatchObject({ status: "done", user: { id: a.id } });
     expect(value(await ix.pollDevice(deviceHash))).toEqual({ status: "expired" });
     const token = (done as { token: string }).token;
-    expect(await ix.verifyToken(await hashApiToken(token))).toMatchObject({ name: "gunk-cli-on-mbp", scope: "rw", userId: a.id, actor: `user:${a.id}` });
+    expect(await ix.verifyToken(await hashApiToken(token))).toMatchObject({ name: "goop-cli-on-mbp", scope: "rw", userId: a.id, actor: `user:${a.id}` });
 
     // A second device with the same client name gets a numbered token name; a denied one gets nothing.
     const d2 = await hashDeviceCode(mintDeviceCode());
-    value(await ix.createDevice({ deviceHash: d2, userCode: "CCCC-DDDD", clientName: "gunk cli on mbp", scope: "rw", ip: null, expiresAt: LATER() }));
+    value(await ix.createDevice({ deviceHash: d2, userCode: "CCCC-DDDD", clientName: "goop cli on mbp", scope: "rw", ip: null, expiresAt: LATER() }));
     value(await ix.approveDevice("CCCC-DDDD", { approve: true, uid: a.id, admin: false }));
-    expect((await ix.listTokens({ userId: a.id })).map((t) => t.name)).toEqual(["gunk-cli-on-mbp", "gunk-cli-on-mbp-2"]);
+    expect((await ix.listTokens({ userId: a.id })).map((t) => t.name)).toEqual(["goop-cli-on-mbp", "goop-cli-on-mbp-2"]);
     const d3 = await hashDeviceCode(mintDeviceCode());
     value(await ix.createDevice({ deviceHash: d3, userCode: "FFFF-GGGG", clientName: "x", scope: "rw", ip: null, expiresAt: LATER() }));
     value(await ix.approveDevice("FFFF-GGGG", { approve: false }));

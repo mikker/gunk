@@ -52,12 +52,12 @@ export function apiError(status: number, code: string, message: string, details?
 
 export type RunResult = { code: number; out: string; err: string; json: any }; // any: tests probe --json output
 
-/** Runs `gunk <argv>` in-process. */
+/** Runs `goop <argv>` in-process. */
 export async function run(argv: string[], env: Record<string, string>, stdin = ""): Promise<RunResult> {
   let out = "";
   let err = "";
   const io = { stdout: (s: string) => void (out += s), stderr: (s: string) => void (err += s), stdin: async () => stdin, isTTY: false };
-  const code = await main(argv, io, { GUNK_NO_UPDATE_NOTICE: "1", ...env });
+  const code = await main(argv, io, { GOOP_NO_UPDATE_NOTICE: "1", ...env });
   let json: unknown = null;
   try {
     json = JSON.parse(out);
@@ -69,9 +69,9 @@ export async function run(argv: string[], env: Record<string, string>, stdin = "
 
 /** A temp folder with a config.json naming `url` as the default server "test". */
 export async function tempConfig(url: string, extra: { defaultTeam?: string } = {}): Promise<{ path: string; cleanup: () => Promise<void> }> {
-  const dir = await mkdtemp(join(tmpdir(), "gunk-cli-test-"));
+  const dir = await mkdtemp(join(tmpdir(), "goop-cli-test-"));
   const path = join(dir, "config.json");
-  const config: Config = { default: "test", servers: { test: { url, token: "gk_test", ...extra } } };
+  const config: Config = { default: "test", servers: { test: { url, token: "gp_test", ...extra } } };
   await saveConfig(path, config);
   return { path, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }

@@ -6,10 +6,10 @@ import { jsonArg, pointerArg, revFromEtag } from "./json-arg";
 import { COMMANDS, main } from "./main";
 
 test("attribution headers", () => {
-  expect(attributionHeaders({})).toEqual({ "Gunk-Harness": "cli" });
-  expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Gunk-Harness": "cli", "Gunk-Thread": "t123" });
-  expect(attributionHeaders({ GUNK_THREAD: "a", SUPEREGO_THREAD: "b" })["Gunk-Thread"]).toBe("a");
-  expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Gunk-Thread"]).toBeUndefined();
+  expect(attributionHeaders({})).toEqual({ "Goop-Harness": "cli" });
+  expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Goop-Harness": "cli", "Goop-Thread": "t123" });
+  expect(attributionHeaders({ GOOP_THREAD: "a", SUPEREGO_THREAD: "b" })["Goop-Thread"]).toBe("a");
+  expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Goop-Thread"]).toBeUndefined();
 });
 
 test("pointer and file paths in URLs", () => {
@@ -34,7 +34,7 @@ test("json args and etags", async () => {
 
 test("itemRef accepts dashboard URLs", () => {
   expect(itemRef("my-slug")).toBe("my-slug");
-  expect(itemRef("https://gunk.work/_/items/01ABC?x=1")).toBe("01ABC");
+  expect(itemRef("https://goop.page/_/items/01ABC?x=1")).toBe("01ABC");
 });
 
 test("describeDelta", () => {
@@ -58,7 +58,7 @@ test("every PLAN §7 command exists, and help works", async () => {
   expect(await main(["get", "--json"], io)).toBe(2);
   expect(JSON.parse(err.trim().split("\n").at(-1)!).error.code).toBe("usage");
   err = "";
-  expect(await main(["ls"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
+  expect(await main(["ls"], io, { GOOP_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
 });
 
@@ -66,7 +66,7 @@ test("templates are listed without a server, and an unknown one is a usage error
   let out = "";
   let err = "";
   const io = { stdout: (s: string) => void (out += s), stderr: (s: string) => void (err += s), stdin: async () => "", isTTY: false };
-  const env = { GUNK_CONFIG: "/nonexistent/c.json" };
+  const env = { GOOP_CONFIG: "/nonexistent/c.json" };
   expect(await main(["templates", "--json"], io, env)).toBe(0);
   expect(JSON.parse(out).templates.map((t: { name: string }) => t.name)).toContain("canvas");
   out = "";
@@ -96,7 +96,7 @@ test("watch: which failures reconnect and which end it", async () => {
 test("login: --token-stdin is exclusive with --token and --password-stdin, and needs a token", async () => {
   let err = "";
   const io = { stdout: () => {}, stderr: (s: string) => void (err += s), stdin: async () => "  \n", isTTY: false };
-  const env = { GUNK_CONFIG: "/nonexistent/c.json" };
+  const env = { GOOP_CONFIG: "/nonexistent/c.json" };
   expect(await main(["login", "http://127.0.0.1:1", "--token-stdin", "--token", "x"], io, env)).toBe(2);
   expect(err).toContain("use only one of --token, --token-stdin");
   err = "";
@@ -113,7 +113,7 @@ test("--skill prints the embedded SKILL.md", async () => {
   expect(await main(["--skill"], io)).toBe(0);
   const file = await Bun.file(new URL("../SKILL.md", import.meta.url)).text();
   expect(out.trimEnd()).toBe(file.trimEnd());
-  expect(out).toStartWith("---\nname: gunk\n");
+  expect(out).toStartWith("---\nname: goop\n");
   out = "";
   expect(await main(["skill"], io)).toBe(0);
   expect(out.trimEnd()).toBe(file.trimEnd());

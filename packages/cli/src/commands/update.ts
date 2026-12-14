@@ -8,7 +8,7 @@ import { checkBinary, compareVersions, currentPlatform, downloadVerified, fetchM
 export function releaseOrigin(config: Config, server?: string): string {
   if (server) {
     const s = config.servers[server] ?? Object.values(config.servers).find((e) => e.url === server.replace(/\/+$/, ""));
-    if (!s) throw new Error(`no server named "${server}" (see \`gunk login\`)`);
+    if (!s) throw new Error(`no server named "${server}" (see \`goop login\`)`);
     return s.url;
   }
   const def = config.default ? config.servers[config.default] : undefined;
@@ -22,7 +22,7 @@ export async function ctxReleaseOrigin(ctx: Ctx): Promise<string> {
 export const update: Command = {
   name: "update",
   usage: "[--check] [--version <version>]",
-  summary: "Update gunk to the latest release",
+  summary: "Update goop to the latest release",
   help:
     "Downloads the build for this machine from the default server (or --server), checks its sha256 and replaces this\n" +
     "binary. --check only reports; --version installs that release, older or newer.",
@@ -49,30 +49,30 @@ export const update: Command = {
       ctx.result({ ...base, updated: false }, () =>
         pinned
           ? latest === VERSION
-            ? `gunk ${VERSION} is running; ${latest} is available.`
-            : `gunk ${latest} is available (you have ${VERSION}).`
+            ? `goop ${VERSION} is running; ${latest} is available.`
+            : `goop ${latest} is available (you have ${VERSION}).`
           : newer
-            ? `gunk ${latest} is available (you have ${VERSION}): run \`gunk update\`.`
-            : `gunk ${VERSION} is up to date.`,
+            ? `goop ${latest} is available (you have ${VERSION}): run \`goop update\`.`
+            : `goop ${VERSION} is up to date.`,
       );
       return;
     }
     if (!base.updateAvailable) {
-      ctx.result({ ...base, updated: false }, () => `gunk ${VERSION} is up to date.`);
+      ctx.result({ ...base, updated: false }, () => `goop ${VERSION} is up to date.`);
       return;
     }
     if (!isCompiled()) {
-      throw new Error(`this gunk runs from source (${Bun.main}): update it with git, not \`gunk update\``);
+      throw new Error(`this goop runs from source (${Bun.main}): update it with git, not \`goop update\``);
     }
     const platform = currentPlatform();
-    if (!platform) throw new Error(`there is no gunk build for ${process.platform}-${process.arch}`);
+    if (!platform) throw new Error(`there is no goop build for ${process.platform}-${process.arch}`);
     const file = manifest.files[platform];
     if (!file) throw new Error(`release ${latest} has no build for ${platform}`);
 
-    ctx.progress(`Downloading gunk ${latest} for ${platform}...`);
+    ctx.progress(`Downloading goop ${latest} for ${platform}...`);
     const bytes = await downloadVerified(origin, file);
     const target = process.execPath;
     await replaceExecutable(target, bytes, (f) => checkBinary(f, latest));
-    ctx.result({ ...base, updated: true, path: target }, () => `Updated gunk ${VERSION} → ${latest} (${target}).`);
+    ctx.result({ ...base, updated: true, path: target }, () => `Updated goop ${VERSION} → ${latest} (${target}).`);
   },
 };

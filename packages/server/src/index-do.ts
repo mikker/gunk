@@ -59,7 +59,7 @@ import {
   userActor,
   utf8,
   type Viewer,
-} from "@gunk/shared";
+} from "@goop/shared";
 import * as dir from "./directory";
 import type { Env } from "./env";
 import { migrate, SCHEMA } from "./index-schema";

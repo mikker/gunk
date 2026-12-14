@@ -1,29 +1,29 @@
 ---
-name: gunk
-description: Share artifacts, notes, mini-apps and collaborative docs on a self-hosted Gunk server with the `gunk` CLI. Use to publish an HTML page or app (a folder with index.html) and get a link, to share a Markdown note or report someone can read or co-edit, to give a dropped HTML app (todo list, poll, dashboard, game) a live multiplayer JSON store, to keep state between agent runs in a shared JSON doc, or when asked to "share", "publish", "put it on gunk", "make a link" or "watch" an item.
+name: goop
+description: Share artifacts, notes, mini-apps and collaborative docs on a self-hosted Goop server with the `goop` CLI. Use to publish an HTML page or app (a folder with index.html) and get a link, to share a Markdown note or report someone can read or co-edit, to give a dropped HTML app (todo list, poll, dashboard, game) a live multiplayer JSON store, to keep state between agent runs in a shared JSON doc, or when asked to "share", "publish", "put it on goop", "make a link" or "watch" an item.
 ---
 
-# Gunk (`gunk`)
+# Goop (`goop`)
 
 An **item** has a Markdown **body** (collaborative, live-edited by people in the dashboard), a JSON **data** document
 (written only through ops, with revisions), and **files** (an `index.html` makes it an app). Items are private until
 shared. `<item>` is an ID, a slug, or a dashboard URL.
 
 Add `--json` to any command for machine-readable output (errors go to stderr as `{"error":{code,message,hint?}}`; exit
-1 for errors, 2 for usage). Run `gunk <command> --help` for options. If `gunk ls` says "not logged in", ask the user
-to run `gunk login <url>` (it prints a code and a link to approve in their browser), or set `GUNK_URL` and `GUNK_TOKEN`.
-`gunk whoami` shows who you act as, your teams and the token's scope.
+1 for errors, 2 for usage). Run `goop <command> --help` for options. If `goop ls` says "not logged in", ask the user
+to run `goop login <url>` (it prints a code and a link to approve in their browser), or set `GOOP_URL` and `GOOP_TOKEN`.
+`goop whoami` shows who you act as, your teams and the token's scope.
 
-If `gunk` isn't installed: `curl -fsSL https://gunk.work/install.sh | bash` (or `<server>/install.sh`); `gunk update`
-updates it. `gunk --skill` prints this skill, matching the installed version.
+If `goop` isn't installed: `curl -fsSL https://goop.page/install.sh | bash` (or `<server>/install.sh`); `goop update`
+updates it. `goop --skill` prints this skill, matching the installed version.
 
 ## Publish an HTML app or page
 
 ```sh
-gunk push ./app --read --title "Retro board"   # creates the item, uploads every file, prints links
-gunk push ./app --id <item> --sync             # update it; --sync deletes remote files missing locally
-gunk push ./app --id <item> --sync --dry-run   # list what would be uploaded and deleted, change nothing
-gunk push report.html                          # one file lands at its basename
+goop push ./app --read --title "Retro board"   # creates the item, uploads every file, prints links
+goop push ./app --id <item> --sync             # update it; --sync deletes remote files missing locally
+goop push ./app --id <item> --sync --dry-run   # list what would be uploaded and deleted, change nothing
+goop push report.html                          # one file lands at its basename
 ```
 
 Without `--sync`, `push` overlays: remote files missing locally stay. `--sync` only works on a folder and prints what
@@ -32,24 +32,24 @@ it deleted (`deleted` in `--json`). Symlinks that lead outside the folder are sk
 `push` prints an `open:` owner link (expires in 1 h) and, when shared, `view:`/`edit:` links: give the user those. Files
 are served under the item's root (`/s/<token>/…`), so **use relative paths** (`./app.js`, Vite `base: './'`); only
 `/_sdk.js` is root-relative. Every artifact runs in a CSP sandbox with an opaque origin: no cookies, and
-`localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `gunk.data`.**
+`localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `goop.data`.**
 
 ## The SDK for apps: `<script src="/_sdk.js"></script>`
 
 ```js
-gunk.data.get("/todos")                  // Promise<value> (HTTP)
-gunk.data.set("/todos/t1", {title: "x"}) // replace
-gunk.data.merge("/todos/t1", {done: true}) // RFC 7396 merge; null deletes a key
-gunk.data.del("/todos/t1")
-gunk.data.push("/log", entry)            // append to an array -> ack.index
+goop.data.get("/todos")                  // Promise<value> (HTTP)
+goop.data.set("/todos/t1", {title: "x"}) // replace
+goop.data.merge("/todos/t1", {done: true}) // RFC 7396 merge; null deletes a key
+goop.data.del("/todos/t1")
+goop.data.push("/log", entry)            // append to an array -> ack.index
 // every write takes an optional last arg ifRev: set(p, v, ifRev), merge(p, v, ifRev), push(p, v, ifRev), del(p, ifRev)
 // fails with code "conflict" if dataRev has moved on
-gunk.data.subscribe((data, {dataRev, op}) => render(data)) // now and on every change; returns unsubscribe
-gunk.text.get(); gunk.text.patch(oldText, newText); gunk.text.subscribe((text, {textRev}) => …)
-gunk.presence.set({name: "Ada"}); gunk.presence.subscribe((peers) => …)  // peers: {id, actor, role, state}
-gunk.role                                // "owner" | "edit" | "view" once connected, else null
-gunk.status                              // null before first use, then see below
-const off = gunk.on("status", (s) => …)  // on each change; off() unsubscribes
+goop.data.subscribe((data, {dataRev, op}) => render(data)) // now and on every change; returns unsubscribe
+goop.text.get(); goop.text.patch(oldText, newText); goop.text.subscribe((text, {textRev}) => …)
+goop.presence.set({name: "Ada"}); goop.presence.subscribe((peers) => …)  // peers: {id, actor, role, state}
+goop.role                                // "owner" | "edit" | "view" once connected, else null
+goop.status                              // null before first use, then see below
+const off = goop.on("status", (s) => …)  // on each change; off() unsubscribes
 ```
 
 `status` is `"connecting"` (first connect), `"connected"` (writes flow), `"reconnecting"` (socket dropped, retrying),
@@ -61,30 +61,30 @@ server's code (`read_only`, `conflict`, …), `"disconnected"` (the socket close
 have been saved and is **never re-sent**, so re-read before retrying), or `"revoked"`/`"gone"` (every later write
 rejects at once).
 Viewers (read link) can read and subscribe but not write. Keep collections as **keyed maps** (`/todos/<id>`), not arrays:
-indices shift under concurrent edits. Seed initial data with `gunk new --data` or `gunk merge`.
+indices shift under concurrent edits. Seed initial data with `goop new --data` or `goop merge`.
 
 ## Start from a template
 
 ```sh
-gunk templates                                    # what there is (also: gunk new --template list)
-gunk new "Logo ideas" --template canvas --write   # the app + its seed data; prints open:/view:/edit: links
+goop templates                                    # what there is (also: goop new --template list)
+goop new "Logo ideas" --template canvas --write   # the app + its seed data; prints open:/view:/edit: links
 ```
 
 **canvas** is a board of rounds (the brief, Round 1, 2, …) with Markdown notes and image frames that people pin, circle
 and draw on, live. Its data is keyed maps (`rounds`, `cards`, `frames`, `images`, `marks`; the comment at the top of
-its `index.html` has the shapes). To add a round of frames: `gunk merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"Merge A and B"}'`,
-`gunk push ./shots --id <item>` with the images under `frames/`, then `gunk merge <item> /frames/<id>
+its `index.html` has the shapes). To add a round of frames: `goop merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"Merge A and B"}'`,
+`goop push ./shots --id <item>` with the images under `frames/`, then `goop merge <item> /frames/<id>
 '{"id":"<id>","round":"r2","src":"./frames/a.png","label":"Dense rows"}'` (unplaced `frames/` images also show up on
-their own). Read feedback with `gunk get <item> /marks`: each mark is `on` a frame, with `text`, a `shape` in 0–1
-fractions of it, and `status` `pending`/`resolved`; resolve with `gunk merge <item> /marks/<id> '{"status":"resolved"}'`.
+their own). Read feedback with `goop get <item> /marks`: each mark is `on` a frame, with `text`, a `shape` in 0–1
+fractions of it, and `status` `pending`/`resolved`; resolve with `goop merge <item> /marks/<id> '{"status":"resolved"}'`.
 
 ## Notes and docs
 
 ```sh
-gunk new "Standup notes" --body - --tag notes < notes.md   # or --body "# Title…"
-gunk get <item> --body                                     # the Markdown (--json: {body, textRev})
-gunk text <item> --replace "old exact text" --with "new"   # preferred edit
-gunk text <item> --set file.md                             # whole-body replace, last resort
+goop new "Standup notes" --body - --tag notes < notes.md   # or --body "# Title…"
+goop get <item> --body                                     # the Markdown (--json: {body, textRev})
+goop text <item> --replace "old exact text" --with "new"   # preferred edit
+goop text <item> --set file.md                             # whole-body replace, last resort
 ```
 
 **Prefer `--replace`.** It changes one exact, unique occurrence and merges with people typing at the same time; if the
@@ -94,11 +94,11 @@ nobody wrote since the revision it read (or `--if-rev`); on 409 it refuses, so u
 ## JSON data
 
 ```sh
-gunk get <item> /todos              # value at a JSON pointer (--json: {path, dataRev, value})
-gunk merge <item> /todos/t1 '{"done":true}'
-gunk set <item> /todos/t1/title '"Buy milk"'   # values are JSON: quote strings
-gunk append <item> /log '{"at":"…"}'           # PLAN's `push` for arrays, renamed (push uploads files)
-gunk del <item> /todos/t1
+goop get <item> /todos              # value at a JSON pointer (--json: {path, dataRev, value})
+goop merge <item> /todos/t1 '{"done":true}'
+goop set <item> /todos/t1/title '"Buy milk"'   # values are JSON: quote strings
+goop append <item> /log '{"at":"…"}'           # PLAN's `push` for arrays, renamed (push uploads files)
+goop del <item> /todos/t1
 ```
 
 Missing parent objects are created. Replacing an **object or the root** with `set` needs `--if-rev <dataRev>` (or
@@ -107,8 +107,8 @@ Missing parent objects are created. Replacing an **object or the root** with `se
 ## Revisions, history, watching
 
 `textRev` and `dataRev` only grow. The server snapshots body + data at most every 10 minutes before a write:
-`gunk history <item>` lists them, `gunk restore <item> <historyId>` brings one back (and is itself undoable).
-`gunk watch <item>` streams data ops, text deltas and presence as lines (`--json`: NDJSON of the protocol messages;
+`goop history <item>` lists them, `goop restore <item> <historyId>` brings one back (and is itself undoable).
+`goop watch <item>` streams data ops, text deltas and presence as lines (`--json`: NDJSON of the protocol messages;
 `--data`/`--text`/`--presence` to filter, `--count n` to stop after n, `--as <name>` to show up to peers). It
 reconnects by itself after restarts, network errors, share changes and link expiry, and exits only when the item is
 deleted or the server refuses a new link.
@@ -116,11 +116,11 @@ deleted or the server refuses a new link.
 ## Sharing
 
 ```sh
-gunk share <item> --read     # anyone with the view link can read
-gunk share <item> --write    # view link + edit link (edit can write body and data)
-gunk share <item> --none     # private again: links stop working at once, live sockets close
-gunk share <item> --rotate both   # new links, old ones dead
-gunk open <item> [--print]   # short-lived owner link for the user, in their browser
+goop share <item> --read     # anyone with the view link can read
+goop share <item> --write    # view link + edit link (edit can write body and data)
+goop share <item> --none     # private again: links stop working at once, live sockets close
+goop share <item> --rotate both   # new links, old ones dead
+goop open <item> [--print]   # short-lived owner link for the user, in their browser
 ```
 
 Default is `none`. Only hand out the `edit:` link to people who should write. For a note without `index.html`, the
@@ -133,28 +133,28 @@ Items are private to their owner (and admins) unless shared. Inside the org ther
 items show up for every user of the server: don't open something to the org unless the user asked.
 
 ```sh
-gunk new "Retro" --team design                  # filed in a team; its members can edit (--team-access read to limit)
-gunk push ./app --team design --org-access read # whole org can view
-gunk new "Scratch" --private                    # only you, even with a default team
-gunk share <item> --team-access read --org-access none   # change it later; --owner <email> / --to-team hands it over
-gunk ls --mine | --team design | --org          # slices of what you can see (default: all of it)
-gunk teams; gunk teams members design           # your teams; who's in one
-gunk config team design                         # default --team for new/push on this server
+goop new "Retro" --team design                  # filed in a team; its members can edit (--team-access read to limit)
+goop push ./app --team design --org-access read # whole org can view
+goop new "Scratch" --private                    # only you, even with a default team
+goop share <item> --team-access read --org-access none   # change it later; --owner <email> / --to-team hands it over
+goop ls --mine | --team design | --org          # slices of what you can see (default: all of it)
+goop teams; goop teams members design           # your teams; who's in one
+goop config team design                         # default --team for new/push on this server
 ```
 
-Admins and team owners also have `gunk teams create|add|rm`, `gunk invite create [<email>] [--team t]` (prints a
-link to send; nothing is emailed) and `gunk tokens create <name> [--team t] [--scope ro|rw]` (`--team` makes a team
+Admins and team owners also have `goop teams create|add|rm`, `goop invite create [<email>] [--team t]` (prints a
+link to send; nothing is emailed) and `goop tokens create <name> [--team t] [--scope ro|rw]` (`--team` makes a team
 service token whose items belong to the team).
 
 ## Lifetime
 
 Items never expire unless given a TTL: `--ttl 7d` (also `30m`, `2h`, `4w`; max 365d) on `new`/`push`, after which the
-server deletes it. `--pin` marks it keep-forever and clears any TTL; `gunk pin <item> --unpin --ttl 30d` reverses
-that. Use a TTL for scratch and throwaway shares; pin what the user wants to keep. `gunk rm <item>` deletes now.
+server deletes it. `--pin` marks it keep-forever and clears any TTL; `goop pin <item> --unpin --ttl 30d` reverses
+that. Use a TTL for scratch and throwaway shares; pin what the user wants to keep. `goop rm <item>` deletes now.
 
 ## Moving items
 
-`gunk export <item> out.tar` writes `meta.json`, `body.md`, `data.json`, `files/…`; `gunk import out.tar` creates
+`goop export <item> out.tar` writes `meta.json`, `body.md`, `data.json`, `files/…`; `goop import out.tar` creates
 a new item from it. **An import is private** (link access `none`) unless you pass `--read`/`--write`, or
 `--keep-sharing` to restore the export's link access (with new links: the old ones never carry over).
 `--id <item>` imports into an existing item instead: it overwrites the body and data but **overlays files** (the

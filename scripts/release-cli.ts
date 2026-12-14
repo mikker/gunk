@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
-// Builds the `gunk` CLI as standalone binaries and publishes them to R2, where
+// Builds the `goop` CLI as standalone binaries and publishes them to R2, where
 // the Worker serves them (/install.sh, /cli/latest.json, /cli/<version>/<file>).
 //
-//   bun run release:cli                         # production: gunk-files on Cloudflare, for https://gunk.work
+//   bun run release:cli                         # production: goop-files on Cloudflare, for https://goop.page
 //   bun run release:cli --local [--persist-to DIR]   # wrangler's local R2 (what `bun run dev` reads)
 //   bun run release:cli --dry-run               # build and hash only
 //
 // Options:
 //   --version X        default: packages/cli/package.json
-//   --origin URL       baked into the binaries as the release origin (default GUNK_PUBLIC_ORIGIN or https://gunk.work)
+//   --origin URL       baked into the binaries as the release origin (default GOOP_PUBLIC_ORIGIN or https://goop.page)
 //   --platforms a,b    default: all of CLI_PLATFORMS (darwin-arm64,darwin-x64,linux-x64,linux-arm64)
 //   --out DIR          where the binaries go (default packages/cli/dist/release/<version>)
 //   --force            republish a version that already exists
@@ -16,7 +16,7 @@
 // Uploads, in order: the binaries, cli/<version>/manifest.json, then
 // cli/latest.json last (skipped if the published latest is newer). Remote
 // uploads use CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID, from the environment
-// or ~/.config/gunk/cloudflare.env.
+// or ~/.config/goop/cloudflare.env.
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -61,8 +61,8 @@ const { values } = parseArgs({
 const pkg = (await Bun.file(join(CLI_DIR, "package.json")).json()) as { version: string };
 const version = values.version ?? pkg.version;
 if (!CLI_VERSION_RE.test(version)) die(`not a release version: ${version}`);
-const origin = (values.origin ?? process.env.GUNK_PUBLIC_ORIGIN ?? "https://gunk.work").replace(/\/+$/, "");
-if (!/^https?:\/\/[^/]+$/.test(origin)) die(`--origin must be an origin like https://gunk.work, got ${origin}`);
+const origin = (values.origin ?? process.env.GOOP_PUBLIC_ORIGIN ?? "https://goop.page").replace(/\/+$/, "");
+if (!/^https?:\/\/[^/]+$/.test(origin)) die(`--origin must be an origin like https://goop.page, got ${origin}`);
 const platforms = values.platforms ? values.platforms.split(",").map((p) => p.trim()) : [...CLI_PLATFORMS];
 for (const p of platforms) if (!BUN_TARGETS[p]) die(`unknown platform ${p} (known: ${CLI_PLATFORMS.join(", ")})`);
 const outDir = values.out ?? join(CLI_DIR, "dist/release", version);
@@ -75,12 +75,12 @@ if (!bucket) die("no FILES bucket in packages/server/wrangler.jsonc");
 const where = local ? ["--local", ...(values["persist-to"] ? ["--persist-to", values["persist-to"]] : [])] : ["--remote"];
 if (!local && !dryRun) await loadCloudflareEnv().catch((e: Error) => die(e.message));
 
-console.log(`Releasing gunk ${version} for ${platforms.join(", ")} (origin ${origin}) to ${local ? "local" : "remote"} R2 bucket ${bucket}${dryRun ? " (dry run)" : ""}`);
+console.log(`Releasing goop ${version} for ${platforms.join(", ")} (origin ${origin}) to ${local ? "local" : "remote"} R2 bucket ${bucket}${dryRun ? " (dry run)" : ""}`);
 
 // 1. Refuse to republish.
 if (!dryRun && !values.force) {
   const existing = await getObject(cliKey(version, CLI_MANIFEST_FILE));
-  if (existing !== null) die(`gunk ${version} is already published: bump packages/cli/package.json, or pass --force`);
+  if (existing !== null) die(`goop ${version} is already published: bump packages/cli/package.json, or pass --force`);
 }
 
 // 2. Build and hash.
@@ -93,8 +93,8 @@ for (const platform of platforms) {
   await run([
     "bun", "build", "src/main.ts", "--compile", "--minify", "--sourcemap=none",
     `--target=${BUN_TARGETS[platform]}`,
-    "--define", `__GUNK_VERSION__=${JSON.stringify(version)}`,
-    "--define", `__GUNK_ORIGIN__=${JSON.stringify(origin)}`,
+    "--define", `__GOOP_VERSION__=${JSON.stringify(version)}`,
+    "--define", `__GOOP_ORIGIN__=${JSON.stringify(origin)}`,
     "--outfile", out,
   ], CLI_DIR);
   const bytes = await Bun.file(out).bytes();
@@ -106,7 +106,7 @@ for (const platform of platforms) {
 // The build for this machine must run and know its version.
 const host = currentPlatform();
 if (host && paths[host]) {
-  const said = (await Bun.$`${paths[host]} --version`.env({ ...process.env, GUNK_NO_UPDATE_NOTICE: "1" }).text()).trim();
+  const said = (await Bun.$`${paths[host]} --version`.env({ ...process.env, GOOP_NO_UPDATE_NOTICE: "1" }).text()).trim();
   if (said !== version) die(`the ${host} build says it's ${JSON.stringify(said)}, not ${version}`);
 }
 
@@ -137,7 +137,7 @@ if (currentVersion && compareVersions(currentVersion, version) > 0) {
   await putObject(CLI_LATEST_KEY, join(outDir, CLI_MANIFEST_FILE), "application/json", "no-cache");
 }
 
-console.log(`\nPublished gunk ${version}.\n  curl -fsSL ${origin}/install.sh | bash\n  gunk update`);
+console.log(`\nPublished goop ${version}.\n  curl -fsSL ${origin}/install.sh | bash\n  goop update`);
 
 // ---------------------------------------------------------------------------
 

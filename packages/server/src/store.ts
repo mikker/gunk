@@ -10,7 +10,7 @@
 // `PRAGMA user_version` as PLAN §3.1 suggests: workerd refuses that pragma
 // (SQLITE_AUTH).
 
-import { LEGACY_OWNER_ID, type FileEntry, type FilesSummary, type ItemMeta } from "@gunk/shared";
+import { LEGACY_OWNER_ID, type FileEntry, type FilesSummary, type ItemMeta } from "@goop/shared";
 import { chunkBytes, concatBytes } from "./data";
 
 /**

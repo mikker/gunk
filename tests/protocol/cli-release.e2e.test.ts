@@ -1,6 +1,6 @@
 // CLI releases end to end: scripts/release-cli.ts publishes two real builds
 // (for this machine only) to wrangler's local R2, a server boots on that state,
-// install.sh installs the older one into a temp folder, and `gunk update`
+// install.sh installs the older one into a temp folder, and `goop update`
 // moves it to the newer one.
 //
 // Its own server, not run.ts's: the releases go into the R2 state before the
@@ -47,7 +47,7 @@ function cleanEnv(extra: Record<string, string> = {}): Record<string, string> {
   return {
     PATH: "/usr/local/bin:/usr/bin:/bin",
     HOME: join(work, "home"),
-    GUNK_CONFIG: join(work, "home/config.json"),
+    GOOP_CONFIG: join(work, "home/config.json"),
     SHELL: "/bin/bash",
     ...extra,
   };
@@ -55,7 +55,7 @@ function cleanEnv(extra: Record<string, string> = {}): Record<string, string> {
 
 beforeAll(async () => {
   if (skip) return;
-  work = await mkdtemp(join(tmpdir(), "gunk-e2e-release-"));
+  work = await mkdtemp(join(tmpdir(), "goop-e2e-release-"));
   await mkdir(join(work, "home"), { recursive: true });
   const state = join(work, "state");
   for (const v of [OLD, NEW]) {
@@ -70,7 +70,7 @@ beforeAll(async () => {
   // republishing is refused
   const again = await sh(["bun", "scripts/release-cli.ts", "--local", "--persist-to", state, "--platforms", platform!, "--version", NEW], { cwd: repo });
   expect(again.code).toBe(1);
-  expect(again.stderr).toContain(`gunk ${NEW} is already published`);
+  expect(again.stderr).toContain(`goop ${NEW} is already published`);
 
   server = await startServer({ state });
   base = server.base;
@@ -86,14 +86,14 @@ describe.skipIf(skip)("CLI releases", () => {
     const script = await get("/install.sh");
     expect(script.status).toBe(200);
     expect(script.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect(await script.text()).toContain(`GUNK_ORIGIN='${base}'`);
+    expect(await script.text()).toContain(`GOOP_ORIGIN='${base}'`);
 
     const latest = await get("/cli/latest.json");
     expect(latest.headers.get("cache-control")).toBe("no-cache");
     const manifest = (await latest.json()) as { version: string; files: Record<string, { key: string; sha256: string; size: number }> };
     expect(manifest.version).toBe(NEW);
     const file = manifest.files[platform!]!;
-    expect(file.key).toBe(`cli/${NEW}/gunk-${platform}`);
+    expect(file.key).toBe(`cli/${NEW}/goop-${platform}`);
 
     const bin = await get(`/${file.key}`);
     expect(bin.status).toBe(200);
@@ -115,14 +115,14 @@ describe.skipIf(skip)("CLI releases", () => {
       "/cli/%2e%2e/latest.json",
       "/cli/%2E%2E/%2E%2E/items/x",
       `/cli/${NEW}/%2e%2e%2f%2e%2e%2fitems`,
-      `/cli/${NEW}/gunk-${platform}%00`,
+      `/cli/${NEW}/goop-${platform}%00`,
       `/cli/${NEW}/../../items/x/files/a`,
       "/cli/latest.json/..",
-      `/cli/${NEW}/./gunk-${platform}/`,
+      `/cli/${NEW}/./goop-${platform}/`,
       "/cli/../items/x",
       "/cli/x/y/z",
       "/cli/latest.json.bak",
-      `/cli/${NEW}/gunk-${platform}.sh`,
+      `/cli/${NEW}/goop-${platform}.sh`,
     ]) {
       const r = await sh(["curl", "-s", "--path-as-is", "-o", "/dev/null", "-w", "%{http_code}", base + p]);
       expect([p, r.stdout]).toEqual([p, "404"]);
@@ -134,22 +134,22 @@ describe.skipIf(skip)("CLI releases", () => {
     await Bun.write(script, await (await get("/install.sh")).text());
     const dir = join(work, "bin");
 
-    const pinned = must(await sh(["sh", script], { env: cleanEnv({ GUNK_INSTALL_DIR: dir, GUNK_VERSION: OLD }) }), "install.sh (pinned)");
-    expect(pinned.stdout).toContain(`Installed gunk ${OLD} to ${dir}/gunk`);
+    const pinned = must(await sh(["sh", script], { env: cleanEnv({ GOOP_INSTALL_DIR: dir, GOOP_VERSION: OLD }) }), "install.sh (pinned)");
+    expect(pinned.stdout).toContain(`Installed goop ${OLD} to ${dir}/goop`);
     expect(pinned.stdout).toContain(`${dir} is not on your PATH`);
-    expect(pinned.stdout).toContain(`gunk login ${base}`);
-    expect((await sh([join(dir, "gunk"), "--version"], { env: cleanEnv() })).stdout.trim()).toBe(OLD);
-    expect(await readdir(dir)).toEqual(["gunk"]);
+    expect(pinned.stdout).toContain(`goop login ${base}`);
+    expect((await sh([join(dir, "goop"), "--version"], { env: cleanEnv() })).stdout.trim()).toBe(OLD);
+    expect(await readdir(dir)).toEqual(["goop"]);
 
     // piped into bash, as documented; the folder is on PATH this time
     const latestDir = join(work, "bin-latest");
     const piped = must(
-      await sh(["bash", "-c", `curl -fsSL ${base}/install.sh | bash`], { env: cleanEnv({ GUNK_INSTALL_DIR: latestDir, PATH: `${latestDir}:/usr/local/bin:/usr/bin:/bin` }) }),
+      await sh(["bash", "-c", `curl -fsSL ${base}/install.sh | bash`], { env: cleanEnv({ GOOP_INSTALL_DIR: latestDir, PATH: `${latestDir}:/usr/local/bin:/usr/bin:/bin` }) }),
       "curl | bash",
     );
-    expect(piped.stdout).toContain(`Installed gunk ${NEW}`);
+    expect(piped.stdout).toContain(`Installed goop ${NEW}`);
     expect(piped.stdout).not.toContain("not on your PATH");
-    expect((await sh([join(latestDir, "gunk"), "--version"], { env: cleanEnv() })).stdout.trim()).toBe(NEW);
+    expect((await sh([join(latestDir, "goop"), "--version"], { env: cleanEnv() })).stdout.trim()).toBe(NEW);
   });
 
   test("install.sh fails clearly", async () => {
@@ -158,43 +158,43 @@ describe.skipIf(skip)("CLI releases", () => {
     await mkdir(shim, { recursive: true });
     await Bun.write(join(shim, "uname"), '#!/bin/sh\n[ "$1" = -s ] && echo FreeBSD || echo amd64\n');
     await chmod(join(shim, "uname"), 0o755);
-    const freebsd = await sh(["sh", script], { env: cleanEnv({ GUNK_INSTALL_DIR: join(work, "never"), PATH: `${shim}:/usr/local/bin:/usr/bin:/bin` }) });
+    const freebsd = await sh(["sh", script], { env: cleanEnv({ GOOP_INSTALL_DIR: join(work, "never"), PATH: `${shim}:/usr/local/bin:/usr/bin:/bin` }) });
     expect(freebsd.code).toBe(1);
     expect(freebsd.stderr).toContain("unsupported OS: FreeBSD");
 
-    const missing = await sh(["sh", script], { env: cleanEnv({ GUNK_INSTALL_DIR: join(work, "never"), GUNK_VERSION: "9.9.9" }) });
+    const missing = await sh(["sh", script], { env: cleanEnv({ GOOP_INSTALL_DIR: join(work, "never"), GOOP_VERSION: "9.9.9" }) });
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain("download failed");
-    const bad = await sh(["sh", script], { env: cleanEnv({ GUNK_INSTALL_DIR: join(work, "never"), GUNK_VERSION: "1.0;rm" }) });
-    expect(bad.stderr).toContain("bad GUNK_VERSION");
-    expect(await Bun.file(join(work, "never/gunk")).exists()).toBe(false);
+    const bad = await sh(["sh", script], { env: cleanEnv({ GOOP_INSTALL_DIR: join(work, "never"), GOOP_VERSION: "1.0;rm" }) });
+    expect(bad.stderr).toContain("bad GOOP_VERSION");
+    expect(await Bun.file(join(work, "never/goop")).exists()).toBe(false);
   });
 
-  test("gunk update moves an installed build to the latest", async () => {
-    const gunk = join(work, "bin/gunk");
+  test("goop update moves an installed build to the latest", async () => {
+    const goop = join(work, "bin/goop");
     // The default server is where releases come from (not the origin baked in at build time).
-    await Bun.write(join(work, "home/config.json"), JSON.stringify({ default: "local", servers: { local: { url: base, token: "gk_unused" } } }));
+    await Bun.write(join(work, "home/config.json"), JSON.stringify({ default: "local", servers: { local: { url: base, token: "gp_unused" } } }));
     const env = cleanEnv();
 
-    const check = must(await sh([gunk, "update", "--check", "--json"], { env }), "update --check");
+    const check = must(await sh([goop, "update", "--check", "--json"], { env }), "update --check");
     expect(JSON.parse(check.stdout)).toMatchObject({ current: OLD, latest: NEW, updateAvailable: true, updated: false, origin: base });
-    expect((await sh([gunk, "--version"], { env })).stdout.trim()).toBe(OLD);
+    expect((await sh([goop, "--version"], { env })).stdout.trim()).toBe(OLD);
 
-    const updated = must(await sh([gunk, "update", "--json"], { env, timeoutMs: 120_000 }), "update");
-    expect(JSON.parse(updated.stdout)).toMatchObject({ current: OLD, latest: NEW, updated: true, path: gunk });
-    expect((await sh([gunk, "--version"], { env })).stdout.trim()).toBe(NEW);
-    expect((await sh([gunk, "version"], { env })).stdout.trim()).toBe(NEW);
-    expect(await readdir(join(work, "bin"))).toEqual(["gunk"]); // no .old or temp file left
+    const updated = must(await sh([goop, "update", "--json"], { env, timeoutMs: 120_000 }), "update");
+    expect(JSON.parse(updated.stdout)).toMatchObject({ current: OLD, latest: NEW, updated: true, path: goop });
+    expect((await sh([goop, "--version"], { env })).stdout.trim()).toBe(NEW);
+    expect((await sh([goop, "version"], { env })).stdout.trim()).toBe(NEW);
+    expect(await readdir(join(work, "bin"))).toEqual(["goop"]); // no .old or temp file left
 
-    const again = must(await sh([gunk, "update"], { env }), "update again");
-    expect(again.stdout).toContain(`gunk ${NEW} is up to date`);
+    const again = must(await sh([goop, "update"], { env }), "update again");
+    expect(again.stdout).toContain(`goop ${NEW} is up to date`);
 
     // a pinned version, even an older one
-    const down = must(await sh([gunk, "update", "--version", OLD, "--json"], { env, timeoutMs: 120_000 }), "update --version");
+    const down = must(await sh([goop, "update", "--version", OLD, "--json"], { env, timeoutMs: 120_000 }), "update --version");
     expect(JSON.parse(down.stdout)).toMatchObject({ updated: true, latest: OLD });
-    expect((await sh([gunk, "--version"], { env })).stdout.trim()).toBe(OLD);
+    expect((await sh([goop, "--version"], { env })).stdout.trim()).toBe(OLD);
 
-    const none = await sh([gunk, "update", "--version", "9.9.9", "--json"], { env });
+    const none = await sh([goop, "update", "--version", "9.9.9", "--json"], { env });
     expect(none.code).toBe(1);
     expect(JSON.parse(none.stderr).error.message).toContain("no release 9.9.9");
   });

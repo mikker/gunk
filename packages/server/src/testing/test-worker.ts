@@ -1,9 +1,9 @@
 // Test entry for the workerd integration tests while the real ItemDO is
 // unavailable: the real Worker and IndexDO, with FakeItem as ItemDO. Selected
-// by GUNK_FAKE_ITEMDO=1 (see vitest.config.ts). Test code only.
+// by GOOP_FAKE_ITEMDO=1 (see vitest.config.ts). Test code only.
 
 import { DurableObject } from "cloudflare:workers";
-import type { ItemDORpc } from "@gunk/shared";
+import type { ItemDORpc } from "@goop/shared";
 import type { Env } from "../env";
 import worker from "../index";
 import { FakeItem } from "./fake-item";

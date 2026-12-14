@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectFiles } from "./walk";
 
-const dir = await mkdtemp(join(tmpdir(), "gunk-walk-"));
+const dir = await mkdtemp(join(tmpdir(), "goop-walk-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
 test("walks a folder into sorted POSIX paths, skipping litter", async () => {

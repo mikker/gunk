@@ -2,7 +2,7 @@
 // guests) from `_ws` presence. Each is coloured by their uid (identity.ts), as
 // their cursor is; someone without one by their actor.
 
-import { actorUserId } from "@gunk/shared";
+import { actorUserId } from "@goop/shared";
 import { useEffect, useState } from "preact/hooks";
 import type { JsonSocket } from "../lib/jsonws";
 import { actorName } from "../lib/format";

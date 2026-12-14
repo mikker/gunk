@@ -1,5 +1,5 @@
-// @gunk/templates: starter items. A template is an app (its files, served at
-// the item's root) plus the data it starts with. The CLI (`gunk new
+// @goop/templates: starter items. A template is an app (its files, served at
+// the item's root) plus the data it starts with. The CLI (`goop new
 // --template`) and the dashboard ("New canvas") make items from them the same
 // way: create the item with `createInput()`, then PUT each of `files`.
 //
@@ -7,7 +7,7 @@
 // load on demand (`loadTemplate`), so the dashboard's first bundle doesn't
 // carry them: Vite splits each loader into its own chunk.
 
-/** Plain JSON, as @gunk/shared's (this package has no dependencies). */
+/** Plain JSON, as @goop/shared's (this package has no dependencies). */
 export type Json = null | boolean | number | string | Json[] | JsonObject;
 export type JsonObject = { [key: string]: Json };
 
@@ -23,7 +23,7 @@ export type TemplateInfo = {
   name: string;
   /** For people: "Canvas". */
   title: string;
-  /** One line, for `gunk templates` and the dashboard's menu. */
+  /** One line, for `goop templates` and the dashboard's menu. */
   description: string;
 };
 

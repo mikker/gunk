@@ -7,19 +7,19 @@
 //                          [--listen 127.0.0.1:8080] [--state DIR] [--dry-run]
 //                          [-- …more workerd serve args, e.g. --cluster-addr 10.0.0.1:7000]
 //
-// Env: GUNK_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, MAX_*_BYTES storage
+// Env: GOOP_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, MAX_*_BYTES storage
 // limits (else from the secrets file), WORKERD (the binary; default wrangler's),
 // plus workerd's own: WORKERD_CLUSTER_KEY, WORKERD_CLUSTER_BUCKET, AWS_* for a
 // cluster.
 //
-// 1. Secrets: ~/.config/gunk/<domain>.secrets, generated once if missing;
+// 1. Secrets: ~/.config/goop/<domain>.secrets, generated once if missing;
 //    `OWNER_PASSWORD=` (empty) means the legacy owner password is off. GitHub
 //    sign-in: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_BASE_URL and
 //    GITHUB_API_URL from the environment or the secrets file, into `vars`.
 // 2. Builds the web UI into packages/server/public/_/.
 // 3. Writes the project to <state>/project (wrangler.json, mode 0600, beside
 //    symlinks to packages/server/src and public). <state> defaults to
-//    ~/.local/share/gunk/<domain>; Durable Objects and R2 live in <state>/data.
+//    ~/.local/share/goop/<domain>; Durable Objects and R2 live in <state>/data.
 //    <state>, data/ and project/ are created (or tightened to) mode 0700.
 // 4. workerd serve --experimental, listening on --listen (default 127.0.0.1:8080).
 //
@@ -33,7 +33,7 @@ import { buildWeb, ensureSecrets, githubVars, limitVars, readTarget, SERVER_DIR 
 
 const { domain, origin, secretsFile, dryRun, rest, values } = readTarget({ listen: { type: "string" }, state: { type: "string" } });
 const listen = (values.listen as string | undefined) ?? "127.0.0.1:8080";
-const state = (values.state as string | undefined) ?? join(homedir(), ".local/share/gunk", domain);
+const state = (values.state as string | undefined) ?? join(homedir(), ".local/share/goop", domain);
 
 const secrets = await ensureSecrets(secretsFile);
 const limits = await limitVars(secretsFile);

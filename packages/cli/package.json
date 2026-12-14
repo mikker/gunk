@@ -1,21 +1,21 @@
 {
-  "name": "@gunk/cli",
+  "name": "@goop/cli",
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "The `gunk` CLI and SKILL.md (PLAN §7).",
+  "description": "The `goop` CLI and SKILL.md (PLAN §7).",
   "bin": {
-    "gunk": "./src/main.ts"
+    "goop": "./src/main.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "bun test src --path-ignore-patterns='**/*.e2e.test.ts' && bun run test:e2e",
     "test:unit": "bun test src --path-ignore-patterns='**/*.e2e.test.ts'",
     "test:e2e": "bun test src/cli.e2e.test.ts --timeout 180000",
-    "build": "bun build src/main.ts --compile --outfile dist/gunk"
+    "build": "bun build src/main.ts --compile --outfile dist/goop"
   },
   "dependencies": {
-    "@gunk/shared": "workspace:*",
-    "@gunk/templates": "workspace:*"
+    "@goop/shared": "workspace:*",
+    "@goop/templates": "workspace:*"
   }
 }

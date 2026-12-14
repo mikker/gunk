@@ -2,7 +2,7 @@
 // recording stand-in for IndexDO so ItemDO's outbox can be tested on its own.
 
 import { DurableObject } from "cloudflare:workers";
-import type { IndexRow } from "@gunk/shared";
+import type { IndexRow } from "@goop/shared";
 import type { Env } from "../env";
 
 export { ItemDO } from "../item-do";

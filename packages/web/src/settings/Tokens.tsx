@@ -1,7 +1,7 @@
 // API tokens: yours, and team service tokens for teams you own (PLAN-AUTH §4.1).
 // Admins can list everyone's. The plaintext shows once, at creation.
 
-import type { ApiTokenRecord, TokenScope, UserSummary } from "@gunk/shared";
+import type { ApiTokenRecord, TokenScope, UserSummary } from "@goop/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { relativeTime } from "../lib/format";

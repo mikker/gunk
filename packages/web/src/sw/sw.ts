@@ -12,7 +12,7 @@ import { cacheName, SHELL, staleCaches, strategyFor, isCacheable } from "./polic
 declare const self: ServiceWorkerGlobalScope;
 
 // Replaced by vite.config.ts (swBuild) with { version, files }.
-const BUILD = "__GUNK_SW_BUILD__" as unknown as { version: string; files: string[] };
+const BUILD = "__GOOP_SW_BUILD__" as unknown as { version: string; files: string[] };
 const CACHE = cacheName(BUILD.version);
 
 self.addEventListener("install", (event) => {

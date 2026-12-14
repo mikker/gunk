@@ -1,4 +1,4 @@
-import { CLOSE, type Peer, type ServerMessage, type TextDelta } from "@gunk/shared";
+import { CLOSE, type Peer, type ServerMessage, type TextDelta } from "@goop/shared";
 import { bool, int, str, UsageError } from "../args";
 import { ApiError } from "../client";
 import { type Command, type Ctx, itemRef, openCapability } from "../context";

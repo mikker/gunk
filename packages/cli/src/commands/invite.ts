@@ -1,4 +1,4 @@
-import { type InviteRecord, type InvitesResponse, isTeamId } from "@gunk/shared";
+import { type InviteRecord, type InvitesResponse, isTeamId } from "@goop/shared";
 import { bool, str, UsageError } from "../args";
 import { resolveTeam } from "../access";
 import type { Client } from "../client";
@@ -10,8 +10,8 @@ export const invite: Command = {
   usage: "create [<email>] [--team <team> [--team-owner]] [--admin] [--ttl 7d] | ls | rm <invite-id>",
   summary: "Invite someone (prints a link to send them), list open invites, or revoke one",
   help:
-    "Nothing is emailed: send the link yourself. It works once; with an email, only for that address. `gunk invite <email>`\n" +
-    "is short for `gunk invite create <email>`. Admins invite anyone; a team's owners invite members to their team.",
+    "Nothing is emailed: send the link yourself. It works once; with an email, only for that address. `goop invite <email>`\n" +
+    "is short for `goop invite create <email>`. Admins invite anyone; a team's owners invite members to their team.",
   flags: {
     team: { type: "string" },
     "team-owner": { type: "boolean" },
@@ -23,11 +23,11 @@ export const invite: Command = {
     const [first, second] = ctx.args.positionals;
     const client = await ctx.client();
     if (first === undefined || first === "ls" || first === "list") {
-      if (second !== undefined) throw new UsageError("usage: gunk invite ls");
+      if (second !== undefined) throw new UsageError("usage: goop invite ls");
       return list(ctx, client);
     }
     if (first === "rm" || first === "revoke") {
-      if (second === undefined) throw new UsageError("usage: gunk invite rm <invite-id>");
+      if (second === undefined) throw new UsageError("usage: goop invite rm <invite-id>");
       await client.request("DELETE", `/api/invites/${encodeURIComponent(second)}`);
       ctx.result({ revoked: second }, () => `Revoked ${second}: its link no longer works.`);
       return;
@@ -53,7 +53,7 @@ async function create(ctx: Ctx, client: Client, email: string | undefined): Prom
   ctx.result(r, () => [
     `Invite for ${email ?? "anyone with the link"}${input.role === "admin" ? " (admin)" : ""}${teamRef ? `, joining ${teamRef}` : ""}; expires ${relTime(r.invite.expiresAt)}.`,
     `Send them: ${r.url}`,
-    "(shown once; `gunk invite rm " + r.invite.id + "` revokes it)",
+    "(shown once; `goop invite rm " + r.invite.id + "` revokes it)",
   ]);
 }
 

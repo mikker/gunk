@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
-// Deploys the server to Cloudflare Workers on a custom domain (default gunk.work).
+// Deploys the server to Cloudflare Workers on a custom domain (default goop.page).
 //
 //   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
-// Env: GUNK_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
+// Env: GOOP_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
-// ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
+// ~/.config/goop/cloudflare.env, or GOOP_CLOUDFLARE_ENV, when unset).
 //
-// 1. Secrets: ~/.config/gunk/<domain>.secrets; missing ones are
+// 1. Secrets: ~/.config/goop/<domain>.secrets; missing ones are
 //    generated once, existing ones never change. `OWNER_PASSWORD=` (empty)
 //    turns the legacy owner password off and stays empty. GITHUB_CLIENT_SECRET
 //    (environment or the file) ships as a secret, GITHUB_CLIENT_ID,
@@ -55,7 +55,7 @@ for (const { bucket_name } of (base.r2_buckets ?? []) as { bucket_name: string }
 
 // Secrets go up with the version (JSON, so no $-expansion), from a private temp file. An empty
 // OWNER_PASSWORD is sent as "" (not left out), so a value from an earlier deploy doesn't linger.
-const tmp = await mkdtemp(join(tmpdir(), "gunk-deploy-"));
+const tmp = await mkdtemp(join(tmpdir(), "goop-deploy-"));
 try {
   const secretsJson = join(tmp, "secrets.json");
   await Bun.write(secretsJson, JSON.stringify(secrets));

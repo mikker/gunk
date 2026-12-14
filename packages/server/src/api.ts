@@ -23,7 +23,7 @@
 //
 // Attribution: "user:<uid>" (sessions, user tokens) with the user's name,
 // "token:<name>" (team tokens, tokens from before PLAN-AUTH), or
-// "token:bootstrap". Clients may add `Gunk-Harness` and `Gunk-Thread` headers.
+// "token:bootstrap". Clients may add `Goop-Harness` and `Goop-Thread` headers.
 
 import {
   type ApiRoute,
@@ -44,7 +44,7 @@ import {
   rpcErrorResponse,
   type ShareTokens,
   signCapability,
-  GunkError,
+  GoopError,
   verifyId,
   setItemFetchContext,
   type ItemFetchTarget,
@@ -52,7 +52,7 @@ import {
   type ItemDORpc,
   type Principal,
   type ShareInput,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { handleAdmin, liveTeam } from "./api-admin";
 import {
   deviceApprove,
@@ -110,7 +110,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
   // the role). Device approval refuses every token (deviceApprove), with its own message.
   const reads =
     c.request.method === "GET" || c.request.method === "HEAD" || route.name === "item.open" || route.name === "auth.device_approve";
-  if (!reads && p.scope === "ro") throw new GunkError("read_only", "this token is read-only");
+  if (!reads && p.scope === "ro") throw new GoopError("read_only", "this token is read-only");
 
   switch (route.name) {
     case "auth.device_approve":
@@ -165,7 +165,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return json(unwrap(await item.listHistory(caller)));
     case "item.restore": {
       const b = await readJsonObject(c.request);
-      if (typeof b.historyId !== "string" || !b.historyId) throw new GunkError("bad_request", "historyId is required");
+      if (typeof b.historyId !== "string" || !b.historyId) throw new GoopError("bad_request", "historyId is required");
       return json(unwrap(await item.restore(caller, b.historyId)));
     }
     case "item.file":
@@ -194,7 +194,7 @@ export async function resolveItem(c: Ctx, idOrSlug: string): Promise<string> {
     const id = await indexStub(c.env).resolveSlug(idOrSlug);
     if (id) return id;
   }
-  throw new GunkError("not_found", "no such item");
+  throw new GoopError("not_found", "no such item");
 }
 
 async function createItem(c: Ctx, a: Authed): Promise<Response> {
@@ -205,12 +205,12 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
   const tags = parseTags(b.tags) ?? [];
   const slug = parseSlug(b.slug) ?? null;
   const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess") ?? "none";
-  if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
+  if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new GoopError("bad_request", "pinned must be a boolean");
   const pinned = b.pinned === true;
   const expiresAt = expiresAtField(b.ttl);
-  if (pinned && expiresAt) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
-  if (b.body !== undefined && typeof b.body !== "string") throw new GunkError("bad_request", "body must be a string");
-  if (b.data !== undefined && !isJson(b.data)) throw new GunkError("bad_request", "data must be JSON");
+  if (pinned && expiresAt) throw new GoopError("bad_request", "an item can't be pinned and have a ttl");
+  if (b.body !== undefined && typeof b.body !== "string") throw new GoopError("bad_request", "body must be a string");
+  if (b.data !== undefined && !isJson(b.data)) throw new GoopError("bad_request", "data must be JSON");
 
   const id = await mintId(await c.key());
   const index = indexStub(c.env);
@@ -260,12 +260,12 @@ async function createAccess(
     // A team service token: its one team, while it is live (checked fresh, not from the token cache).
     teamId = Object.keys(p.teams)[0]!;
     const team = await liveTeam(c, teamRef ?? teamId);
-    if (team.id !== teamId) throw new GunkError("forbidden", "a team token creates items in its own team only");
+    if (team.id !== teamId) throw new GoopError("forbidden", "a team token creates items in its own team only");
     // Its items are team-owned: with no team access nobody but an admin could reach them.
-    if (teamAccess === "none") throw new GunkError("bad_request", 'a team token\'s items need teamAccess "read" or "write"');
+    if (teamAccess === "none") throw new GoopError("bad_request", 'a team token\'s items need teamAccess "read" or "write"');
   } else if (teamRef) {
     const team = await liveTeam(c, teamRef);
-    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you're not a member of that team");
+    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GoopError("forbidden", "you're not a member of that team");
     teamId = team.id;
   }
   return { ownerId: p.uid, teamId, teamAccess: teamAccess ?? (teamId === null ? "none" : "write"), orgAccess };
@@ -282,20 +282,20 @@ async function listItems(c: Ctx, a: Authed): Promise<Response> {
   if (la) query.linkAccess = parseLinkAccess(la, "linkAccess")!;
   const pinned = q.get("pinned");
   if (pinned !== null) {
-    if (pinned !== "true" && pinned !== "false") throw new GunkError("bad_request", "pinned must be true or false");
+    if (pinned !== "true" && pinned !== "false") throw new GoopError("bad_request", "pinned must be true or false");
     query.pinned = pinned === "true";
   }
   const scope = q.get("scope");
   if (scope !== null) {
     query.scope = oneOf(scope, LIST_SCOPES, "scope");
-    if (query.scope === "all" && !actsAsAdmin(a.p)) throw new GunkError("forbidden", "only admins can list every item");
+    if (query.scope === "all" && !actsAsAdmin(a.p)) throw new GoopError("forbidden", "only admins can list every item");
   }
   const team = q.get("team");
   if (team) query.team = team;
   const limit = q.get("limit");
   if (limit !== null) {
     const n = Number(limit);
-    if (!Number.isInteger(n) || n < 1 || n > 200) throw new GunkError("bad_request", "limit must be 1-200");
+    if (!Number.isInteger(n) || n < 1 || n > 200) throw new GoopError("bad_request", "limit must be 1-200");
     query.limit = n;
   }
   const cursor = q.get("cursor");
@@ -325,17 +325,17 @@ async function shareItem(c: Ctx, item: ItemDORpc, caller: Caller, a: Authed): Pr
   if (teamRef === null) input.teamId = null;
   else if (teamRef !== undefined) {
     const team = await liveTeam(c, teamRef);
-    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GunkError("forbidden", "you can only move items into teams you belong to");
+    if (!p.teams[team.id] && !actsAsAdmin(p)) throw new GoopError("forbidden", "you can only move items into teams you belong to");
     input.teamId = team.id;
   }
   if (b.ownerId === null) input.ownerId = null;
   else if (b.ownerId !== undefined) {
-    if (typeof b.ownerId !== "string") throw new GunkError("bad_request", "ownerId must be a user ID, or null for the team");
+    if (typeof b.ownerId !== "string") throw new GoopError("bad_request", "ownerId must be a user ID, or null for the team");
     const owner = isUserId(b.ownerId) ? await c.state.principals.get(b.ownerId, () => indexStub(c.env), { fresh: true }) : null;
-    if (!owner) throw new GunkError("bad_request", "ownerId must be an active user");
+    if (!owner) throw new GoopError("bad_request", "ownerId must be an active user");
     input.ownerId = b.ownerId;
   }
-  if (Object.keys(input).length === 0) throw new GunkError("bad_request", "nothing to change");
+  if (Object.keys(input).length === 0) throw new GoopError("bad_request", "nothing to change");
   const r = unwrap(await item.share(caller, input));
   return json({ item: r.meta, ...shareUrls(c, r.tokens) });
 }
@@ -348,11 +348,11 @@ async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> 
   const tags = parseTags(b.tags);
   if (tags !== undefined) patch.tags = tags;
   if (b.pinned !== undefined) {
-    if (typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
+    if (typeof b.pinned !== "boolean") throw new GoopError("bad_request", "pinned must be a boolean");
     patch.pinned = b.pinned;
   }
   if (b.ttl !== undefined) {
-    if (b.pinned === true && b.ttl !== null) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
+    if (b.pinned === true && b.ttl !== null) throw new GoopError("bad_request", "an item can't be pinned and have a ttl");
     patch.expiresAt = expiresAtField(b.ttl);
   }
   const item = itemStub(c.env, id);
@@ -378,9 +378,9 @@ async function openItem(c: Ctx, id: string, caller: Caller, a: Authed): Promise<
   const b = await readJsonObject(c.request);
   const canWrite = p.scope !== "ro";
   const role: CapabilityRole = optionalOneOf(b.role, CAP_ROLES, "role") ?? (canWrite ? "write" : "read");
-  if (role === "write" && !canWrite) throw new GunkError("read_only", "a read-only token can only open read capabilities");
+  if (role === "write" && !canWrite) throw new GoopError("read_only", "a read-only token can only open read capabilities");
   const asked = parseTtlField(b.ttl, LIMITS.ownerCapMaxTtlMs) ?? LIMITS.ownerCapTtlMs;
-  if (p.uid === null) throw new GunkError("forbidden", "a team token can't open capabilities");
+  if (p.uid === null) throw new GoopError("forbidden", "a team token can't open capabilities");
   const item = itemStub(c.env, id);
   const opened = unwrap(await item.openCapability(caller, role));
   // A cap whose role came from team or org access lives at most memberCapMaxTtlMs (PLAN-AUTH §3.3):
@@ -410,7 +410,7 @@ function shareUrls(c: Ctx, t: ShareTokens): { viewUrl: string | null; editUrl: s
 function parseTitle(v: unknown): string | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "string" || v.length > LIMITS.titleMaxLength) {
-    throw new GunkError("bad_request", `title must be a string of at most ${LIMITS.titleMaxLength} chars`);
+    throw new GoopError("bad_request", `title must be a string of at most ${LIMITS.titleMaxLength} chars`);
   }
   return v;
 }
@@ -422,7 +422,7 @@ function parseTags(v: unknown): string[] | undefined {
     v.length > LIMITS.tagsMax ||
     !v.every((t) => typeof t === "string" && t.length > 0 && t.length <= LIMITS.tagMaxLength)
   ) {
-    throw new GunkError("bad_request", `tags must be at most ${LIMITS.tagsMax} non-empty strings of at most ${LIMITS.tagMaxLength} chars`);
+    throw new GoopError("bad_request", `tags must be at most ${LIMITS.tagsMax} non-empty strings of at most ${LIMITS.tagMaxLength} chars`);
   }
   return [...new Set(v as string[])];
 }
@@ -430,7 +430,7 @@ function parseTags(v: unknown): string[] | undefined {
 function parseSlug(v: unknown): string | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "string" || !isValidSlug(v)) {
-    throw new GunkError("bad_request", "slug must be 1-64 chars of [a-z0-9-], not starting or ending with -");
+    throw new GoopError("bad_request", "slug must be 1-64 chars of [a-z0-9-], not starting or ending with -");
   }
   return v;
 }

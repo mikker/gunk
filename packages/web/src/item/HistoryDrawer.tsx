@@ -1,6 +1,6 @@
 // History: the snapshot ring (D8), with restore.
 
-import type { HistoryEntry } from "@gunk/shared";
+import type { HistoryEntry } from "@goop/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { useMe } from "../lib/me";
@@ -39,7 +39,7 @@ export function HistoryDrawer({ id, canRestore = true }: { id: string; canRestor
   };
 
   if (entries === null) return <p class="muted">Loading…</p>;
-  if (entries.length === 0) return <p class="muted">No snapshots yet. Gunk takes one at most every ten minutes while you edit.</p>;
+  if (entries.length === 0) return <p class="muted">No snapshots yet. Goop takes one at most every ten minutes while you edit.</p>;
   return (
     <ul class="history">
       {entries.map((h) => (

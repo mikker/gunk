@@ -1,4 +1,4 @@
-// @gunk/shared: the frozen contracts every package builds against.
+// @goop/shared: the frozen contracts every package builds against.
 // See AGENTS.md ("Contracts") before changing anything exported from here.
 
 export * from "./types";

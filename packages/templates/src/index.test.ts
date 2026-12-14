@@ -78,7 +78,7 @@ describe("canvas app", () => {
     expect(html).not.toMatch(/<link[^>]+href="https?:/);
     expect(html).not.toMatch(/@import|url\(https?:/);
     // Collections are maps: it never appends to arrays in data.
-    expect(html).not.toMatch(/gunk\.data\.push|write\("push"/);
+    expect(html).not.toMatch(/goop\.data\.push|write\("push"/);
     for (const key of ["rounds", "cards", "frames", "images", "marks"]) expect(t.data[key]).toEqual(expect.any(Object));
     // The scripts parse.
     for (const [, js] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) expect(() => new Function(js!)).not.toThrow();

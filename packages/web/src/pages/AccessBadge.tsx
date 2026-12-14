@@ -1,4 +1,4 @@
-import type { IndexRow } from "@gunk/shared";
+import type { IndexRow } from "@goop/shared";
 import { audience } from "../lib/access";
 
 // The widest audience of an item, as a word in a card's metadata line

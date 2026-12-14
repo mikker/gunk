@@ -28,7 +28,7 @@ export function workerdBin(serverDir = SERVER_DIR): string {
   return join(dirname(pkg), "bin/workerd");
 }
 
-/** Env for workerd: WORKERD_ESBUILD, the esbuild @gunk/server depends on (workerd bundles `main` with it). */
+/** Env for workerd: WORKERD_ESBUILD, the esbuild @goop/server depends on (workerd bundles `main` with it). */
 export function workerdEnv(serverDir = SERVER_DIR): Record<string, string> {
   return { WORKERD_ESBUILD: join(serverDir, "node_modules/.bin/esbuild") };
 }

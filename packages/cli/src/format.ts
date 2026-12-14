@@ -1,6 +1,6 @@
 // Human output helpers.
 
-import type { OwnerItemMeta } from "@gunk/shared";
+import type { OwnerItemMeta } from "@goop/shared";
 import { audience } from "./access";
 
 export function bytes(n: number): string {

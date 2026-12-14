@@ -18,8 +18,8 @@ import {
   normalizeFilePath,
   type OwnerItemMeta,
   type TokenScope,
-  GunkError,
-} from "@gunk/shared";
+  GoopError,
+} from "@goop/shared";
 import { handleApi } from "./api";
 import { HARNESS_HEADER, THREAD_HEADER } from "./auth";
 import { type Ctx, makeCtx } from "./context";
@@ -42,7 +42,7 @@ export type ToolDef = {
 };
 
 /** Server-level guidance, sent as `instructions` in initialize and server/discover. */
-export const INSTRUCTIONS = `Gunk keeps items. An item has a title, a Markdown body, a JSON "data" document, and optional files (an index.html makes it a small web app). Humans may be editing an item's body live while you work on it.
+export const INSTRUCTIONS = `Goop keeps items. An item has a title, a Markdown body, a JSON "data" document, and optional files (an index.html makes it a small web app). Humans may be editing an item's body live while you work on it.
 
 - Address an item by its ID (32 characters, returned by item_create and item_list; stable) or by its slug (an optional short name such as "weekly-notes" that the owner may rename). Once you have an ID, prefer it.
 - Every write bumps a revision: textRev for the body, dataRev for data. ifRev makes a write conditional on the revision you read, in exactly two places: item_update_data (any op; it's the dataRev) and a whole-body replacement { body, ifRev } in item_update_text (the textRev, required there). A { oldText, newText } patch takes no ifRev: it already fails unless oldText occurs exactly once. A conflict error means the item changed since you read it: re-read it with item_get and retry.
@@ -272,7 +272,7 @@ export async function callTool(c: Ctx, name: string, args: Record<string, unknow
   try {
     return ok(await runTool(c, name, args));
   } catch (e) {
-    if (e instanceof GunkError) return toolError(name, args, e.toBody());
+    if (e instanceof GoopError) return toolError(name, args, e.toBody());
     console.error("mcp tool failed", name, e);
     return toolError(name, args, { error: { code: "internal", message: "internal error" } });
   }
@@ -368,9 +368,9 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       const headers: Record<string, string> = ifRev === undefined ? {} : { "If-Match": `"d${ifRev}"` };
       const route: ApiRoute = { name: "item.data", item, pointer };
       const method = DATA_METHODS.get(op);
-      if (!method) throw new GunkError("bad_request", `unknown op ${JSON.stringify(op)}: use "set", "merge", "del" or "push"`);
+      if (!method) throw new GoopError("bad_request", `unknown op ${JSON.stringify(op)}: use "set", "merge", "del" or "push"`);
       if (op === "del") return api(c, route, method, { headers });
-      if (!("value" in a) || a.value === undefined) throw new GunkError("bad_request", `op "${op}" needs a value`);
+      if (!("value" in a) || a.value === undefined) throw new GoopError("bad_request", `op "${op}" needs a value`);
       return api(c, route, method, { headers, json: op === "push" ? { value: a.value } : a.value });
     }
 
@@ -382,10 +382,10 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       const ifRev = int(a, "ifRev");
       if (body !== undefined) {
         if (oldText !== undefined || newText !== undefined) {
-          throw new GunkError("bad_request", "give either { oldText, newText } or { body, ifRev }, not both");
+          throw new GoopError("bad_request", "give either { oldText, newText } or { body, ifRev }, not both");
         }
         if (ifRev === undefined) {
-          throw new GunkError(
+          throw new GoopError(
             "precondition_required",
             "replacing the whole body needs ifRev: the textRev you read with item_get. Prefer a targeted { oldText, newText } patch",
           );
@@ -397,10 +397,10 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
         });
       }
       if (oldText === undefined || newText === undefined) {
-        throw new GunkError("bad_request", "give { oldText, newText } (preferred) or { body, ifRev }");
+        throw new GoopError("bad_request", "give { oldText, newText } (preferred) or { body, ifRev }");
       }
       if (ifRev !== undefined) {
-        throw new GunkError(
+        throw new GoopError(
           "bad_request",
           "ifRev applies only to a whole-body { body, ifRev } replacement. Drop it: an { oldText, newText } patch already fails unless oldText occurs exactly once",
         );
@@ -411,10 +411,10 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
     case "item_put_file": {
       const item = str(a, "item", true);
       const p = normalizeFilePath(str(a, "path", true));
-      if (!p.ok) throw new GunkError("bad_request", `bad path: ${p.reason}`);
+      if (!p.ok) throw new GoopError("bad_request", `bad path: ${p.reason}`);
       const text = str(a, "text");
       const b64 = str(a, "base64");
-      if ((text === undefined) === (b64 === undefined)) throw new GunkError("bad_request", "give exactly one of text or base64");
+      if ((text === undefined) === (b64 === undefined)) throw new GoopError("bad_request", "give exactly one of text or base64");
       const bytes = text !== undefined ? new TextEncoder().encode(text) : decodeBase64(b64!);
       const contentType = str(a, "contentType");
       const r = (await api(c, { name: "item.file", item, path: p.path }, "PUT", {
@@ -446,7 +446,7 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       };
     }
   }
-  throw new GunkError("not_found", `no tool named ${name}`);
+  throw new GoopError("not_found", `no tool named ${name}`);
 }
 
 function summary(c: Ctx, m: OwnerItemMeta) {
@@ -520,7 +520,7 @@ type ApiInit = {
   contentType?: string;
 };
 
-/** Calls the API and returns its parsed body, or throws the API's error as a GunkError. */
+/** Calls the API and returns its parsed body, or throws the API's error as a GoopError. */
 async function api(c: Ctx, route: ApiRoute, method: HttpMethod, init: ApiInit = {}): Promise<unknown> {
   return (await apiRaw(c, route, method, init)).body;
 }
@@ -558,8 +558,8 @@ async function apiRaw(
   const type = res.headers.get("Content-Type") ?? "";
   const parsed: unknown = type.includes("json") ? await res.json() : await res.text();
   if (res.status >= 400) {
-    if (isErrorBody(parsed)) throw new GunkError(parsed.error.code, parsed.error.message, parsed.error.details);
-    throw new GunkError("internal", `the API answered ${res.status}`);
+    if (isErrorBody(parsed)) throw new GoopError(parsed.error.code, parsed.error.message, parsed.error.details);
+    throw new GoopError("internal", `the API answered ${res.status}`);
   }
   return { body: parsed, headers: res.headers };
 }
@@ -584,17 +584,17 @@ function str(a: Record<string, unknown>, k: string, required?: false): string | 
 function str(a: Record<string, unknown>, k: string, required = false): string | undefined {
   const v = a[k];
   if (v === undefined || v === null) {
-    if (required) throw new GunkError("bad_request", `${k} is required`);
+    if (required) throw new GoopError("bad_request", `${k} is required`);
     return undefined;
   }
-  if (typeof v !== "string") throw new GunkError("bad_request", `${k} must be a string`);
+  if (typeof v !== "string") throw new GoopError("bad_request", `${k} must be a string`);
   return v;
 }
 
 function bool(a: Record<string, unknown>, k: string): boolean | undefined {
   const v = a[k];
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== "boolean") throw new GunkError("bad_request", `${k} must be a boolean`);
+  if (typeof v !== "boolean") throw new GoopError("bad_request", `${k} must be a boolean`);
   return v;
 }
 
@@ -602,7 +602,7 @@ function int(a: Record<string, unknown>, k: string): number | undefined {
   const v = a[k];
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) {
-    throw new GunkError("bad_request", `${k} must be a non-negative integer`);
+    throw new GoopError("bad_request", `${k} must be a non-negative integer`);
   }
   return v;
 }
@@ -611,7 +611,7 @@ function int(a: Record<string, unknown>, k: string): number | undefined {
 export function decodeBase64(s: string): Uint8Array {
   const clean = s.replace(/\s+/g, "");
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.replace(/=+$/, "").length % 4 === 1) {
-    throw new GunkError("bad_request", "base64 is not valid base64");
+    throw new GoopError("bad_request", "base64 is not valid base64");
   }
   const bin = atob(clean);
   const out = new Uint8Array(bin.length);

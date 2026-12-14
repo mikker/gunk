@@ -1,7 +1,7 @@
 // The CLI device flow (PLAN-AUTH §2.6): ask the server for a code, have a
 // person approve it in the browser, poll until the token arrives (once).
 
-import type { TokenScope, UserRecord } from "@gunk/shared";
+import type { TokenScope, UserRecord } from "@goop/shared";
 import { ApiError, type Client } from "./client";
 
 export type DeviceStart = {
@@ -85,5 +85,5 @@ export async function pollDevice(client: Client, start: DeviceStart, opts: PollO
 }
 
 function expired(): ApiError {
-  return new ApiError(410, "expired", "the login code expired before anyone approved it", undefined, "run `gunk login <url>` again");
+  return new ApiError(410, "expired", "the login code expired before anyone approved it", undefined, "run `goop login <url>` again");
 }

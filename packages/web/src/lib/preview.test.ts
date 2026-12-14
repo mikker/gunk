@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { OpenResponse } from "@gunk/shared";
+import type { OpenResponse } from "@goop/shared";
 import { capCache, FRAME_W, limiter, previewScale } from "./preview";
 
 test("previewScale fits the desktop frame to the box", () => {

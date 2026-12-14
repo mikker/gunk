@@ -12,7 +12,7 @@ export const SCOPE = "/_/";
 export const SHELL = "/_/index.html";
 export const SW_PATH = "/_/sw.js";
 /** Caches the worker owns are named `<prefix><build version>`; activate deletes the rest. */
-export const CACHE_PREFIX = "gunk-shell-";
+export const CACHE_PREFIX = "goop-shell-";
 
 /**
  * - `navigate`: a page load under /_/: the network, else the cached shell (the UI routes itself).

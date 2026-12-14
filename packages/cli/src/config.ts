@@ -1,10 +1,10 @@
-// ~/.config/gunk/config.json: named servers and a default.
+// ~/.config/goop/config.json: named servers and a default.
 //
-//   { "default": "gunk.work",
-//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "gk_…", "defaultTeam": "design" } } }
+//   { "default": "goop.page",
+//     "servers": { "goop.page": { "url": "https://goop.page", "token": "gp_…", "defaultTeam": "design" } } }
 //
-// GUNK_CONFIG overrides the path (tests use it); XDG_CONFIG_HOME is honoured.
-// GUNK_URL and GUNK_TOKEN override the resolved server.
+// GOOP_CONFIG overrides the path (tests use it); XDG_CONFIG_HOME is honoured.
+// GOOP_URL and GOOP_TOKEN override the resolved server.
 
 import { chmod, mkdir, rename } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -21,9 +21,9 @@ export type Config = {
 export type Env = Record<string, string | undefined>;
 
 export function configPath(env: Env = process.env): string {
-  if (env.GUNK_CONFIG) return env.GUNK_CONFIG;
+  if (env.GOOP_CONFIG) return env.GOOP_CONFIG;
   const base = env.XDG_CONFIG_HOME || join(env.HOME || homedir(), ".config");
-  return join(base, "gunk", "config.json");
+  return join(base, "goop", "config.json");
 }
 
 export async function loadConfig(path: string): Promise<Config> {
@@ -65,7 +65,7 @@ export async function saveConfig(path: string, config: Config): Promise<void> {
   await rename(tmp, path);
 }
 
-/** "https://gunk.work/" -> "https://gunk.work". Throws on anything but http(s). */
+/** "https://goop.page/" -> "https://goop.page". Throws on anything but http(s). */
 export function normalizeUrl(input: string): string {
   let u: URL;
   try {
@@ -101,11 +101,11 @@ export type Resolved = { name: string | null; url: string; token: string; defaul
  * The server to talk to.
  *
  * - `--server <name>` (or a configured server's URL): that server's URL and
- *   token; GUNK_URL and GUNK_TOKEN are ignored, so its token never goes
+ *   token; GOOP_URL and GOOP_TOKEN are ignored, so its token never goes
  *   anywhere else.
- * - Else GUNK_URL: with GUNK_TOKEN, both; alone, only if a configured
+ * - Else GOOP_URL: with GOOP_TOKEN, both; alone, only if a configured
  *   server has that URL (its token), else an error.
- * - Else the default server, with GUNK_TOKEN overriding its token.
+ * - Else the default server, with GOOP_TOKEN overriding its token.
  */
 export function resolveServer(config: Config, opts: { server?: string; env?: Env } = {}): Resolved {
   const env = opts.env ?? process.env;
@@ -114,29 +114,29 @@ export function resolveServer(config: Config, opts: { server?: string; env?: Env
     if (named) return checked(opts.server, named.url, named.token, named.defaultTeam);
     const url = safeNormalize(opts.server);
     const found = url ? Object.entries(config.servers).find(([, s]) => s.url === url) : undefined;
-    if (!found) throw new Error(`no server named "${opts.server}" (see \`gunk login\`)`);
+    if (!found) throw new Error(`no server named "${opts.server}" (see \`goop login\`)`);
     return checked(found[0], found[1].url, found[1].token, found[1].defaultTeam);
   }
-  if (env.GUNK_URL) {
-    const url = normalizeUrl(env.GUNK_URL);
-    if (env.GUNK_TOKEN) {
+  if (env.GOOP_URL) {
+    const url = normalizeUrl(env.GOOP_URL);
+    if (env.GOOP_TOKEN) {
       const found = Object.entries(config.servers).find(([, s]) => s.url === url);
-      return checked(found?.[0] ?? null, url, env.GUNK_TOKEN, found?.[1].defaultTeam);
+      return checked(found?.[0] ?? null, url, env.GOOP_TOKEN, found?.[1].defaultTeam);
     }
     const found = Object.entries(config.servers).find(([, s]) => s.url === url);
-    if (!found) throw new Error(`no token for ${url}: set GUNK_TOKEN too, or run \`gunk login ${url}\``);
+    if (!found) throw new Error(`no token for ${url}: set GOOP_TOKEN too, or run \`goop login ${url}\``);
     return checked(found[0], url, found[1].token, found[1].defaultTeam);
   }
   const def = config.default ? config.servers[config.default] : undefined;
   if (!def) {
-    if (env.GUNK_TOKEN) throw new Error("GUNK_TOKEN is set but no server is: set GUNK_URL too, or run `gunk login <url>`");
-    throw new Error("not logged in: run `gunk login <url>`, or set GUNK_URL and GUNK_TOKEN");
+    if (env.GOOP_TOKEN) throw new Error("GOOP_TOKEN is set but no server is: set GOOP_URL too, or run `goop login <url>`");
+    throw new Error("not logged in: run `goop login <url>`, or set GOOP_URL and GOOP_TOKEN");
   }
-  return checked(config.default!, def.url, env.GUNK_TOKEN || def.token, def.defaultTeam);
+  return checked(config.default!, def.url, env.GOOP_TOKEN || def.token, def.defaultTeam);
 }
 
 function checked(name: string | null, url: string, token: string, defaultTeam?: string): Resolved {
-  if (!token) throw new Error(`no token for ${url}: run \`gunk login ${url}\`, or set GUNK_TOKEN`);
+  if (!token) throw new Error(`no token for ${url}: run \`goop login ${url}\`, or set GOOP_TOKEN`);
   return defaultTeam ? { name, url, token, defaultTeam } : { name, url, token };
 }
 

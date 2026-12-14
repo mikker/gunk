@@ -1,6 +1,6 @@
 // The "update available" line: on stderr after a command, at most once a day,
 // only on a terminal, never with --json, only in a release binary.
-// GUNK_NO_UPDATE_NOTICE=1 turns it off. State: <config dir>/update-check.json.
+// GOOP_NO_UPDATE_NOTICE=1 turns it off. State: <config dir>/update-check.json.
 
 import { mkdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,7 +25,7 @@ export function noticeDue(state: NoticeState, now: number, current: string): { c
   if (state.latest && !notified) {
     try {
       if (compareVersions(state.latest, current) > 0) {
-        line = `gunk ${state.latest} is available (you have ${current}): run \`gunk update\``;
+        line = `goop ${state.latest} is available (you have ${current}): run \`goop update\``;
       }
     } catch {
       // a bad cached version: ignore
@@ -42,7 +42,7 @@ export type NoticeOpts = { env: Env; enabled: boolean; fetch?: Fetch; now?: () =
  */
 export function startNotice(opts: NoticeOpts, stderr: (s: string) => void): () => Promise<void> {
   const { env } = opts;
-  if (!opts.enabled || env.GUNK_NO_UPDATE_NOTICE || env.CI) return async () => {};
+  if (!opts.enabled || env.GOOP_NO_UPDATE_NOTICE || env.CI) return async () => {};
   const now = opts.now ?? Date.now;
   const current = opts.current ?? VERSION;
   const path = noticePath(env);

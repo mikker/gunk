@@ -7,7 +7,7 @@
 // checked against the text before replacing; if they moved some other way, the
 // nearest copy of the text is used.
 
-import type { FileEntry } from "@gunk/shared";
+import type { FileEntry } from "@goop/shared";
 import type { Extension } from "@codemirror/state";
 import { dropCursor, EditorView } from "@codemirror/view";
 import { uploadFile } from "../lib/api";

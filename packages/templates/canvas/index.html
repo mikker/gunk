@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
-  Gunk Canvas: a board of notes and image frames to mark up with pins, circles and pen strokes, live for everyone on
+  Goop Canvas: a board of notes and image frames to mark up with pins, circles and pen strokes, live for everyone on
   the link. One file, no build, no dependencies beyond /_sdk.js. People add notes and images; agents may group frames
   in rounds (r1, r2, …), which get a "Round n" head only once there are several.
 
-  Its data (gunk.data), every collection a keyed map so concurrent edits never shift each other:
+  Its data (goop.data), every collection a keyed map so concurrent edits never shift each other:
 
     canvas  { v: 1, title }                                  title "" → the item's title
     rounds  { <id>: { id, n, kind, at, ask?, askPos? } }    "brief" is n 0 (its `ask` the sticky); then "r1", "r2", …
@@ -22,8 +22,8 @@
                                                       | { kind: "pen", points: [[x, y], …] }
 
   pos is { x, y, w } in world units (CSS px at 100%); without one, an item is laid out in its round's row.
-  An agent can add a round of frames with: gunk push ./frames --id <item>  then  gunk merge <item> /frames/<id> '{…}'
-  (and gunk merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"…"}' for a new round).
+  An agent can add a round of frames with: goop push ./frames --id <item>  then  goop merge <item> /frames/<id> '{…}'
+  (and goop merge <item> /rounds/r2 '{"id":"r2","n":2,"kind":"…"}' for a new round).
 -->
 <html lang="en">
 <head>
@@ -356,7 +356,7 @@ button { font: inherit; color: inherit; }
   var SVG = "http://www.w3.org/2000/svg";
 
   // ── State ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-  var server = null;            // gunk.data as the server last said
+  var server = null;            // goop.data as the server last said
   var pending = [];             // writes sent, not yet acknowledged: shown at once, on top of `server`
   var raw = shape(null);        // server + pending
   var doc = raw;                // what's drawn: raw, with the files in ./frames/ (boardView)
@@ -439,7 +439,7 @@ button { font: inherit; color: inherit; }
     var w = { op: op, path: path, value: value };
     pending.push(w);
     recompute();
-    var p = op === "del" ? gunk.data.del(path) : gunk.data[op](path, value);
+    var p = op === "del" ? goop.data.del(path) : goop.data[op](path, value);
     return p.then(function () { settle(w); return true; }, function (e) {
       settle(w);
       toast(e && e.code === "too_large" ? "That's too big for the canvas's data." : e && e.code === "read_only" ? "This link can only view." : "Couldn't save: " + ((e && e.message) || e));
@@ -1120,7 +1120,7 @@ button { font: inherit; color: inherit; }
     if (status === "revoked" || status === "gone") return;
     clearTimeout(presenceTimer);
     var wait = now ? 0 : Math.max(0, 90 - (Date.now() - lastSent));
-    presenceTimer = setTimeout(function () { lastSent = Date.now(); gunk.presence.set(presenceState()); }, wait);
+    presenceTimer = setTimeout(function () { lastSent = Date.now(); goop.presence.set(presenceState()); }, wait);
   }
   function setName(n) {
     me.name = n.trim().slice(0, 40);
@@ -1334,7 +1334,7 @@ button { font: inherit; color: inherit; }
         return compress(file).then(function (img) {
           var used = dataSize();
           if (used + img.url.length > DATA_BUDGET) {
-            toast("“" + (file.name || "The image") + "” won't fit: images on this canvas use " + kb(used) + " of about " + kb(DATA_BUDGET) + ". Push big ones to ./frames/ with gunk push.");
+            toast("“" + (file.name || "The image") + "” won't fit: images on this canvas use " + kb(used) + " of about " + kb(DATA_BUDGET) + ". Push big ones to ./frames/ with goop push.");
             return;
           }
           var id = "i" + rid(8), patch = { images: {}, frames: {} };
@@ -1856,27 +1856,27 @@ button { font: inherit; color: inherit; }
   if (hashName) me.name = hashName.slice(0, 40);
   me.color = COLORS[hash(me.cid) % COLORS.length];
 
-  if (!window.gunk || !gunk.root) {
+  if (!window.goop || !goop.root) {
     $("hint").hidden = false;
-    $("hint").textContent = "Open this canvas through its Gunk link: it keeps everything in the item's data.";
+    $("hint").textContent = "Open this canvas through its Goop link: it keeps everything in the item's data.";
     return;
   }
-  gunk.on("status", function (s) {
+  goop.on("status", function (s) {
     status = s;
-    role = gunk.role;
+    role = goop.role;
     editable = s === "connected" ? role === "owner" || role === "edit" : editable && s !== "revoked" && s !== "gone";
     if (s === "revoked" || s === "gone") editable = false;
     if (!editable && tool !== "select" && tool !== "hand") tool = "select";
     if (s === "connected") sendPresence(true);
     invalidate();
   });
-  gunk.data.subscribe(function (data) {
+  goop.data.subscribe(function (data) {
     server = isObj(data) ? data : {};
     recompute();
     if (!fitted) { fitted = true; requestAnimationFrame(start); }
   });
-  gunk.presence.subscribe(function (ps) { peers = Array.isArray(ps) ? ps : []; invalidate(); });
-  fetch(gunk.url("_meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { meta = m; recompute(); }, function () {});
+  goop.presence.subscribe(function (ps) { peers = Array.isArray(ps) ? ps : []; invalidate(); });
+  fetch(goop.url("_meta")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) { meta = m; recompute(); }, function () {});
   window.addEventListener("resize", invalidate);
   setInterval(function () { if (status === "connecting") invalidate(); }, 1600);
   board.focus({ preventScroll: true });

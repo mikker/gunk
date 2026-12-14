@@ -1,7 +1,7 @@
 // Teams: every team in the org (A1), making one, and for its owners (and
 // admins) its name, members and their roles. Anyone can leave a team.
 
-import { isValidSlug, type TeamMember, type TeamRecord, type TeamRole, type UserSummary } from "@gunk/shared";
+import { isValidSlug, type TeamMember, type TeamRecord, type TeamRole, type UserSummary } from "@goop/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { refreshMe, useMe } from "../lib/me";

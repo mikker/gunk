@@ -1,7 +1,7 @@
 // Invites (admins; team owners for their own teams, as members): make a link
 // to hand over (nothing sends email, A9), see the open ones, revoke.
 
-import { isValidEmail, type InviteRecord, type TeamRole, type UserRole } from "@gunk/shared";
+import { isValidEmail, type InviteRecord, type TeamRole, type UserRole } from "@goop/shared";
 import { useState } from "preact/hooks";
 import { Api, type InviteInput } from "../lib/api";
 import { relativeTime } from "../lib/format";

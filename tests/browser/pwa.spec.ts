@@ -43,7 +43,7 @@ test("the manifest is linked, valid, and its icons are there", async ({ page }) 
   expect(res.status()).toBe(200);
   expect(res.headers()["content-type"]).toContain("application/manifest+json");
   const m = await res.json();
-  expect(m).toMatchObject({ name: "Gunk", short_name: "Gunk", start_url: "/_/", scope: "/_/", display: "standalone" });
+  expect(m).toMatchObject({ name: "Goop", short_name: "Goop", start_url: "/_/", scope: "/_/", display: "standalone" });
   expect(m.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
   expect(m.background_color).toMatch(/^#[0-9a-f]{6}$/i);
 

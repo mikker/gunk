@@ -11,7 +11,7 @@
 
 import {
   b64urlEncode,
-  GunkError,
+  GoopError,
   hashInviteSecret,
   type IdentityRecord,
   normalizeEmail,
@@ -26,7 +26,7 @@ import {
   signOAuthState,
   timingSafeEqual,
   verifyOAuthState,
-} from "@gunk/shared";
+} from "@goop/shared";
 import { startSession } from "./api-auth";
 import { isHttps } from "./auth";
 import { type Ctx, indexStub } from "./context";
@@ -40,7 +40,7 @@ const FETCH_TIMEOUT_MS = 10_000;
 
 function config(c: Ctx): { clientId: string; secret: string; base: string; api: string } {
   const clientId = c.env.GITHUB_CLIENT_ID?.trim();
-  if (!clientId) throw new GunkError("not_found", "GitHub sign-in is not configured");
+  if (!clientId) throw new GoopError("not_found", "GitHub sign-in is not configured");
   return {
     clientId,
     secret: c.env.GITHUB_CLIENT_SECRET ?? "",
@@ -145,8 +145,8 @@ export async function githubCallback(c: Ctx): Promise<Response> {
     return redirect(state.r, [clear, cookie]);
   } catch (e) {
     if (e instanceof OAuthFailure) return fail(e.reason);
-    if (e instanceof GunkError && e.code === "forbidden") return fail("disabled");
-    if (e instanceof GunkError && e.code === "conflict") return fail("conflict");
+    if (e instanceof GoopError && e.code === "forbidden") return fail("disabled");
+    if (e instanceof GoopError && e.code === "conflict") return fail("conflict");
     console.error("github sign-in failed", e);
     return fail("github");
   }
@@ -235,7 +235,7 @@ async function resolveUser(
 
 async function gh(url: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set("User-Agent", "gunk");
+  headers.set("User-Agent", "goop");
   if (!headers.has("Accept")) headers.set("Accept", "application/vnd.github+json");
   return fetch(url, { ...init, headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 }

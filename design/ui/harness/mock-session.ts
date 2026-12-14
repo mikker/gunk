@@ -2,7 +2,7 @@
 // body, a local awareness with one remote editor (and a cursor), and a JSON
 // socket with the fixture data and an agent in presence. No network.
 
-import { applyDataOp, type Json, type Peer } from "@gunk/shared";
+import { applyDataOp, type Json, type Peer } from "@goop/shared";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { CapState } from "../../../packages/web/src/lib/cap";

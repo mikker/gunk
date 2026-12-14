@@ -4,10 +4,10 @@
 //
 // It lives entirely inside the artifact sandbox (D4): the router applies
 // ARTIFACT_HEADERS, and the page talks to the item only through /_sdk.js
-// (`gunk.text`, `gunk.presence`) and, as a last resort, `PUT ./_text` with
+// (`goop.text`, `goop.presence`) and, as a last resort, `PUT ./_text` with
 // If-Match. The inline script is two plain-JS strings:
 //
-//   DOC_LIB_SOURCE  pure helpers (`window.gunkDoc`): the Markdown renderer
+//   DOC_LIB_SOURCE  pure helpers (`window.goopDoc`): the Markdown renderer
 //                   (a port of markdown.ts, kept identical by a parity test),
 //                   diffs, the three-way merge of remote text into the
 //                   textarea, and the { oldText, newText } patch for a change.
@@ -21,12 +21,12 @@
 // write comes before its echo (the server throttles text_delta), so the write
 // counts as landed once the text's revision reaches the ack's.
 
-import type { FileEntry, PublicItemMeta } from "@gunk/shared";
+import type { FileEntry, PublicItemMeta } from "@goop/shared";
 import { escapeHtml, renderMarkdown } from "./markdown";
 
 // Plain JS for the browser. String.raw keeps backslashes as written; a
 // backtick is spelled \x60. It must not contain "</script" or "<!--".
-export const DOC_LIB_SOURCE = String.raw`var gunkDoc = (function () {
+export const DOC_LIB_SOURCE = String.raw`var goopDoc = (function () {
   "use strict";
   var MAX_QUOTE_DEPTH = 32;
   var MAX_MARKDOWN_BYTES = 256 * 1024;
@@ -274,7 +274,7 @@ export const DOC_LIB_SOURCE = String.raw`var gunkDoc = (function () {
 
 export const DOC_APP_SOURCE = String.raw`(function () {
   "use strict";
-  var D = window.gunkDoc, g = window.gunk;
+  var D = window.goopDoc, g = window.goop;
   function $(id) { return document.getElementById(id); }
   var ta = $("src"), pv = $("preview"), dot = $("dot"), label = $("status"), peersEl = $("peers"), banner = $("banner");
   if (!g || !ta) return;

@@ -10,11 +10,11 @@ import { WORDS } from "./words";
 
 export const ROOT = join(import.meta.dir, "..");
 export const SERVER_DIR = join(ROOT, "packages/server");
-export const CONFIG_DIR = join(homedir(), ".config/gunk");
+export const CONFIG_DIR = join(homedir(), ".config/goop");
 
 export type Target = { domain: string; origin: string; secretsFile: string; dryRun: boolean; rest: string[] };
 
-/** --domain / GUNK_DOMAIN (default gunk.work), --origin / GUNK_PUBLIC_ORIGIN (default https://<domain>). */
+/** --domain / GOOP_DOMAIN (default goop.page), --origin / GOOP_PUBLIC_ORIGIN (default https://<domain>). */
 export function readTarget(extra: Record<string, { type: "string" | "boolean" }> = {}): Target & { values: Record<string, unknown> } {
   const { values, positionals } = parseArgs({
     options: {
@@ -26,10 +26,10 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
     },
     allowPositionals: true,
   });
-  const domain = (values.domain as string | undefined) ?? process.env.GUNK_DOMAIN ?? "gunk.work";
-  const origin = ((values.origin as string | undefined) ?? process.env.GUNK_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
+  const domain = (values.domain as string | undefined) ?? process.env.GOOP_DOMAIN ?? "goop.page";
+  const origin = ((values.origin as string | undefined) ?? process.env.GOOP_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
   const secretsFile =
-    (values["secrets-file"] as string | undefined) ?? process.env.GUNK_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
+    (values["secrets-file"] as string | undefined) ?? process.env.GOOP_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
 }
 
@@ -48,7 +48,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
   const existing = (await file.exists()) ? parseEnv(await file.text()) : {};
   const generators: Record<(typeof SECRET_KEYS)[number], () => string> = {
     OWNER_PASSWORD: passphrase,
-    BOOTSTRAP_TOKEN: () => `gk_${b64url(32)}`, // the API token shape: gk_ + 43 base64url chars
+    BOOTSTRAP_TOKEN: () => `gp_${b64url(32)}`, // the API token shape: gp_ + 43 base64url chars
     SIGNING_KEY: () => b64url(32),
   };
   const missing = SECRET_KEYS.filter((k) => (k === "OWNER_PASSWORD" ? !(k in existing) : !existing[k]));
@@ -136,16 +136,16 @@ export function limitWarning(name: string, bytes: number): string | null {
 
 /**
  * CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID: from the environment, else
- * from ~/.config/gunk/cloudflare.env (or GUNK_CLOUDFLARE_ENV), into process.env.
+ * from ~/.config/goop/cloudflare.env (or GOOP_CLOUDFLARE_ENV), into process.env.
  */
 export async function loadCloudflareEnv(): Promise<{ accountId: string }> {
   if (!process.env.CLOUDFLARE_API_TOKEN) {
-    const credFile = Bun.file(process.env.GUNK_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
+    const credFile = Bun.file(process.env.GOOP_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
     if (await credFile.exists()) Object.assign(process.env, parseEnv(await credFile.text()));
   }
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (!accountId || !process.env.CLOUDFLARE_API_TOKEN) {
-    throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/gunk/cloudflare.env)");
+    throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/goop/cloudflare.env)");
   }
   return { accountId };
 }

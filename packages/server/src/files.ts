@@ -10,7 +10,7 @@ import {
   filesKey,
   type ItemDORpc,
   rpcErrorResponse,
-} from "@gunk/shared";
+} from "@goop/shared";
 
 // ---------------------------------------------------------------------------
 // Streaming limit
