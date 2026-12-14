@@ -39,7 +39,7 @@ const DEFAULT_API = "https://api.github.com";
 const FETCH_TIMEOUT_MS = 10_000;
 
 function config(c: Ctx): { clientId: string; secret: string; base: string; api: string } {
-  const clientId = c.env.GITHUB_CLIENT_ID?.trim();
+  const clientId = c.githubClientId?.trim();
   if (!clientId) throw new GoopError("not_found", "GitHub sign-in is not configured");
   return {
     clientId,

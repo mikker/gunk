@@ -4,7 +4,7 @@
 //   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
-// Env: GOOP_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, and
+// Env: GOOP_DOMAIN, GOOP_SECONDARY_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
 // ~/.config/goop/cloudflare.env, or GOOP_CLOUDFLARE_ENV, when unset).
 // GOOP_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
@@ -25,9 +25,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, cloudflareDomains, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun } = readTarget();
+const domains = cloudflareDomains(domain, origin, process.env.GOOP_SECONDARY_DOMAIN);
 
 const { accountId } = await loadCloudflareEnv();
 
@@ -38,8 +39,8 @@ const base = await readBaseConfig();
 const config = {
   ...base,
   account_id: accountId,
-  routes: [{ pattern: domain, custom_domain: true }],
-  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)), ...(await githubVars(secretsFile, secrets)) },
+  routes: domains.routes,
+  vars: { ...(base.vars as Record<string, string>), ...domains.vars, ...(await limitVars(secretsFile)), ...(await githubVars(secretsFile, secrets)) },
   observability: { enabled: true },
 };
 const configPath = await writeDeployConfig("cloudflare", config);

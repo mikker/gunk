@@ -34,8 +34,9 @@ export type Ctx = {
   env: Env;
   exec: ExecutionContext;
   url: URL;
-  /** The origin browsers use (PUBLIC_ORIGIN, else url.origin): for Origin checks, `Secure` and every URL handed out. */
+  /** The origin browsers use (one per request): for Origin checks, `Secure` and every URL handed out. */
   origin: string;
+  githubClientId: string | undefined;
   /** The imported SIGNING_KEY (lazy: routes that don't sign answer without it). */
   key: () => Promise<SigningKey>;
   /** Isolate-wide state (token cache, login limiter). */
@@ -78,12 +79,16 @@ export function isolateState(): IsolateState {
 
 export function makeCtx(request: Request, env: Env, exec: ExecutionContext): Ctx {
   const url = new URL(request.url);
+  const primary = publicOrigin(env.PUBLIC_ORIGIN, url);
+  // Only the request URL chooses the origin, never Origin or forwarded headers.
+  const secondary = url.protocol === "https:" && url.origin === env.SECONDARY_ORIGIN && url.origin !== primary;
   return {
     request,
     env,
     exec,
     url,
-    origin: publicOrigin(env.PUBLIC_ORIGIN, url),
+    origin: secondary ? url.origin : primary,
+    githubClientId: secondary ? undefined : env.GITHUB_CLIENT_ID,
     key: () => signingKey(env.SIGNING_KEY),
     state: isolateState(),
     limits: envLimits(env),

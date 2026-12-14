@@ -19,6 +19,20 @@ bun run deploy:celld --bucket s3://BUCKET
 Secrets are generated once into `~/.config/goop/<domain>.secrets` and
 reused on every deploy. Details: AGENTS.md, "Deploying".
 
+### Temporary second Cloudflare domain
+
+Set `GOOP_SECONDARY_DOMAIN=temporary.example.com` on each `bun run deploy:cloudflare`
+while needed. Use a bare hostname in a Cloudflare zone you control. Keep the
+primary domain and origin unchanged. Both domains serve the same Worker,
+secrets, signing key and storage. Sign in separately with a password on the
+second domain; GitHub sign-in stays on the primary. Links use the domain
+that issued them.
+
+To roll back, unset `GOOP_SECONDARY_DOMAIN` and redeploy normally. Verify the
+second custom domain is gone from the Worker's Domains & Routes and remove it
+there if still attached. Replace shared secondary URLs with primary ones
+before removal; there is no redirect.
+
 ## Install the CLI
 
 ```bash

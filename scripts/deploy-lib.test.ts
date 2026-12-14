@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadCloudflareEnv } from "./deploy-lib";
+import { cloudflareDomains, loadCloudflareEnv } from "./deploy-lib";
 
 test("OAuth loads only the account from disk and drops inherited API credentials", async () => {
   const dir = await mkdtemp(join(tmpdir(), "goop-auth-"));
@@ -36,4 +36,17 @@ test("only explicit OAuth allows an account without a token", async () => {
   await expect(loadCloudflareEnv({ ...opts, GOOP_CLOUDFLARE_AUTH: "oauth" })).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID");
   expect(await loadCloudflareEnv({ ...env, GOOP_CLOUDFLARE_AUTH: "oauth" })).toEqual({ accountId: "shell" });
   expect(await loadCloudflareEnv({ ...env, CLOUDFLARE_API_TOKEN: "dummy" })).toEqual({ accountId: "shell" });
+});
+
+test("Cloudflare adds one optional custom domain without replacing the primary", () => {
+  const config = (host?: string) => cloudflareDomains("main.test", "https://main.test", host);
+  const primary = { pattern: "main.test", custom_domain: true };
+  expect(config()).toEqual({ routes: [primary], vars: { PUBLIC_ORIGIN: "https://main.test" } });
+  expect(config("Two.test")).toEqual({
+    routes: [primary, { pattern: "two.test", custom_domain: true }],
+    vars: { PUBLIC_ORIGIN: "https://main.test", SECONDARY_ORIGIN: "https://two.test" },
+  });
+  for (const bad of ["MAIN.test", "*.test", "https://two.test", "two.test/", "two.test:443", "127.0.0.1", "two..test"]) {
+    expect(() => config(bad)).toThrow("GOOP_SECONDARY_DOMAIN");
+  }
 });

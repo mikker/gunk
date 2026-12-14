@@ -348,7 +348,7 @@ export async function meUnlink(c: Ctx, a: Authed, provider: string): Promise<Res
 export async function providers(c: Ctx): Promise<Response> {
   const settings = await indexStub(c.env).getSettings();
   return json({
-    github: !!c.env.GITHUB_CLIENT_ID,
+    github: !!c.githubClientId,
     password: true,
     legacyPassword: !!c.env.OWNER_PASSWORD,
     orgName: settings.orgName,
