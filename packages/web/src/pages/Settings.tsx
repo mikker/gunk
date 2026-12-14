@@ -13,6 +13,15 @@ import { Users } from "../settings/Users";
 import { Icon, Logo } from "../ui/icons";
 import { UserMenu } from "../ui/UserMenu";
 
+const sectionIcons = {
+  profile: "pencil",
+  tokens: "key",
+  teams: "users",
+  users: "globe",
+  invites: "link",
+  org: "settings",
+} as const;
+
 export function Settings({ section }: { section: string | null }) {
   const me = useMe();
   if (!me) return null;
@@ -62,6 +71,7 @@ export function Settings({ section }: { section: string | null }) {
               aria-current={s.id === current ? "page" : undefined}
               onClick={(e) => linkClick(e, `/settings/${s.id}`)}
             >
+              <Icon name={sectionIcons[s.id]} />
               {s.label}
             </a>
           ))}

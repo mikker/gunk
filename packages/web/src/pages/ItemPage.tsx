@@ -236,7 +236,7 @@ export function ItemPage({ id }: { id: string }) {
         <section class="doc-scroll">
           <article class="doc">
             <div class="doc-icon">
-              <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={28} />
+              <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={24} />
             </div>
             {meta ? (
               <TitleInput meta={meta} onChange={setMeta} fresh={fresh} readOnly={!editMeta} onDone={() => focusBody.current?.()} />

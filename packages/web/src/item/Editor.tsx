@@ -22,11 +22,11 @@ const markdown = new Language(defineLanguageFacet({ commentTokens: { block: { op
 // Headings step up a little, as in a document; their # marks stay, in grey.
 // Colours come from styles.css tokens, which inherit into the shadow root.
 const highlight = HighlightStyle.define([
-  { tag: t.heading1, fontWeight: "var(--bold)", fontSize: "1.5em" },
-  { tag: t.heading2, fontWeight: "var(--bold)", fontSize: "1.25em" },
-  { tag: t.heading3, fontWeight: "var(--bold)", fontSize: "1.1em" },
-  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "var(--bold)" },
-  { tag: t.strong, fontWeight: "var(--bold)" },
+  { tag: t.heading1, fontWeight: "var(--title-weight)", fontSize: "1.33em" },
+  { tag: t.heading2, fontWeight: "var(--title-weight)", fontSize: "1.13em" },
+  { tag: t.heading3, fontWeight: "var(--title-weight)", fontSize: "1.067em" },
+  { tag: [t.heading4, t.heading5, t.heading6], fontWeight: "var(--title-weight)" },
+  { tag: t.strong, fontWeight: "var(--title-weight)" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strikethrough, textDecoration: "line-through" },
   { tag: [t.link, t.url], color: "var(--accent)" },
