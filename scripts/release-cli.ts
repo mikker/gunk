@@ -17,6 +17,7 @@
 // cli/latest.json last (skipped if the published latest is newer). Remote
 // uploads use CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID, from the environment
 // or ~/.config/goop/cloudflare.env.
+// GOOP_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";

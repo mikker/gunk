@@ -7,6 +7,7 @@
 // Env: GOOP_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
 // ~/.config/goop/cloudflare.env, or GOOP_CLOUDFLARE_ENV, when unset).
+// GOOP_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
 //
 // 1. Secrets: ~/.config/goop/<domain>.secrets; missing ones are
 //    generated once, existing ones never change. `OWNER_PASSWORD=` (empty)

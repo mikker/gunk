@@ -116,7 +116,11 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   Cloudflare and in `vars` on celld and workerd, like the other secrets.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
-  `~/.config/goop/cloudflare.env`. It builds the web UI, adds
+  `~/.config/goop/cloudflare.env` (override with `GOOP_CLOUDFLARE_ENV`).
+  For both `deploy:cloudflare` and remote `release:cli`, set
+  `GOOP_CLOUDFLARE_AUTH=oauth` in the shell to use Wrangler’s existing login.
+  This ignores `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_API_KEY` and still requires
+  `CLOUDFLARE_ACCOUNT_ID` (environment first, then file). The deploy script builds the web UI, adds
   `account_id`, a custom-domain route, `PUBLIC_ORIGIN` and `observability`
   to the copy, creates the R2 bucket if missing, and runs `wrangler deploy
   --secrets-file`, so the secrets ship with the version as Worker secrets.

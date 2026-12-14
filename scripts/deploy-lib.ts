@@ -134,17 +134,26 @@ export function limitWarning(name: string, bytes: number): string | null {
   return null;
 }
 
-/**
- * CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID: from the environment, else
- * from ~/.config/goop/cloudflare.env (or GOOP_CLOUDFLARE_ENV), into process.env.
- */
-export async function loadCloudflareEnv(): Promise<{ accountId: string }> {
-  if (!process.env.CLOUDFLARE_API_TOKEN) {
-    const credFile = Bun.file(process.env.GOOP_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
-    if (await credFile.exists()) Object.assign(process.env, parseEnv(await credFile.text()));
+/** Prepare the environment inherited by Wrangler for deploys and remote CLI releases. */
+export async function loadCloudflareEnv(env: Record<string, string | undefined> = process.env): Promise<{ accountId: string }> {
+  async function saved(): Promise<Record<string, string>> {
+    const file = Bun.file(env.GOOP_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
+    return (await file.exists()) ? parseEnv(await file.text()) : {};
   }
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  if (!accountId || !process.env.CLOUDFLARE_API_TOKEN) {
+
+  if (env.GOOP_CLOUDFLARE_AUTH === "oauth") {
+    // API credentials take precedence over Wrangler's stored login.
+    delete env.CLOUDFLARE_API_TOKEN;
+    delete env.CLOUDFLARE_API_KEY;
+    const accountId = env.CLOUDFLARE_ACCOUNT_ID || (await saved()).CLOUDFLARE_ACCOUNT_ID;
+    if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (or put it in ~/.config/goop/cloudflare.env)");
+    env.CLOUDFLARE_ACCOUNT_ID = accountId;
+    return { accountId };
+  }
+
+  if (!env.CLOUDFLARE_API_TOKEN) Object.assign(env, await saved());
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  if (!accountId || !env.CLOUDFLARE_API_TOKEN) {
     throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/goop/cloudflare.env)");
   }
   return { accountId };
