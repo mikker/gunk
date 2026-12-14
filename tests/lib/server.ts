@@ -121,7 +121,12 @@ export async function startServer(opts: { state?: string; vars?: Record<string, 
 /** `vite build` of packages/web into `outDir`. */
 async function buildWeb(outDir: string): Promise<void> {
   const vite = join(repo, "packages/web/node_modules/.bin/vite");
-  const proc = spawn(vite, ["build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"], { cwd: join(repo, "packages/web"), stdio: ["ignore", "pipe", "pipe"] });
+  const proc = spawn(vite, ["build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"], {
+    cwd: join(repo, "packages/web"),
+    // Match the deployed build: inherited development/test mode strips SW registration.
+    env: { ...process.env, NODE_ENV: "production" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let output = "";
   proc.stdout!.on("data", (c: Buffer) => (output += c.toString()));
   proc.stderr!.on("data", (c: Buffer) => (output += c.toString()));

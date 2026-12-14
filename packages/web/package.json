@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Trusted dashboard UI served at /_/ (PLAN \u00a76). Builds into packages/server/public/_/.",
   "scripts": {
-    "build": "vite build",
+    "build": "NODE_ENV=production vite build",
     "dev": "vite build --watch",
     "typecheck": "tsc -p tsconfig.json && tsc -p src/sw/tsconfig.json",
     "test": "bun test src",
