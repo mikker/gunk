@@ -11,6 +11,7 @@ import type { FileEntry } from "@gunk/shared";
 import type { Extension } from "@codemirror/state";
 import { dropCursor, EditorView } from "@codemirror/view";
 import { uploadFile } from "../lib/api";
+import { guardUnsaved } from "../lib/unsaved";
 import { toast } from "../ui/kit";
 import { blockSpot, isGenericPasteName, isImage, markdownFor, pasteName, placeholderFor, type Range, replacement, sanitizeName, uniquePath } from "./media";
 
@@ -146,6 +147,8 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
     // On the host, in the capture phase: ahead of CodeMirror's own handlers, which
     // skip a prevented event (else they'd insert a dropped file's text), and over
     // the margins around the text too. Its observers (the drop cursor) still run.
+    // A synced placeholder still needs this view until settlement dispatches its edit.
+    const unguard = guardUnsaved(() => progress.size > 0);
     let clear: ReturnType<typeof setTimeout> | undefined;
     const highlight = (on: boolean) => {
       clearTimeout(clear);
@@ -179,6 +182,7 @@ export function mediaUploads(opts: UploadOptions): { extension: Extension; attac
     host.addEventListener("paste", onPaste, true);
     return () => {
       destroyed = true;
+      unguard();
       clearTimeout(clear);
       host.classList.remove("drop-target");
       host.removeEventListener("dragover", onDragOver, true);
