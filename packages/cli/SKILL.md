@@ -93,9 +93,15 @@ nobody wrote since the revision it read (or `--if-rev`); on 409 it refuses, so u
 
 ## References
 
-In a Markdown body, write `[Notes](gunk:ID)` or `![Notes](gunk:ID#preview)`
-(also `#embed` or `#app`). Replace ID with the full 32-character item ID, never a
-slug or share token. References don't grant access.
+Use these Markdown references in a body:
+
+- Inline link: `[Notes](gunk:ID)`
+- Preview card: `![Notes](gunk:ID#preview)`
+- Live read-only document: `![Notes](gunk:ID#embed)`
+- Embedded app: `![Board](gunk:ID#app)` (target must have `index.html`)
+
+Replace ID with the full 32-character item ID, never a slug, capability or share
+token. References don't grant access.
 
 ```sh
 gunk links <item> --json                       # items it references
