@@ -38,16 +38,6 @@ function scopeOptions(me: Me): { value: ScopeKey; label: string }[] {
   ];
 }
 
-// Overlap the default feed with session lookup on a cold dashboard. The
-// server authorizes both requests; never reuse it after a failed sign-in.
-let firstPage: Promise<Awaited<ReturnType<typeof Api.list>> | null> | undefined;
-export function preloadDashboard() {
-  if (readScope() === "visible") firstPage = Api.list({}).catch(() => null);
-}
-export function dropPreload() {
-  firstPage = undefined;
-}
-
 const filters = new WeakMap<ReturnType<typeof currentEntry>, {
   me: Me | null; q: string; tag: string; access: AccessFilter; life: Lifecycle; scope: ScopeKey;
 }>();
@@ -78,12 +68,6 @@ export function Dashboard() {
   const [tags, setTags] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const seq = useRef(0);
-  const [initial] = useState(() => {
-    const page = firstPage;
-    dropPreload();
-    return page;
-  });
-
   const params = useMemo((): ListParams => {
     const p: ListParams = scopeParams(scope);
     if (q.trim()) p.q = q.trim();
@@ -99,8 +83,7 @@ export function Dashboard() {
       const n = ++seq.current;
       try {
         const plain = !more && !Object.keys(params).length;
-        const preload = n === 1 && plain ? await initial : null;
-        const r = preload ?? await Api.list(more ? { ...params, cursor: more } : params);
+        const r = await Api.list(more ? { ...params, cursor: more } : params);
         if (n !== seq.current) return;
         if (plain) seedSearch(me, r.items);
         setItems((prev) => (more && prev ? [...prev, ...r.items] : r.items));

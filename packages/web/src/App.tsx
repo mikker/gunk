@@ -5,7 +5,7 @@ import { devicePage, invitePage, itemPage, type Loader, reloadForNewBuild, setti
 import { checkSession, getMe, setMe, toMe, useAuth, useMe } from "./lib/me";
 import { matchPath, navigate, PUBLIC_PAGES, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
-import { Dashboard, dropPreload, preloadDashboard } from "./pages/Dashboard";
+import { Dashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Offline } from "./pages/Offline";
@@ -54,7 +54,6 @@ export function App() {
     const blocked = () => toast("Wait for your edits to sync before leaving.");
     addEventListener("navigationblocked", blocked);
     addEventListener("blur", clearSearch);
-    if (route.name === "dashboard") preloadDashboard();
     void checkSession();
     return () => {
       removeEventListener("navigationblocked", blocked);
@@ -71,7 +70,6 @@ export function App() {
 
   useEffect(() => {
     if (auth !== "in") { clearSearch(); setExpired(false); }
-    if (auth === "out" || auth === "offline") dropPreload();
   }, [auth]);
 
   // The session cookie may have changed in another tab. Never reuse the
