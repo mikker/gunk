@@ -17,6 +17,7 @@ import type {
   ApiTokenRecord,
   Attribution,
   CapabilityRole,
+  DocumentIcon,
   FileEntry,
   HistoryEntry,
   IndexRow,
@@ -182,6 +183,7 @@ export type CreateItemInput = {
 export type ShareTokens = { viewToken: string | null; editToken: string | null };
 
 export type MetaPatch = {
+  icon?: DocumentIcon | null;
   title?: string;
   /** Already validated and claimed in IndexDO. null clears it. */
   slug?: string | null;
@@ -518,7 +520,7 @@ export type TokenFilter =
   /** Tokens of this user, plus service tokens of these teams. */
   | { userId: string | null; teamIds?: string[] };
 
-export type LinkedItem = Pick<IndexRow, "id" | "title" | "excerpt" | "hasIndexHtml" | "fileCount" | "updatedAt">;
+export type LinkedItem = Pick<IndexRow, "id" | "title" | "icon" | "excerpt" | "hasIndexHtml" | "fileCount" | "updatedAt">;
 export type ItemLinks = {
   outgoing: LinkedItem[];
   backlinks: LinkedItem[];

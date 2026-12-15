@@ -33,11 +33,14 @@ export type Attribution = {
   thread?: string;
 };
 
+export type DocumentIcon = { kind: "phosphor" | "emoji" | "image"; value: string };
+
 export type ItemMeta = {
   /** Signed ID: 26-char ULID + 6-char tag (see id.ts). */
   id: string;
   slug: string | null;
   title: string;
+  icon?: DocumentIcon;
   tags: string[];
 
   // Access
@@ -106,7 +109,7 @@ export type OwnerItemMeta = Omit<ItemMeta, "viewTokenGen" | "editTokenGen"> & {
 /** The safe subset `<root>/_meta` returns to anyone holding a capability or link token. */
 export type PublicItemMeta = Pick<
   ItemMeta,
-  "id" | "title" | "tags" | "linkAccess" | "textRev" | "dataRev" | "hasIndexHtml" | "fileCount" | "totalBytes" | "createdAt" | "updatedAt"
+  "id" | "title" | "icon" | "tags" | "linkAccess" | "textRev" | "dataRev" | "hasIndexHtml" | "fileCount" | "totalBytes" | "createdAt" | "updatedAt"
 > & {
   role: Role;
   files: FileEntry[];
@@ -153,6 +156,7 @@ export type IndexRow = {
   id: string;
   slug: string | null;
   title: string;
+  icon?: DocumentIcon;
   /** The body's opening as Markdown, at most 600 chars; "" when the body is empty (§6.2 dashboard cards). */
   excerpt: string;
   tags: string[];
@@ -178,6 +182,7 @@ export type IndexRow = {
 export const INDEXED_FIELDS = [
   "slug",
   "title",
+  "icon",
   "tags",
   "linkAccess",
   "ownerId",
@@ -200,6 +205,7 @@ export function toIndexRow(meta: ItemMeta, excerpt: string): IndexRow {
     id: meta.id,
     slug: meta.slug,
     title: meta.title,
+    ...(meta.icon && { icon: meta.icon }),
     excerpt,
     tags: meta.tags,
     linkAccess: meta.linkAccess,
