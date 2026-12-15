@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { BASE, linkClick } from "../lib/router";
 import { Icon } from "../ui/icons";
 import { PreviewCard, previewReads } from "./previewCard";
+import { AppEmbed } from "./appEmbed";
 import { DocumentEmbed, embedHtml, mapEmbedOffsets } from "./documentEmbed";
 import { embedReads } from "./embedReads";
 import "./references.css";
@@ -55,6 +56,7 @@ export function references(preview: Preview) {
           switch (ref.mode) {
             case "preview": widget = new PreviewCard(ref.id, ref.label, subscribe); break;
             case "embed": widget = new DocumentEmbed(ref.id, ref.label, documents); break;
+            case "app": widget = new AppEmbed(ref.id, ref.label); break;
           }
         }
         if (widget) marks.push(Decoration.replace({widget}).range(from, to));

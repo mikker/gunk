@@ -1,0 +1,27 @@
+.md-app {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  width: 100%;
+  margin: 4px 0;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--hover);
+  font: 15px/1.5 var(--font);
+  color: var(--text);
+  white-space: normal;
+}
+.app-bar, .app-bar a, .app-bar button {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  border-radius: var(--radius-lg);
+}
+.app-bar a { flex: 1; min-width: 0; padding: 0 12px; gap: 8px; height: 48px; text-decoration: none; font-size: 13px; white-space: nowrap; }
+.app-bar strong { flex: 1; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--text); }
+.app-bar svg { flex: none; }
+.app-bar button { min-width: 44px; height: 44px; padding: 0 10px; border: none; background: none; justify-content: center; cursor: pointer; font: inherit; }
+.app-bar .app-toggle { color: var(--accent); font-weight: 600; }
+.app-bar a[href]:hover, .app-bar button:hover { background: var(--hover); color: var(--accent); }
+.md-app [role=status] { color: var(--muted); padding: 0 14px 12px; }
+.md-app .artifact-frame { width: 100%; height: clamp(240px, 45svh, 420px); border: none; background: white; }
