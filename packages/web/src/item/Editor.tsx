@@ -126,6 +126,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       state: EditorState.create({
         doc: session.text.toString(),
         extensions: [
+          // Keep CR as a code unit in both initial text and incoming Yjs deltas.
+          EditorState.lineSeparator.of("\n"),
           keymap.of([...yUndoManagerKeymap, indentWithTab, ...defaultKeymap]),
           drawSelection(),
           EditorView.lineWrapping,
