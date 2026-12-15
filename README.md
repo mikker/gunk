@@ -19,6 +19,19 @@ bun run deploy:celld --bucket s3://BUCKET
 Secrets are generated once into `~/.config/gunk/<domain>.secrets` and
 reused on every deploy. Details: AGENTS.md, "Deploying".
 
+### Production updates
+
+Set GitHub Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
+(Workers Scripts: Edit on the production account). Pushes to `main` run
+all checks before `bun run deploy:cloudflare --existing-only`. To retry,
+choose **Actions → Deploy gunk.work → Run workflow** on `main`.
+
+This mode verifies the existing `gunk` Worker’s origin and required secret
+bindings. It keeps remote vars, secrets and custom domains, including any
+secondary domain. Use the regular deploy above for initial setup or changes
+to these settings. `--existing-only --dry-run` packages offline without the
+remote check.
+
 ### Temporary second Cloudflare domain
 
 **Before deploying**, choose a bare hostname in a Cloudflare zone you control.
@@ -27,7 +40,7 @@ any matching routes. Noninteractive Wrangler can displace existing records.
 Confirm the hostname is safe to reassign and record its current DNS records,
 route patterns and target Workers (or note that none exist) for rollback.
 
-Set `GUNK_SECONDARY_DOMAIN=temporary.example.com` on each `bun run deploy:cloudflare`
+Set `GUNK_SECONDARY_DOMAIN=temporary.example.com` on each regular `bun run deploy:cloudflare`
 while needed. Keep the primary domain and origin unchanged.
 Both domains serve the same Worker,
 secrets, signing key and storage. Sign in separately with a password on the

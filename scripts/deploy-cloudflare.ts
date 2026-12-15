@@ -4,6 +4,8 @@
 //   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
+//   bun run deploy:cloudflare --existing-only [--dry-run]  # production code update only
+//
 // Env: GUNK_DOMAIN, GUNK_SECONDARY_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
 // ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
@@ -25,9 +27,32 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, cloudflareDomains, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, cloudflareDomains, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, requireProductionWorker, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
-const { domain, origin, secretsFile, dryRun } = readTarget();
+const { domain, origin, secretsFile, dryRun, values } = readTarget({ "existing-only": { type: "boolean" } });
+const base = await readBaseConfig();
+function wranglerFor(configPath: string) {
+  return (...args: string[]) => run([join(SERVER_DIR, "node_modules/.bin/wrangler"), ...args, "-c", configPath], { cwd: SERVER_DIR });
+}
+
+if (values["existing-only"]) {
+  const { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_API_TOKEN: token } = process.env;
+  if (!accountId || !token) throw new Error("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN");
+  if (base.name !== "gunk" || domain !== "gunk.work" || origin !== "https://gunk.work" || values["secrets-file"]) {
+    throw new Error("--existing-only targets gunk.work and accepts no secrets file");
+  }
+  await buildWeb();
+  // Even with --keep-vars, explicit vars override remote values. Omit routes
+  // entirely so Wrangler leaves all custom domains alone, including secondary.
+  const configPath = await writeDeployConfig("cloudflare", {
+    ...base, account_id: accountId, vars: undefined, routes: undefined, route: undefined,
+    workers_dev: false, observability: { enabled: true },
+  });
+  if (!dryRun) await requireProductionWorker(accountId, token);
+  await wranglerFor(configPath)("deploy", "--keep-vars", "--no-experimental-auto-create", ...(dryRun ? ["--dry-run"] : []));
+  process.exit(0);
+}
+
 const domains = cloudflareDomains(domain, origin, process.env.GUNK_SECONDARY_DOMAIN);
 
 const { accountId } = await loadCloudflareEnv();
@@ -35,7 +60,6 @@ const { accountId } = await loadCloudflareEnv();
 const secrets = await ensureSecrets(secretsFile);
 await buildWeb();
 
-const base = await readBaseConfig();
 const config = {
   ...base,
   account_id: accountId,
@@ -44,7 +68,7 @@ const config = {
   observability: { enabled: true },
 };
 const configPath = await writeDeployConfig("cloudflare", config);
-const wrangler = (...args: string[]) => run([join(SERVER_DIR, "node_modules/.bin/wrangler"), ...args, "-c", configPath], { cwd: SERVER_DIR });
+const wrangler = wranglerFor(configPath);
 
 if (dryRun) {
   await wrangler("deploy", "--dry-run");

@@ -225,3 +225,23 @@ function passphrase(): string {
   const pick = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0]! % n;
   return [...Array.from({ length: 5 }, () => WORDS[pick(WORDS.length)]!), String(10 + pick(90))].join("-");
 }
+
+/** Check the deployed bindings, not just the Worker name (which can exist in another account). */
+export async function requireProductionWorker(accountId: string, token: string, request: (url: string, init: RequestInit) => Promise<Response> = fetch) {
+  const response = await request(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/scripts/gunk/settings`, {
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Cannot verify existing gunk Worker (HTTP ${response.status})`);
+  const { success, result } = await response.json() as {
+    success: boolean;
+    result?: { bindings?: { type: string; name: string; text?: string }[] };
+  };
+  const bindings = result?.bindings;
+  if (success !== true || !Array.isArray(bindings) ||
+      !bindings.some(b => b.type === "plain_text" && b.name === "PUBLIC_ORIGIN" && b.text === "https://gunk.work") ||
+      !["SIGNING_KEY", "BOOTSTRAP_TOKEN"].every(name => bindings.some(b => b.type === "secret_text" && b.name === name))) {
+    throw new Error("Cannot verify gunk.work origin and required secrets on existing gunk Worker");
+  }
+}

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cloudflareDomains, loadCloudflareEnv } from "./deploy-lib";
+import { cloudflareDomains, loadCloudflareEnv, requireProductionWorker } from "./deploy-lib";
 
 test("OAuth loads only the account from disk and drops inherited API credentials", async () => {
   const dir = await mkdtemp(join(tmpdir(), "gunk-auth-"));
@@ -48,5 +48,25 @@ test("Cloudflare adds one optional custom domain without replacing the primary",
   });
   for (const bad of ["MAIN.test", "*.test", "https://two.test", "two.test/", "two.test:443", "127.0.0.1", "two..test"]) {
     expect(() => config(bad)).toThrow("GUNK_SECONDARY_DOMAIN");
+  }
+});
+
+test("existing-only refuses absent Workers, API errors and mismatched production bindings", async () => {
+  const bindings = [
+    { name: "PUBLIC_ORIGIN", type: "plain_text", text: "https://gunk.work" },
+    { name: "SIGNING_KEY", type: "secret_text" },
+    { name: "BOOTSTRAP_TOKEN", type: "secret_text" },
+  ];
+  const verify = (body: unknown, status = 200) => requireProductionWorker("account", "dummy", async (url) => {
+    expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/account/workers/scripts/gunk/settings");
+    return Response.json(body, { status });
+  });
+  const production = { success: true, result: { bindings } };
+  await verify(production);
+  await expect(verify({}, 404)).rejects.toThrow("HTTP 404");
+  await expect(verify({ ...production, success: false })).rejects.toThrow("Cannot verify");
+  for (const binding of bindings) {
+    const result = { bindings: bindings.filter(b => b !== binding) };
+    await expect(verify({ success: true, result })).rejects.toThrow("Cannot verify");
   }
 });
