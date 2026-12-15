@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 // `bun run e2e`: boots one server (with its own build of the web UI), and runs both suites
 // against it: the protocol tests (bun test) and the browser tests (Playwright,
-// Chromium). GOOP_E2E_RUNTIME=workerd runs them on `workerd serve`, =celld on
+// Chromium). GUNK_E2E_RUNTIME=workerd runs them on `workerd serve`, =celld on
 // `celld dev`, instead.
 //
 //   bun run e2e                     # everything
 //   bun run e2e -- --protocol       # only the bun tests
 //   bun run e2e -- --browser        # only Playwright
-//   GOOP_E2E_URL=http://… bun run e2e   # against a server you started
-//   GOOP_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
+//   GUNK_E2E_URL=http://… bun run e2e   # against a server you started
+//   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
 import { type FakeGithub, startFakeGithub } from "./lib/fake-github";
@@ -24,9 +24,9 @@ let server: Awaited<ReturnType<typeof startServer>> | null = null;
 let github: FakeGithub | null = null;
 
 // A watchdog for the whole run: a hang anywhere fails it instead of stalling.
-const limitS = Number(process.env.GOOP_E2E_TIMEOUT ?? 300);
+const limitS = Number(process.env.GUNK_E2E_TIMEOUT ?? 300);
 const watchdog = setTimeout(async () => {
-  console.error(`e2e: FAILED: timed out after ${limitS} s (GOOP_E2E_TIMEOUT)`);
+  console.error(`e2e: FAILED: timed out after ${limitS} s (GUNK_E2E_TIMEOUT)`);
   for (const c of children) c.kill(9);
   await Promise.race([server?.stop(), Bun.sleep(10_000)]);
   await github?.stop();
@@ -43,7 +43,7 @@ async function step(cmd: string[], extra: Record<string, string | undefined> = {
 }
 
 try {
-  if (!process.env.GOOP_E2E_URL) {
+  if (!process.env.GUNK_E2E_URL) {
     github = await startFakeGithub();
     server = await startServer({ vars: github.vars });
   }
@@ -52,9 +52,9 @@ try {
   await github?.stop();
   process.exit(1);
 }
-// GOOP_E2E_GITHUB: the fake GitHub's URL, only when this run wired the server to it.
-const env: Record<string, string> = { GOOP_E2E_URL: process.env.GOOP_E2E_URL ?? server!.base, ...(github ? { GOOP_E2E_GITHUB: github.url } : {}) };
-console.log(`e2e: server at ${env.GOOP_E2E_URL}${runtime() === "wrangler" ? "" : ` (${runtime()})`}`);
+// GUNK_E2E_GITHUB: the fake GitHub's URL, only when this run wired the server to it.
+const env: Record<string, string> = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base, ...(github ? { GUNK_E2E_GITHUB: github.url } : {}) };
+console.log(`e2e: server at ${env.GUNK_E2E_URL}${runtime() === "wrangler" ? "" : ` (${runtime()})`}`);
 
 let failed = false;
 try {

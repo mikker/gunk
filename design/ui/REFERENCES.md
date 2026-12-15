@@ -123,7 +123,7 @@ colour inverted rather than red. No web fonts ship.
 ## Linear's Documents (round 6)
 
 The user asked for the look of Linear's Documents (stills and a screen
-recording of a new document). What it does, and what Goop takes:
+recording of a new document). What it does, and what Gunk takes:
 
 - **Index.** White cards in a grid on a soft grey canvas, fixed height, a
   hairline and a very soft shadow, about 10px corners. Each card: a small doc
@@ -137,7 +137,7 @@ recording of a new document). What it does, and what Goop takes:
   then the body in a proportional font with generous line height. No chrome
   around the text. A new document opens with its title focused.
 
-Goop keeps its zinc greys and the one purple. The canvas is `zinc-100`
+Gunk keeps its zinc greys and the one purple. The canvas is `zinc-100`
 (`zinc-900` in dark) with cards in the page colour; previews come from
 `IndexRow.excerpt` through a small reader (`lib/excerpt.ts`) that makes
 nodes, never HTML. The filters are pills (lifecycle) and pill-shaped selects

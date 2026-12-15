@@ -18,12 +18,12 @@
 //   DELETE /api/me/identities/:provider -> { unlinked: true }
 //   GET    /api/auth/github[/callback] oauth.ts
 //
-// SessionInfo and AuthProviders: @goop/shared api.ts.
+// SessionInfo and AuthProviders: @gunk/shared api.ts.
 
 import {
   DUMMY_PASSWORD_HASH,
   errorResponse,
-  GoopError,
+  GunkError,
   hashDeviceCode,
   hashInviteSecret,
   hashPassword,
@@ -42,7 +42,7 @@ import {
   signSession,
   userActor,
   verifyPassword,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { clientIp, isHttps, loginOriginProblem, sameSecret } from "./auth";
 import { type Ctx, indexStub, json, readJsonObject, unwrap } from "./context";
 import { actsAsAdmin, authenticate, type Authed, maybeAuthenticate, principalFrom, requireUser } from "./principals";
@@ -76,7 +76,7 @@ export async function sessionGet(c: Ctx): Promise<Response> {
   try {
     a = await maybeAuthenticate(c);
   } catch (e) {
-    if (e instanceof GoopError && e.code === "forbidden") return json({ authenticated: false });
+    if (e instanceof GunkError && e.code === "forbidden") return json({ authenticated: false });
     throw e;
   }
   return json(a ? await sessionInfo(c, a) : { authenticated: false });
@@ -99,7 +99,7 @@ async function sessionCookie(c: Ctx, record: PrincipalRecord): Promise<string> {
 export async function startSession(c: Ctx, uid: string): Promise<{ record: PrincipalRecord; cookie: string }> {
   const index = indexStub(c.env);
   const record = await c.state.principals.get(uid, () => index, { fresh: true });
-  if (!record) throw new GoopError("forbidden", "this account is disabled");
+  if (!record) throw new GunkError("forbidden", "this account is disabled");
   c.exec.waitUntil(index.updateUser(uid, { lastLoginAt: new Date().toISOString() }).catch(() => {}));
   return { record, cookie: await sessionCookie(c, record) };
 }
@@ -131,7 +131,7 @@ function rateLimited(): Response {
 
 function publicOriginCheck(c: Ctx): void {
   const problem = loginOriginProblem(c.request, c.origin);
-  if (problem) throw new GoopError("forbidden", `cross-site request refused: ${problem}`);
+  if (problem) throw new GunkError("forbidden", `cross-site request refused: ${problem}`);
 }
 
 /**
@@ -143,8 +143,8 @@ export async function login(c: Ctx): Promise<Response> {
   publicOriginCheck(c);
   const b = await readJsonObject(c.request);
   const { password, email } = b;
-  if (typeof password !== "string") throw new GoopError("bad_request", "password is required");
-  if (email !== undefined && (typeof email !== "string" || !email.trim())) throw new GoopError("bad_request", "email must be a string");
+  if (typeof password !== "string") throw new GunkError("bad_request", "password is required");
+  if (email !== undefined && (typeof email !== "string" || !email.trim())) throw new GunkError("bad_request", "email must be a string");
   const index = indexStub(c.env);
   type Outcome = { uid: string; via: "session" | "legacy_password" } | "wrong" | "disabled";
   const outcome = await c.state.logins.attempt(clientIp(c.request), async (): Promise<Outcome> => {
@@ -159,8 +159,8 @@ export async function login(c: Ctx): Promise<Response> {
     return { uid: LEGACY_OWNER_ID, via: "legacy_password" };
   });
   if (outcome === null) return rateLimited();
-  if (outcome === "wrong") throw new GoopError("unauthorized", email !== undefined ? "wrong email or password" : "wrong password");
-  if (outcome === "disabled") throw new GoopError("forbidden", "this account is disabled");
+  if (outcome === "wrong") throw new GunkError("unauthorized", email !== undefined ? "wrong email or password" : "wrong password");
+  if (outcome === "disabled") throw new GunkError("forbidden", "this account is disabled");
   return signIn(c, outcome.uid, outcome.via);
 }
 
@@ -169,7 +169,7 @@ export async function login(c: Ctx): Promise<Response> {
 
 async function inviteFrom(v: unknown): Promise<{ id: string; secretHash: string }> {
   const code = typeof v === "string" ? parseInviteCode(v.trim()) : null;
-  if (!code) throw new GoopError("bad_request", "invite must be the code from the invite link");
+  if (!code) throw new GunkError("bad_request", "invite must be the code from the invite link");
   return { id: code.id, secretHash: await hashInviteSecret(code.secret) };
 }
 
@@ -186,9 +186,9 @@ export async function register(c: Ctx): Promise<Response> {
   publicOriginCheck(c);
   const b = await readJsonObject(c.request);
   const { id, secretHash } = await inviteFrom(b.invite);
-  if (typeof b.password !== "string") throw new GoopError("bad_request", "password is required");
+  if (typeof b.password !== "string") throw new GunkError("bad_request", "password is required");
   const problem = passwordProblem(b.password);
-  if (problem) throw new GoopError("bad_request", problem);
+  if (problem) throw new GunkError("bad_request", problem);
   const password = b.password;
   const index = indexStub(c.env);
   const redeemed = await c.state.logins.attempt(clientIp(c.request), async () => {
@@ -196,10 +196,10 @@ export async function register(c: Ctx): Promise<Response> {
     const now = new Date().toISOString();
     if (peek.invite.kind === "reset") return unwrap(await index.redeemInvite({ id, secretHash, passwordHash: await hashPassword(password), now }));
     // Check the cheap fields before spending PBKDF2 on the password.
-    if (typeof b.name !== "string" || !b.name.trim()) throw new GoopError("bad_request", "name is required");
-    if (b.email !== undefined && typeof b.email !== "string") throw new GoopError("bad_request", "email must be a string");
+    if (typeof b.name !== "string" || !b.name.trim()) throw new GunkError("bad_request", "name is required");
+    if (b.email !== undefined && typeof b.email !== "string") throw new GunkError("bad_request", "email must be a string");
     const email = typeof b.email === "string" && b.email.trim() ? normalizeEmail(b.email) : peek.invite.email;
-    if (!email) throw new GoopError("bad_request", "email is required");
+    if (!email) throw new GunkError("bad_request", "email is required");
     const passwordHash = await hashPassword(password);
     return unwrap(
       await index.redeemInvite({ id, secretHash, user: { email, name: b.name, role: peek.invite.role, passwordHash }, now }),
@@ -217,9 +217,9 @@ export async function deviceStart(c: Ctx): Promise<Response> {
   publicOriginCheck(c);
   if (!c.state.devices.hit(clientIp(c.request))) return rateLimited();
   const b = await readJsonObject(c.request);
-  if (typeof b.clientName !== "string" || !b.clientName.trim()) throw new GoopError("bad_request", "clientName is required");
+  if (typeof b.clientName !== "string" || !b.clientName.trim()) throw new GunkError("bad_request", "clientName is required");
   const scope = b.scope ?? "rw";
-  if (scope !== "admin" && scope !== "rw" && scope !== "ro") throw new GoopError("bad_request", "scope must be admin, rw or ro");
+  if (scope !== "admin" && scope !== "rw" && scope !== "ro") throw new GunkError("bad_request", "scope must be admin, rw or ro");
   const index = indexStub(c.env);
   const deviceCode = mintDeviceCode();
   const deviceHash = await hashDeviceCode(deviceCode);
@@ -244,26 +244,26 @@ export async function deviceStart(c: Ctx): Promise<Response> {
 export async function deviceToken(c: Ctx): Promise<Response> {
   publicOriginCheck(c);
   const b = await readJsonObject(c.request);
-  if (typeof b.deviceCode !== "string" || !b.deviceCode) throw new GoopError("bad_request", "deviceCode is required");
+  if (typeof b.deviceCode !== "string" || !b.deviceCode) throw new GunkError("bad_request", "deviceCode is required");
   const r = await indexStub(c.env).pollDevice(await hashDeviceCode(b.deviceCode));
   const poll = r.ok ? r.value : { status: "expired" as const };
   switch (poll.status) {
     case "done":
       return json({ token: poll.token, user: poll.user });
     case "pending":
-      throw new GoopError("bad_request", "waiting for approval", { reason: "authorization_pending" });
+      throw new GunkError("bad_request", "waiting for approval", { reason: "authorization_pending" });
     case "slow_down":
-      throw new GoopError("bad_request", "polling too fast", { reason: "slow_down", interval: DEVICE_POLL_INTERVAL });
+      throw new GunkError("bad_request", "polling too fast", { reason: "slow_down", interval: DEVICE_POLL_INTERVAL });
     case "denied":
-      throw new GoopError("bad_request", "the request was denied", { reason: "denied" });
+      throw new GunkError("bad_request", "the request was denied", { reason: "denied" });
     case "expired":
-      throw new GoopError("bad_request", "this code expired or was already used", { reason: "expired" });
+      throw new GunkError("bad_request", "this code expired or was already used", { reason: "expired" });
   }
 }
 
 /** Throws forbidden unless the request came with a browser session (not a bearer token). */
 function requireCookieSession(a: Authed, what: string): void {
-  if (a.p.via !== "session") throw new GoopError("forbidden", `${what} needs a browser session, not a token`);
+  if (a.p.via !== "session") throw new GunkError("forbidden", `${what} needs a browser session, not a token`);
 }
 
 export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
@@ -273,10 +273,10 @@ export async function deviceApprove(c: Ctx, a: Authed): Promise<Response> {
   const uid = requireUser(a.p);
   const b = await readJsonObject(c.request);
   const userCode = typeof b.userCode === "string" ? normalizeUserCode(b.userCode) : null;
-  if (!userCode) throw new GoopError("bad_request", 'userCode must look like "BCDF-GHJK"');
+  if (!userCode) throw new GunkError("bad_request", 'userCode must look like "BCDF-GHJK"');
   const index = indexStub(c.env);
   if (b.approve === undefined) return json({ device: unwrap(await index.peekDevice(userCode)) });
-  if (typeof b.approve !== "boolean") throw new GoopError("bad_request", "approve must be a boolean");
+  if (typeof b.approve !== "boolean") throw new GunkError("bad_request", "approve must be a boolean");
   const decision = b.approve ? { approve: true as const, uid, admin: actsAsAdmin(a.p) } : { approve: false as const };
   return json({ device: unwrap(await index.approveDevice(userCode, decision)) });
 }
@@ -290,13 +290,13 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
   const index = indexStub(c.env);
   const patch: { name?: string; email?: string | null } = {};
   if (b.name !== undefined) {
-    if (typeof b.name !== "string") throw new GoopError("bad_request", "name must be a string");
+    if (typeof b.name !== "string") throw new GunkError("bad_request", "name must be a string");
     patch.name = b.name;
   }
   const current = await c.state.principals.get(uid, () => index, { fresh: true });
-  if (!current) throw new GoopError("unauthorized", "authentication required");
+  if (!current) throw new GunkError("unauthorized", "authentication required");
   if (b.email !== undefined) {
-    if (b.email !== null && typeof b.email !== "string") throw new GoopError("bad_request", "email must be a string or null");
+    if (b.email !== null && typeof b.email !== "string") throw new GunkError("bad_request", "email must be a string or null");
     const email = b.email === null || !b.email.trim() ? null : normalizeEmail(b.email);
     // Sending the email unchanged (the profile form does) is not a change.
     if (email !== current.user.email) patch.email = email;
@@ -304,9 +304,9 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
   let pw: { current?: unknown; next: string } | null = null;
   if (b.password !== undefined) {
     const v = b.password as { current?: unknown; next?: unknown } | null;
-    if (typeof v !== "object" || v === null || typeof v.next !== "string") throw new GoopError("bad_request", "password must be { current?, next }");
+    if (typeof v !== "object" || v === null || typeof v.next !== "string") throw new GunkError("bad_request", "password must be { current?, next }");
     const problem = passwordProblem(v.next);
-    if (problem) throw new GoopError("bad_request", problem);
+    if (problem) throw new GunkError("bad_request", problem);
     pw = { current: v.current, next: v.next };
   }
   // Email and password are how an account is recovered and signed in to: a token
@@ -318,10 +318,10 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
   const stored = patch.email !== undefined || pw ? await index.passwordHashOf(uid) : null;
   if (stored !== null) {
     const given = pw ? pw.current : b.currentPassword;
-    if (typeof given !== "string" || !given) throw new GoopError("forbidden", "the current password is required");
+    if (typeof given !== "string" || !given) throw new GunkError("forbidden", "the current password is required");
     const right = await c.state.logins.attempt(clientIp(c.request), async () => (await verifyPassword(given, stored)).ok);
     if (right === null) return rateLimited();
-    if (!right) throw new GoopError("forbidden", "the current password is wrong");
+    if (!right) throw new GunkError("forbidden", "the current password is wrong");
   }
   const profileChanged = patch.name !== undefined || patch.email !== undefined;
   if (profileChanged) unwrap(await index.updateUser(uid, patch));
@@ -329,7 +329,7 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
 
   // Read back once after the writes (a fresh read also refreshes this isolate's cache).
   const record = profileChanged || pw ? await c.state.principals.get(uid, () => index, { fresh: true }) : current;
-  if (!record) throw new GoopError("unauthorized", "authentication required");
+  if (!record) throw new GunkError("unauthorized", "authentication required");
   // A new password logs every other session out; keep this one, at the new session version.
   const headers: Record<string, string> = pw ? { "Set-Cookie": await sessionCookie(c, record) } : {};
   return json({ user: record.user }, 200, headers);

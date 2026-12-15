@@ -40,7 +40,7 @@ import {
   type Role,
   errorResponse,
   type OpenedCapability,
-} from "@goop/shared";
+} from "@gunk/shared";
 
 export class FakeItem implements ItemDORpc {
   constructor(private readonly signingSecret: string) {}

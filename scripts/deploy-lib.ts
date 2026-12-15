@@ -10,7 +10,7 @@ import { WORDS } from "./words";
 
 export const ROOT = join(import.meta.dir, "..");
 export const SERVER_DIR = join(ROOT, "packages/server");
-export const CONFIG_DIR = join(homedir(), ".config/goop");
+export const CONFIG_DIR = join(homedir(), ".config/gunk");
 
 /** Cloudflare only. The secondary never participates in choosing the secrets file. */
 export function cloudflareDomains(domain: string, origin: string, secondary?: string) {
@@ -22,7 +22,7 @@ export function cloudflareDomains(domain: string, origin: string, secondary?: st
     if (host.length > 253 || labels.length < 2 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
         !/[a-z]/.test(labels.at(-1)!) || URL.parse(`https://${host}`)?.hostname !== host ||
         host === domain.toLowerCase() || host === new URL(origin).hostname) {
-      throw new Error("GOOP_SECONDARY_DOMAIN must be a distinct bare hostname");
+      throw new Error("GUNK_SECONDARY_DOMAIN must be a distinct bare hostname");
     }
     routes.push({ pattern: host, custom_domain: true });
     vars.SECONDARY_ORIGIN = `https://${host}`;
@@ -32,7 +32,7 @@ export function cloudflareDomains(domain: string, origin: string, secondary?: st
 
 export type Target = { domain: string; origin: string; secretsFile: string; dryRun: boolean; rest: string[] };
 
-/** --domain / GOOP_DOMAIN (default goop.page), --origin / GOOP_PUBLIC_ORIGIN (default https://<domain>). */
+/** --domain / GUNK_DOMAIN (default gunk.work), --origin / GUNK_PUBLIC_ORIGIN (default https://<domain>). */
 export function readTarget(extra: Record<string, { type: "string" | "boolean" }> = {}): Target & { values: Record<string, unknown> } {
   const { values, positionals } = parseArgs({
     options: {
@@ -44,10 +44,10 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
     },
     allowPositionals: true,
   });
-  const domain = (values.domain as string | undefined) ?? process.env.GOOP_DOMAIN ?? "goop.page";
-  const origin = ((values.origin as string | undefined) ?? process.env.GOOP_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
+  const domain = (values.domain as string | undefined) ?? process.env.GUNK_DOMAIN ?? "gunk.work";
+  const origin = ((values.origin as string | undefined) ?? process.env.GUNK_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
   const secretsFile =
-    (values["secrets-file"] as string | undefined) ?? process.env.GOOP_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
+    (values["secrets-file"] as string | undefined) ?? process.env.GUNK_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
 }
 
@@ -66,7 +66,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
   const existing = (await file.exists()) ? parseEnv(await file.text()) : {};
   const generators: Record<(typeof SECRET_KEYS)[number], () => string> = {
     OWNER_PASSWORD: passphrase,
-    BOOTSTRAP_TOKEN: () => `gp_${b64url(32)}`, // the API token shape: gp_ + 43 base64url chars
+    BOOTSTRAP_TOKEN: () => `gk_${b64url(32)}`, // the API token shape: gk_ + 43 base64url chars
     SIGNING_KEY: () => b64url(32),
   };
   const missing = SECRET_KEYS.filter((k) => (k === "OWNER_PASSWORD" ? !(k in existing) : !existing[k]));
@@ -155,18 +155,18 @@ export function limitWarning(name: string, bytes: number): string | null {
 /** Prepare the environment inherited by Wrangler for deploys and remote CLI releases. */
 export async function loadCloudflareEnv(env: Record<string, string | undefined> = process.env): Promise<{ accountId: string }> {
   async function saved(): Promise<Record<string, string>> {
-    const file = Bun.file(env.GOOP_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
+    const file = Bun.file(env.GUNK_CLOUDFLARE_ENV ?? join(CONFIG_DIR, "cloudflare.env"));
     return (await file.exists()) ? parseEnv(await file.text()) : {};
   }
 
-  if (env.GOOP_CLOUDFLARE_AUTH === "oauth") {
+  if (env.GUNK_CLOUDFLARE_AUTH === "oauth") {
     // API credentials take precedence over Wrangler's stored login.
     delete env.CLOUDFLARE_API_TOKEN;
     delete env.CLOUDFLARE_API_KEY;
     delete env.CF_API_TOKEN;
     delete env.CF_API_KEY;
     const accountId = env.CLOUDFLARE_ACCOUNT_ID || (await saved()).CLOUDFLARE_ACCOUNT_ID;
-    if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (or put it in ~/.config/goop/cloudflare.env)");
+    if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (or put it in ~/.config/gunk/cloudflare.env)");
     env.CLOUDFLARE_ACCOUNT_ID = accountId;
     return { accountId };
   }
@@ -174,7 +174,7 @@ export async function loadCloudflareEnv(env: Record<string, string | undefined> 
   if (!env.CLOUDFLARE_API_TOKEN) Object.assign(env, await saved());
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   if (!accountId || !env.CLOUDFLARE_API_TOKEN) {
-    throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/goop/cloudflare.env)");
+    throw new Error("Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (or put them in ~/.config/gunk/cloudflare.env)");
   }
   return { accountId };
 }

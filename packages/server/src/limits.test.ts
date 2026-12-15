@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { LIMITS } from "@goop/shared";
+import { LIMITS } from "@gunk/shared";
 import { envLimits, limitOverrides, maxJsonBodyBytes, parseByteSize } from "./limits";
 
 const KB = 1024;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readCappedBytes, readCappedText } from "./read-body";
 
-const ORIGIN = "http://goop.test";
+const ORIGIN = "http://gunk.test";
 const req = (body: BodyInit | null, headers?: Record<string, string>) => new Request(ORIGIN, { method: "POST", body, headers });
 
 function stream(parts: string[]): ReadableStream<Uint8Array> {

@@ -1,5 +1,5 @@
 {
-  "name": "goop",
+  "name": "gunk",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -19,8 +19,8 @@
     "smoke:workerd": "bun run --cwd packages/server smoke:workerd",
     "smoke:celld": "bun run --cwd packages/server smoke:celld",
     "e2e": "bun run --cwd tests e2e",
-    "e2e:workerd": "GOOP_E2E_RUNTIME=workerd bun run --cwd tests e2e",
-    "e2e:celld": "GOOP_E2E_RUNTIME=celld bun run --cwd tests e2e",
+    "e2e:workerd": "GUNK_E2E_RUNTIME=workerd bun run --cwd tests e2e",
+    "e2e:celld": "GUNK_E2E_RUNTIME=celld bun run --cwd tests e2e",
     "deploy:cloudflare": "bun scripts/deploy-cloudflare.ts",
     "deploy:workerd": "bun scripts/deploy-workerd.ts",
     "deploy:celld": "bun scripts/deploy-celld.ts",

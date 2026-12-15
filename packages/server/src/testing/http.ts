@@ -4,10 +4,10 @@
 // runs in the test's isolate).
 
 import { env, SELF } from "cloudflare:test";
-import type { OwnerItemMeta, UserRecord } from "@goop/shared";
+import type { OwnerItemMeta, UserRecord } from "@gunk/shared";
 import { expect } from "vitest";
 
-export const ORIGIN = "https://goop.test";
+export const ORIGIN = "https://gunk.test";
 export const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
 export const browser = { Origin: ORIGIN, "Sec-Fetch-Site": "same-origin" };
 

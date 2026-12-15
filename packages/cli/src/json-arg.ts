@@ -1,4 +1,4 @@
-import { isJson, type Json } from "@goop/shared";
+import { isJson, type Json } from "@gunk/shared";
 import { UsageError } from "./args";
 
 /** Parses a JSON command-line value. `-` reads stdin. */

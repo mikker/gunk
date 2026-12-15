@@ -3,9 +3,9 @@
 // makes an account (name, email, password, or GitHub); a reset invite sets a
 // new password for an existing one.
 
-import { isValidEmail, LIMITS } from "@goop/shared";
+import { isValidEmail, LIMITS } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
-import type { AuthProviders } from "@goop/shared";
+import type { AuthProviders } from "@gunk/shared";
 import { Api, ApiError, type InvitePreview } from "../lib/api";
 import { githubUrl, inviteCode, passwordProblem } from "../lib/auth";
 import { relativeTime } from "../lib/format";

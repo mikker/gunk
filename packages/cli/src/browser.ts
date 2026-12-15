@@ -1,4 +1,4 @@
-// Starting the user's browser for `goop open`, without a shell in the way.
+// Starting the user's browser for `gunk open`, without a shell in the way.
 
 /** Only an http(s) URL on the server we talk to is ever handed to a browser. */
 export function checkOpenUrl(url: string, serverUrl: string): string {
@@ -27,14 +27,14 @@ export function splitShellWords(s: string): string[] {
     const c = s[i]!;
     if (c === "'") {
       const end = s.indexOf("'", i + 1);
-      if (end < 0) throw new Error("unterminated ' in GOOP_BROWSER");
+      if (end < 0) throw new Error("unterminated ' in GUNK_BROWSER");
       word += s.slice(i + 1, end);
       i = end;
       inWord = true;
     } else if (c === '"') {
       inWord = true;
       for (i++; ; i++) {
-        if (i >= s.length) throw new Error('unterminated " in GOOP_BROWSER');
+        if (i >= s.length) throw new Error('unterminated " in GUNK_BROWSER');
         const d = s[i]!;
         if (d === '"') break;
         if (d === "\\" && i + 1 < s.length && '"\\$`\n'.includes(s[i + 1]!)) word += s[++i];
@@ -56,7 +56,7 @@ export function splitShellWords(s: string): string[] {
   return words;
 }
 
-/** The argv that opens `url`: $GOOP_BROWSER (split, URL appended), else the platform's opener. */
+/** The argv that opens `url`: $GUNK_BROWSER (split, URL appended), else the platform's opener. */
 export function browserCommand(url: string, platform: string, override?: string): string[] {
   if (override?.trim()) return [...splitShellWords(override), url];
   // Not `cmd /c start`: cmd would interpret &, ^ and | in the URL.

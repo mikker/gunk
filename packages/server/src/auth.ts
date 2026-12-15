@@ -4,7 +4,7 @@
 // turns what these find into a Principal.
 //
 // Capabilities and link tokens are checked in artifact.ts with the helpers in
-// @goop/shared; item-local access (accessVersion, link-token secrets) is
+// @gunk/shared; item-local access (accessVersion, link-token secrets) is
 // ItemDO's job.
 
 import {
@@ -25,7 +25,7 @@ import {
   type SigningKey,
   timingSafeEqual,
   verifySession,
-} from "@goop/shared";
+} from "@gunk/shared";
 
 // ---------------------------------------------------------------------------
 // Signing key
@@ -49,11 +49,11 @@ export function signingKey(secret: string): Promise<SigningKey> {
 export const BOOTSTRAP_ACTOR = "token:bootstrap";
 
 /**
- * Optional attribution headers a client may send. Not `x-goop-*`: that prefix
+ * Optional attribution headers a client may send. Not `x-gunk-*`: that prefix
  * is internal and stripped (http.ts).
  */
-export const HARNESS_HEADER = "Goop-Harness";
-export const THREAD_HEADER = "Goop-Thread";
+export const HARNESS_HEADER = "Gunk-Harness";
+export const THREAD_HEADER = "Gunk-Thread";
 
 /** Builds an Attribution, taking `harness`/`thread` from the request when well-formed. */
 export function attribution(actor: string, request: Request, defaultHarness?: string): Attribution {
@@ -147,7 +147,7 @@ export function createTokenVerifier(now: () => number = Date.now): TokenVerifier
 
 /** Constant-time comparison of two secrets of any length. */
 export async function sameSecret(a: string, b: string): Promise<boolean> {
-  const [ha, hb] = await Promise.all([sha256b64url(`goop:cmp:${a}`), sha256b64url(`goop:cmp:${b}`)]);
+  const [ha, hb] = await Promise.all([sha256b64url(`gunk:cmp:${a}`), sha256b64url(`gunk:cmp:${b}`)]);
   return timingSafeEqual(ha, hb);
 }
 
@@ -178,7 +178,7 @@ export function publicOrigin(configured: string | undefined, url: URL): string {
     // reported below
   }
   if (!o || (o.protocol !== "https:" && o.protocol !== "http:") || (o.pathname !== "/" && o.pathname !== "")) {
-    throw new Error(`PUBLIC_ORIGIN must be an origin like https://goop.page, got ${JSON.stringify(v)}`);
+    throw new Error(`PUBLIC_ORIGIN must be an origin like https://gunk.work, got ${JSON.stringify(v)}`);
   }
   return o.origin;
 }
@@ -346,7 +346,7 @@ export function clientIp(request: Request): string {
  */
 export async function guestActor(signingSecret: string, itemId: string, request: Request): Promise<string> {
   const ua = request.headers.get("User-Agent") ?? "";
-  const d = await sha256(`goop:guest:${signingSecret}\n${itemId}\n${clientIp(request)}\n${ua}`);
+  const d = await sha256(`gunk:guest:${signingSecret}\n${itemId}\n${clientIp(request)}\n${ua}`);
   let hex = "";
   for (const b of d.slice(0, 4)) hex += b.toString(16).padStart(2, "0");
   return `guest:${hex}`;

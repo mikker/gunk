@@ -1,6 +1,6 @@
 // GET /install.sh: the CLI installer, with this server's public origin baked in.
 //
-//   curl -fsSL https://goop.page/install.sh | bash
+//   curl -fsSL https://gunk.work/install.sh | bash
 //
 // The script is String.raw, so backslashes reach the shell as written; it
 // avoids "${…}" (no `set -u`, plain $VAR) so nothing in it is a JS substitution.
@@ -8,12 +8,12 @@
 // limited to scheme, host and port: no quotes or spaces.
 
 const SCRIPT = String.raw`#!/bin/sh
-# Installs the goop CLI from __ORIGIN__:
+# Installs the gunk CLI from __ORIGIN__:
 #
 #   curl -fsSL __ORIGIN__/install.sh | bash
 #
-# GOOP_INSTALL_DIR  where to put goop (default: ~/.local/bin)
-# GOOP_VERSION      a version to install instead of the latest, e.g. 0.1.0
+# GUNK_INSTALL_DIR  where to put gunk (default: ~/.local/bin)
+# GUNK_VERSION      a version to install instead of the latest, e.g. 0.1.0
 #
 # It fetches __ORIGIN__/cli/latest.json, downloads the binary for this OS and
 # CPU, checks its sha256 and moves it into place. No sudo. The work happens in
@@ -21,11 +21,11 @@ const SCRIPT = String.raw`#!/bin/sh
 
 set -e
 
-GOOP_ORIGIN='__ORIGIN__'
+GUNK_ORIGIN='__ORIGIN__'
 
 say() { printf '%s\n' "$*"; }
 die() {
-  printf 'goop install: %s\n' "$*" >&2
+  printf 'gunk install: %s\n' "$*" >&2
   exit 1
 }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -48,18 +48,18 @@ platform() {
   case "$os" in
     Darwin) os=darwin ;;
     Linux) os=linux ;;
-    *) die "unsupported OS: $os (goop is built for macOS and Linux)" ;;
+    *) die "unsupported OS: $os (gunk is built for macOS and Linux)" ;;
   esac
   case "$arch" in
     x86_64 | amd64) arch=x64 ;;
     arm64 | aarch64) arch=arm64 ;;
-    *) die "unsupported CPU: $arch (goop is built for x86_64 and arm64)" ;;
+    *) die "unsupported CPU: $arch (gunk is built for x86_64 and arm64)" ;;
   esac
   if [ "$os" = darwin ] && [ "$arch" = x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
     arch=arm64 # an x86_64 shell under Rosetta on Apple silicon: install the native build
   fi
   if [ "$os" = linux ] && { [ -e /etc/alpine-release ] || ls /lib/ld-musl-* >/dev/null 2>&1; }; then
-    die "unsupported libc: musl (goop is built for glibc Linux)"
+    die "unsupported libc: musl (gunk is built for glibc Linux)"
   fi
   say "$os-$arch"
 }
@@ -82,22 +82,22 @@ main() {
   plat=$(platform) || exit 1
   has sha256sum || has shasum || die "needs sha256sum or shasum to check the download"
 
-  dir=$GOOP_INSTALL_DIR
+  dir=$GUNK_INSTALL_DIR
   if [ -z "$dir" ]; then
-    [ -n "$HOME" ] || die "HOME is not set: set GOOP_INSTALL_DIR"
+    [ -n "$HOME" ] || die "HOME is not set: set GUNK_INSTALL_DIR"
     dir=$HOME/.local/bin
   fi
 
-  manifest_url=$GOOP_ORIGIN/cli/latest.json
-  if [ -n "$GOOP_VERSION" ]; then
-    want=$(printf '%s' "$GOOP_VERSION" | sed 's/^v//')
+  manifest_url=$GUNK_ORIGIN/cli/latest.json
+  if [ -n "$GUNK_VERSION" ]; then
+    want=$(printf '%s' "$GUNK_VERSION" | sed 's/^v//')
     case "$want" in
-      '' | *[!0-9A-Za-z.-]*) die "bad GOOP_VERSION: $GOOP_VERSION" ;;
+      '' | *[!0-9A-Za-z.-]*) die "bad GUNK_VERSION: $GUNK_VERSION" ;;
     esac
-    manifest_url=$GOOP_ORIGIN/cli/$want/manifest.json
+    manifest_url=$GUNK_ORIGIN/cli/$want/manifest.json
   fi
 
-  tmp=$(mktemp -d 2>/dev/null || mktemp -d -t goop)
+  tmp=$(mktemp -d 2>/dev/null || mktemp -d -t gunk)
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 1' HUP INT TERM
 
@@ -112,26 +112,26 @@ main() {
   want_sha=$(field "$entry" sha256)
   [ "$(printf '%s' "$want_sha" | wc -c | tr -d ' ')" = 64 ] || die "bad release manifest: no sha256 for $plat"
 
-  say "Downloading goop $version for $plat..."
-  fetch "$GOOP_ORIGIN/cli/$version/goop-$plat" "$tmp/goop"
-  got_sha=$(sha256 "$tmp/goop")
-  [ "$got_sha" = "$want_sha" ] || die "checksum mismatch for goop-$plat: expected $want_sha, got $got_sha"
+  say "Downloading gunk $version for $plat..."
+  fetch "$GUNK_ORIGIN/cli/$version/gunk-$plat" "$tmp/gunk"
+  got_sha=$(sha256 "$tmp/gunk")
+  [ "$got_sha" = "$want_sha" ] || die "checksum mismatch for gunk-$plat: expected $want_sha, got $got_sha"
 
   mkdir -p "$dir" || die "can't create $dir"
-  [ ! -d "$dir/goop" ] || die "$dir/goop is a directory"
-  part="$dir/.goop.install.$$"
-  if ! { cp "$tmp/goop" "$part" && chmod 755 "$part" && mv -f "$part" "$dir/goop"; }; then
+  [ ! -d "$dir/gunk" ] || die "$dir/gunk is a directory"
+  part="$dir/.gunk.install.$$"
+  if ! { cp "$tmp/gunk" "$part" && chmod 755 "$part" && mv -f "$part" "$dir/gunk"; }; then
     rm -f "$part"
-    die "can't write $dir/goop (set GOOP_INSTALL_DIR to a folder you own)"
+    die "can't write $dir/gunk (set GUNK_INSTALL_DIR to a folder you own)"
   fi
-  say "Installed goop $version to $dir/goop"
+  say "Installed gunk $version to $dir/gunk"
 
   case ":$PATH:" in
     *":$dir:"*)
-      found=$(command -v goop 2>/dev/null || true)
-      if [ -n "$found" ] && [ "$found" != "$dir/goop" ]; then
+      found=$(command -v gunk 2>/dev/null || true)
+      if [ -n "$found" ] && [ "$found" != "$dir/gunk" ]; then
         say ""
-        say "Note: $found comes first on your PATH, so 'goop' runs that one."
+        say "Note: $found comes first on your PATH, so 'gunk' runs that one."
       fi
       ;;
     *)
@@ -148,15 +148,15 @@ main() {
 
   say ""
   say "Next:"
-  say "  goop login $GOOP_ORIGIN"
-  say "  goop help"
-  say "Update later with: goop update"
+  say "  gunk login $GUNK_ORIGIN"
+  say "  gunk help"
+  say "Update later with: gunk update"
 }
 
 main "$@"
 `;
 
-/** The installer for `origin` (e.g. "https://goop.page"). */
+/** The installer for `origin` (e.g. "https://gunk.work"). */
 export function installScript(origin: string): string {
   return SCRIPT.split("__ORIGIN__").join(origin);
 }

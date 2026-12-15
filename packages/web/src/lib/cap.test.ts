@@ -15,7 +15,7 @@ test("isStale", () => {
 });
 
 test("wsUrl maps the capability root to a socket URL", () => {
-  expect(wsUrl("https://goop.page/c/abc/", "_yjs")).toBe("wss://goop.page/c/abc/_yjs");
+  expect(wsUrl("https://gunk.work/c/abc/", "_yjs")).toBe("wss://gunk.work/c/abc/_yjs");
   expect(wsUrl("http://127.0.0.1:8787/c/abc/", "_ws?subscribe=data")).toBe("ws://127.0.0.1:8787/c/abc/_ws?subscribe=data");
 });
 

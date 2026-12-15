@@ -7,7 +7,7 @@ import type { ListParams } from "./api";
 /** "visible" | "mine" | "org" | "all" | "team:<teamId>". */
 export type ScopeKey = string;
 
-const KEY = "goop.scope";
+const KEY = "gunk.scope";
 const FIXED = new Set(["visible", "mine", "org", "all"]);
 
 export function scopeParams(key: ScopeKey): Pick<ListParams, "scope" | "team"> {

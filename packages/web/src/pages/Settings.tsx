@@ -55,7 +55,7 @@ export function Settings({ section }: { section: string | null }) {
       <header class="dash-bar">
         <a class="brand" href="/_/" onClick={(e) => linkClick(e, "/")}>
           <Logo />
-          <span>Goop</span>
+          <span>Gunk</span>
         </a>
         <Icon name="crumb" size={14} />
         <span class="crumb crumb-here">Settings</span>

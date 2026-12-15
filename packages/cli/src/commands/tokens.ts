@@ -1,4 +1,4 @@
-import { type ApiTokenRecord, isTeamId, type TokensResponse } from "@goop/shared";
+import { type ApiTokenRecord, isTeamId, type TokensResponse } from "@gunk/shared";
 import { bool, str, UsageError } from "../args";
 import { resolveTeam } from "../access";
 import type { Client } from "../client";
@@ -23,14 +23,14 @@ export const tokens: Command = {
     switch (sub) {
       case "ls":
       case "list":
-        if (arg !== undefined) throw new UsageError("usage: goop tokens [ls] [--all]");
+        if (arg !== undefined) throw new UsageError("usage: gunk tokens [ls] [--all]");
         return list(ctx, client);
       case "create":
-        if (arg === undefined) throw new UsageError("usage: goop tokens create <name> [--scope ro|rw|admin] [--team <team>] [--ttl 90d]");
+        if (arg === undefined) throw new UsageError("usage: gunk tokens create <name> [--scope ro|rw|admin] [--team <team>] [--ttl 90d]");
         return create(ctx, client, arg);
       case "rm":
       case "revoke":
-        if (arg === undefined) throw new UsageError("usage: goop tokens rm <id-or-name>");
+        if (arg === undefined) throw new UsageError("usage: gunk tokens rm <id-or-name>");
         return remove(ctx, client, arg);
       default:
         throw new UsageError(`unknown tokens command "${sub}" (ls, create, rm)`);
@@ -75,7 +75,7 @@ async function create(ctx: Ctx, client: Client, name: string): Promise<void> {
   const r = await client.json<{ token: string; record: ApiTokenRecord }>("POST", "/api/tokens", { json: input });
   ctx.result(r, () => [
     r.token,
-    `(token "${name}", ${r.record.scope}${teamRef ? ` for team ${teamRef}` : ""}: shown once, store it now; \`goop tokens rm ${r.record.id}\` revokes it)`,
+    `(token "${name}", ${r.record.scope}${teamRef ? ` for team ${teamRef}` : ""}: shown once, store it now; \`gunk tokens rm ${r.record.id}\` revokes it)`,
   ]);
 }
 
@@ -83,7 +83,7 @@ async function remove(ctx: Ctx, client: Client, ref: string): Promise<void> {
   let id = ref;
   if (!ref.startsWith("tok_")) {
     const found = (await fetchTokens(client, bool(ctx.args, "all"))).filter((t) => t.name === ref);
-    if (found.length === 0) throw new UsageError(`no token named "${ref}" (goop tokens lists them)`);
+    if (found.length === 0) throw new UsageError(`no token named "${ref}" (gunk tokens lists them)`);
     if (found.length > 1) throw new UsageError(`more than one token is named "${ref}": use its ID`);
     id = found[0]!.id;
   }

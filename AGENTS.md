@@ -1,4 +1,4 @@
-# Goop: agent guide
+# Gunk: agent guide
 
 Self-hosted, agent-first artifact and collaborative-document store. **Read
 [PLAN.md](PLAN.md) first.** Its §0 decisions (D1–D9) are settled; don't
@@ -8,15 +8,15 @@ relitigate them in code or review.
 
 ```
 packages/
-  shared/   @goop/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
-  server/   @goop/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
-  web/      @goop/web: dashboard UI at /_/ (Vite + Preact, Base UI via preact/compat; builds into server/public/_/)
-  cli/      @goop/cli: the `goop` CLI + SKILL.md
-  templates/ @goop/templates: starter apps (`goop new --template`, the dashboard's New canvas). No runtime deps.
-tests/      @goop/tests: end-to-end tests against a real server (bun test + Playwright)
+  shared/   @gunk/shared: the frozen contracts (types, formats, route table, utils). No runtime deps.
+  server/   @gunk/server: Worker + ItemDO + IndexDO; wrangler.jsonc; public/ (static assets)
+  web/      @gunk/web: dashboard UI at /_/ (Vite + Preact, Base UI via preact/compat; builds into server/public/_/)
+  cli/      @gunk/cli: the `gunk` CLI + SKILL.md
+  templates/ @gunk/templates: starter apps (`gunk new --template`, the dashboard's New canvas). No runtime deps.
+tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
 ```
 
-Packages import shared as `@goop/shared` (TypeScript source, no build step).
+Packages import shared as `@gunk/shared` (TypeScript source, no build step).
 
 ## Check commands
 
@@ -45,7 +45,7 @@ on PATH).
   links), read-only sockets, TTL expiry, restore, export/import.
   `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on workerd and celld):
   `release:cli --local` publishes two builds for this machine, then
-  `install.sh` installs one and `goop update` moves it to the other.
+  `install.sh` installs one and `gunk update` moves it to the other.
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
   the SDK, the storage shim, dialogs, popups, and what an artifact must not
   reach: the owner's API and UI, other items, cookies, the Referer), a
@@ -59,11 +59,11 @@ The first run downloads Chromium (`playwright install chromium`, into
 bun run e2e -- --protocol     # or --browser: one suite only
 bun run e2e:workerd           # the same against `workerd serve --experimental`
 bun run e2e:celld             # the same against `celld dev`
-GOOP_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
+GUNK_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
 ```
 
 A run fails rather than hangs: the whole run stops after 300 s
-(`GOOP_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
+(`GUNK_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
 own timeout. Keep it that way in new tests, and give every `node:child_process`
 spawn an `error` listener: under Bun an unhandled spawn failure leaves the
 process spinning at 100% CPU.
@@ -87,23 +87,23 @@ teams").
 
 ## Deploying
 
-Production is **https://goop.page** on Cloudflare Workers (PLAN §4.6). The
+Production is **https://gunk.work** on Cloudflare Workers (PLAN §4.6). The
 deploy scripts keep the committed `wrangler.jsonc` workerd- and
 celld-compatible: they write a deploy-time copy with the extras
 (`packages/server/wrangler.deploy.<kind>.json`, git-ignored; for workerd,
 outside the repo) and deploy or serve that.
 
 ```bash
-bun run deploy:cloudflare                      # goop.page
-bun run deploy:cloudflare --domain example.com # or GOOP_DOMAIN; --origin / GOOP_PUBLIC_ORIGIN
+bun run deploy:cloudflare                      # gunk.work
+bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
 bun run deploy:cloudflare --dry-run            # build and package only
 bun run deploy:workerd [--listen 0.0.0.0:8080] [--state DIR] [-- …workerd serve args]   # serve here
 bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
 bun run release:cli                            # CLI binaries to R2 (after a version bump)
 ```
 
-- **Secrets** live in `~/.config/goop/<domain>.secrets` (mode 0600,
-  `KEY=value`; `--secrets-file` or `GOOP_SECRETS_FILE` to change it). A
+- **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
+  `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
   missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
   once; existing values are never changed, so redeploys are safe. An
   explicitly empty `OWNER_PASSWORD=` line turns the legacy owner password off
@@ -116,9 +116,9 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   Cloudflare and in `vars` on celld and workerd, like the other secrets.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
-  `~/.config/goop/cloudflare.env` (override with `GOOP_CLOUDFLARE_ENV`).
+  `~/.config/gunk/cloudflare.env` (override with `GUNK_CLOUDFLARE_ENV`).
   For both `deploy:cloudflare` and remote `release:cli`, set
-  `GOOP_CLOUDFLARE_AUTH=oauth` in the shell to use Wrangler’s existing login.
+  `GUNK_CLOUDFLARE_AUTH=oauth` in the shell to use Wrangler’s existing login.
   This ignores `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_API_KEY` and still requires
   `CLOUDFLARE_ACCOUNT_ID` (environment first, then file). The deploy script builds the web UI, adds
   `account_id`, a custom-domain route, `PUBLIC_ORIGIN` and `observability`
@@ -127,11 +127,11 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   Logs: `wrangler tail -c packages/server/wrangler.deploy.cloudflare.json`.
   `bun run deploy` in `packages/server` runs the same script.
 - **CLI releases** (`scripts/release-cli.ts`, `bun run release:cli`): builds
-  `goop` with `bun build --compile` for `darwin-arm64`, `darwin-x64`,
+  `gunk` with `bun build --compile` for `darwin-arm64`, `darwin-x64`,
   `linux-x64` and `linux-arm64` (x64 on Bun's baseline target), with the
   version from `packages/cli/package.json` and the origin baked in via
-  `--define`, and uploads them to the `goop-files` bucket with `wrangler r2
-  object put`: `cli/<version>/goop-<os>-<arch>`, then
+  `--define`, and uploads them to the `gunk-files` bucket with `wrangler r2
+  object put`: `cli/<version>/gunk-<os>-<arch>`, then
   `cli/<version>/manifest.json`, then `cli/latest.json` last (left alone if
   the published one is newer). It refuses a version that's already published
   unless `--force`. Release = bump the version, commit, land, run it.
@@ -140,8 +140,8 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `--origin` override. The Worker serves `GET /install.sh` (with
   `PUBLIC_ORIGIN` baked in), `/cli/latest.json` and `/cli/<version>/<file>`
   publicly (`server/src/cli-release.ts`); users install with
-  `curl -fsSL https://goop.page/install.sh | bash` and update with
-  `goop update`. Deploy the Worker before the first release.
+  `curl -fsSL https://gunk.work/install.sh | bash` and update with
+  `gunk update`. Deploy the Worker before the first release.
 - **celld** (`scripts/deploy-celld.ts`) puts the secrets and `PUBLIC_ORIGIN`
   into `vars` of the copy (celld has no secret store), runs `celld deploy`,
   and deletes the copy afterwards. Run the nodes as in "celld" below.
@@ -254,7 +254,7 @@ project folder holding `wrangler.json` (`wrangler.jsonc` plus the secrets in
 ```bash
 bun run dev:workerd                 # .wrangler/workerd-dev/ (state in …/state), --watch
 bun run smoke:workerd               # temp folder
-bun run e2e:workerd                 # temp folder, fresh web build (GOOP_E2E_RUNTIME=workerd)
+bun run e2e:workerd                 # temp folder, fresh web build (GUNK_E2E_RUNTIME=workerd)
 ```
 
 By hand, the same as:
@@ -265,16 +265,16 @@ WORKERD_ESBUILD=packages/server/node_modules/.bin/esbuild \
 ```
 
 **Single node** (production): `bun run deploy:workerd` builds the web UI,
-writes the project to `~/.local/share/goop/<domain>/project` (with
+writes the project to `~/.local/share/gunk/<domain>/project` (with
 `PUBLIC_ORIGIN`, the storage limits and the secrets from
-`~/.config/goop/<domain>.secrets` in `vars`), and runs `workerd serve` in the
-foreground with Durable Objects and R2 in `~/.local/share/goop/<domain>/data`.
+`~/.config/gunk/<domain>.secrets` in `vars`), and runs `workerd serve` in the
+foreground with Durable Objects and R2 in `~/.local/share/gunk/<domain>/data`.
 Run it under systemd from a checkout (`bun install` once); it passes SIGTERM
 on, and workerd drains open connections before it exits
 (`WORKERD_SHUTDOWN_DELAY_MS` holds it for a load balancer first).
 
 ```bash
-bun run deploy:workerd --domain goop.example.com --listen 127.0.0.1:8080
+bun run deploy:workerd --domain gunk.example.com --listen 127.0.0.1:8080
 bun run deploy:workerd --dry-run    # write the project, print the command
 ```
 
@@ -284,7 +284,7 @@ Run the same deploy on every node, with the same secrets file, plus:
 
 ```bash
 export WORKERD_CLUSTER_KEY=…              # openssl rand -hex 32, the same on every node
-export WORKERD_CLUSTER_BUCKET=s3://BUCKET/goop   # AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID, … for R2 or S3
+export WORKERD_CLUSTER_BUCKET=s3://BUCKET/gunk   # AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID, … for R2 or S3
 bun run deploy:workerd --listen 0.0.0.0:8080 -- --cluster-addr 10.0.0.1:7000 [--cluster-advertise ADDR]
 ```
 
@@ -318,7 +318,7 @@ curl -fsSL https://celld.dev/install.sh | sh
 ```
 
 `celld deploy` and `celld dev` bundle Worker code with `esbuild` from PATH.
-It's a devDependency of `@goop/server`, and `bun run …` puts it on PATH.
+It's a devDependency of `@gunk/server`, and `bun run …` puts it on PATH.
 
 **Local dev** needs no bucket or Docker: `bun run dev:celld` runs
 `celld dev .` in `packages/server`. State persists in
@@ -343,7 +343,7 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   writes fail the `Origin` check, the cookie loses `Secure`, and share/open URLs
   come out `http://`. Either pass `--trust-forwarded-headers` (only if the
   proxy replaces both headers), or set the `PUBLIC_ORIGIN` var (e.g.
-  `https://goop.page`), which wins over `request.url` for all three.
+  `https://gunk.work`), which wins over `request.url` for all three.
   `PUBLIC_ORIGIN` is the safer of the two: it doesn't trust a header.
 - **Client IP for the login limiter:** off Cloudflare the Worker uses the last
   `X-Forwarded-For` hop, so the proxy must append the client IP to it (Caddy
@@ -360,7 +360,7 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   `PUBLIC_ORIGIN` isn't secret and goes in the same `vars`.
 - **`BOOTSTRAP_TOKEN` never expires.** It stays a valid admin token for as
   long as it is set; rotate it by changing its line in the secrets file
-  (`~/.config/goop/<domain>.secrets`, or delete the line to have a new
+  (`~/.config/gunk/<domain>.secrets`, or delete the line to have a new
   one generated) and redeploying.
 
 **Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):

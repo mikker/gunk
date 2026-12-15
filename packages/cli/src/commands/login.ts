@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import type { TokenScope } from "@goop/shared";
+import type { TokenScope } from "@gunk/shared";
 import { bool, str, UsageError } from "../args";
 import { checkOpenUrl, launchBrowser } from "../browser";
 import { ApiError, Client } from "../client";
@@ -18,11 +18,11 @@ export const login: Command = {
   summary: "Add a server (browser approval, API token or password); with no URL, list servers",
   help:
     "By default prints a code and a link, opens the browser, and waits until you approve the login there (it then saves a\n" +
-    "new API token). With an existing API token, prefer --token-stdin (e.g. `goop login <url> --token-stdin < token.txt`)\n" +
-    "over --token, which leaves it in shell history and the process list. --password-stdin (or GOOP_PASSWORD) logs in with\n" +
+    "new API token). With an existing API token, prefer --token-stdin (e.g. `gunk login <url> --token-stdin < token.txt`)\n" +
+    "over --token, which leaves it in shell history and the process list. --password-stdin (or GUNK_PASSWORD) logs in with\n" +
     "a password: yours with --email, else the owner password. --scope picks the new token's scope (password: admin for\n" +
     "the owner, else rw; browser: rw, admin only for admins).\n" +
-    "The first server becomes the default. GOOP_URL and GOOP_TOKEN override the config.",
+    "The first server becomes the default. GUNK_URL and GUNK_TOKEN override the config.",
   flags: {
     token: { type: "string" },
     "token-stdin": { type: "boolean" },
@@ -53,7 +53,7 @@ export const login: Command = {
     let minted: string | null = null;
     let method: "token" | "password" | "device" = "token";
     if (!token) {
-      const viaPassword = bool(ctx.args, "password-stdin") || ctx.env.GOOP_PASSWORD !== undefined || email !== undefined;
+      const viaPassword = bool(ctx.args, "password-stdin") || ctx.env.GUNK_PASSWORD !== undefined || email !== undefined;
       let r: { token: string; name: string | null } | null = null;
       if (!viaPassword) {
         r = await deviceLogin(ctx, url, scope);
@@ -62,7 +62,7 @@ export const login: Command = {
       if (!r) {
         const password = bool(ctx.args, "password-stdin")
           ? (await ctx.readStdin()).replace(/\r?\n$/, "")
-          : (ctx.env.GOOP_PASSWORD ?? (await readHidden(email ? `Password for ${email} on ${url}: ` : `Owner password for ${url}: `)));
+          : (ctx.env.GUNK_PASSWORD ?? (await readHidden(email ? `Password for ${email} on ${url}: ` : `Owner password for ${url}: `)));
         r = await passwordLogin(url, { email, password, scope: scope ?? (email ? "rw" : "admin") });
         method = "password";
       }
@@ -108,15 +108,15 @@ async function listServers(ctx: Ctx): Promise<void> {
   }));
   ctx.result({ default: config.default ?? null, servers, config: ctx.configPath }, () =>
     servers.length === 0
-      ? "No servers yet: run `goop login <url>`."
+      ? "No servers yet: run `gunk login <url>`."
       : table(servers.map((s) => [s.default ? "*" : " ", s.name, s.url, s.defaultTeam ? `team: ${s.defaultTeam}` : ""])),
   );
 }
 
-/** "goop cli on mbp": the name the approval page shows and the new token gets. */
+/** "gunk cli on mbp": the name the approval page shows and the new token gets. */
 export function clientName(host = hostname()): string {
   const h = host.replace(/[^A-Za-z0-9._-]/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 40) || "host";
-  return `goop cli on ${h}`;
+  return `gunk cli on ${h}`;
 }
 
 /**
@@ -138,7 +138,7 @@ async function deviceLogin(ctx: Ctx, url: string, scope: TokenScope | undefined)
   }
   ctx.io.stderr(`To log in, open ${start.verificationUrl}\nand check that it shows the code ${start.userCode}.\nWaiting for approval… (Ctrl-C to cancel)\n`);
   if (ctx.io.isTTY && !bool(ctx.args, "no-browser")) {
-    const opened = await launchBrowser(checkOpenUrl(start.verificationUrl, url), ctx.env.GOOP_BROWSER).catch(() => false);
+    const opened = await launchBrowser(checkOpenUrl(start.verificationUrl, url), ctx.env.GUNK_BROWSER).catch(() => false);
     if (!opened) ctx.io.stderr("(couldn't start a browser: open the link yourself)\n");
   }
   const r = await pollDevice(anon, start);
@@ -159,7 +159,7 @@ async function passwordLogin(url: string, o: { email?: string; password: string;
     : await anon.request("POST", "/api/session", { json: { password: o.password } });
   const cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];
   if (!cookie) throw new Error("the server didn't set a session cookie");
-  const name = `cli-${clientName().slice("goop cli on ".length)}-${crypto.randomUUID().slice(0, 6)}`;
+  const name = `cli-${clientName().slice("gunk cli on ".length)}-${crypto.randomUUID().slice(0, 6)}`;
   const r = await anon.json<{ token: string }>("POST", "/api/tokens", {
     json: { name, scope: o.scope },
     headers: { Cookie: cookie, ...sameOrigin },

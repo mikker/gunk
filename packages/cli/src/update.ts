@@ -1,7 +1,7 @@
-// Self-update (`goop update`) and the daily "update available" notice: release
+// Self-update (`gunk update`) and the daily "update available" notice: release
 // manifests from <origin>/cli/…, version order, and swapping the binary.
 
-import { type CliFile, type CliManifest, type CliPlatform, CLI_PLATFORMS, CLI_VERSION_RE, parseCliManifest } from "@goop/shared";
+import { type CliFile, type CliManifest, type CliPlatform, CLI_PLATFORMS, CLI_VERSION_RE, parseCliManifest } from "@gunk/shared";
 import { chmod, link, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
@@ -131,14 +131,14 @@ export async function replaceExecutable(target: string, bytes: Uint8Array, check
 export async function checkBinary(file: string, version: string): Promise<void> {
   let out = "";
   try {
-    const p = Bun.spawn([file, "--version"], { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: { ...process.env, GOOP_NO_UPDATE_NOTICE: "1" } });
+    const p = Bun.spawn([file, "--version"], { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: { ...process.env, GUNK_NO_UPDATE_NOTICE: "1" } });
     const timer = setTimeout(() => p.kill(9), 30_000);
     const [stdout, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     clearTimeout(timer);
     out = stdout.trim();
     if (code !== 0) throw new Error(`exited with ${code}`);
   } catch (e) {
-    throw new Error(`the downloaded goop doesn't run: ${(e as Error).message}`);
+    throw new Error(`the downloaded gunk doesn't run: ${(e as Error).message}`);
   }
-  if (out !== version) throw new Error(`the downloaded goop says it's ${JSON.stringify(out)}, not ${version}`);
+  if (out !== version) throw new Error(`the downloaded gunk says it's ${JSON.stringify(out)}, not ${version}`);
 }

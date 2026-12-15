@@ -10,7 +10,7 @@ import { GFM, parser } from "@lezer/markdown";
 import { useEffect, useRef } from "preact/hooks";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
-import type { FileEntry } from "@goop/shared";
+import type { FileEntry } from "@gunk/shared";
 import { remoteCursors } from "./cursors";
 import type { ItemSession } from "./session";
 import { mediaUploads, type UploadProgress } from "./uploads";

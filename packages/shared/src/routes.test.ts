@@ -37,9 +37,9 @@ describe("CLI releases", () => {
     expect(matchRoute("PUT", "/cli/latest.json")).toEqual({ kind: "method_not_allowed", allow: ["GET", "HEAD"] });
   });
   test("release files", () => {
-    expect(matchRoute("GET", "/cli/0.1.0/goop-linux-x64")).toEqual({ kind: "cli", key: "cli/0.1.0/goop-linux-x64" });
+    expect(matchRoute("GET", "/cli/0.1.0/gunk-linux-x64")).toEqual({ kind: "cli", key: "cli/0.1.0/gunk-linux-x64" });
     expect(matchRoute("GET", "/cli/1.2.3-rc.1/manifest.json")).toEqual({ kind: "cli", key: "cli/1.2.3-rc.1/manifest.json" });
-    expect(matchRoute("DELETE", "/cli/0.1.0/goop-linux-x64")).toEqual({ kind: "method_not_allowed", allow: ["GET", "HEAD"] });
+    expect(matchRoute("DELETE", "/cli/0.1.0/gunk-linux-x64")).toEqual({ kind: "method_not_allowed", allow: ["GET", "HEAD"] });
   });
   test("nothing outside cli/ and nothing but strict names", () => {
     for (const p of [
@@ -48,22 +48,22 @@ describe("CLI releases", () => {
       "/cli/latest.json/",
       "/cli/0.1.0",
       "/cli/0.1.0/",
-      "/cli/0.1.0/goop-linux-x64/",
-      "/cli/0.1.0/goop-linux-x64/x",
+      "/cli/0.1.0/gunk-linux-x64/",
+      "/cli/0.1.0/gunk-linux-x64/x",
       "/cli/../items/x/files/a",
       "/cli/0.1.0/../../items/x",
       "/cli/%2e%2e/latest.json",
       "/cli/0.1.0/..%2Flatest.json",
       "/cli/0.1.0/%2e%2e%2f%2e%2e%2fitems",
-      "/cli/0.1.0/goop-linux-x64%00",
-      "/cli/0.1.0/goop-linux-x64.sh",
+      "/cli/0.1.0/gunk-linux-x64%00",
+      "/cli/0.1.0/gunk-linux-x64.sh",
       "/cli/0.1.0/other",
-      "/cli/01.0.0/goop-linux-x64",
-      "/cli/v0.1.0/goop-linux-x64",
-      "/cli/0.1/goop-linux-x64",
+      "/cli/01.0.0/gunk-linux-x64",
+      "/cli/v0.1.0/gunk-linux-x64",
+      "/cli/0.1/gunk-linux-x64",
       "/cli/./latest.json",
       "/cli//latest.json",
-      "/cli/0.1.0/GOOP-linux-x64",
+      "/cli/0.1.0/GUNK-linux-x64",
       "/cli/latest.json%00",
     ]) {
       expect([p, matchRoute("GET", p)]).toEqual([p, { kind: "not_found" }]);

@@ -9,7 +9,7 @@
 //   /install.sh, /cli/…   public CLI releases (cli-release.ts)
 //   the rest   Cache-Control: private, no-store
 
-import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, GoopError } from "@goop/shared";
+import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, GunkError } from "@gunk/shared";
 import { handleApi } from "./api";
 import { handleArtifact } from "./artifact";
 import { serveCliFile, serveInstallScript } from "./cli-release";
@@ -33,7 +33,7 @@ export async function handle(request: Request, env: Env, exec: ExecutionContext)
   const artifact = isArtifactPath(url.pathname);
   let res: Response;
   try {
-    if (isForeignServiceWorkerFetch(request, url.pathname)) throw new GoopError("forbidden", "not a service worker");
+    if (isForeignServiceWorkerFetch(request, url.pathname)) throw new GunkError("forbidden", "not a service worker");
     const route = matchRoute(request.method, url.pathname);
     res = await respond(route, makeCtx(request, env, exec));
   } catch (e) {
@@ -43,7 +43,7 @@ export async function handle(request: Request, env: Env, exec: ExecutionContext)
   return res;
 }
 
-/** Removes every `x-goop-*` header a client sent: the ItemDO context header is internal (rpc.ts). */
+/** Removes every `x-gunk-*` header a client sent: the ItemDO context header is internal (rpc.ts). */
 export function stripInternalHeaders(request: Request): Request {
   const internal = [...request.headers.keys()].filter((k) => k.toLowerCase().startsWith(INTERNAL_HEADER_PREFIX));
   if (internal.length === 0) return request;
@@ -114,7 +114,7 @@ function fetchAsset(c: Ctx, path: string): Promise<Response> {
 }
 
 function toErrorResponse(e: unknown): Response {
-  if (e instanceof GoopError) {
+  if (e instanceof GunkError) {
     return withPrivateCache(errorResponse(e.code, e.message, e.details ? { details: e.details } : undefined));
   }
   console.error("unhandled error", e);

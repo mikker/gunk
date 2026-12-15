@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GoopError } from "@goop/shared";
+import { GunkError } from "@gunk/shared";
 import { expiresAtField, oneOf, optionalOneOf, parseTtlField, teamRefField } from "./fields";
 
 const DAY = 86_400_000;
@@ -8,7 +8,7 @@ function message(fn: () => unknown): string {
   try {
     fn();
   } catch (e) {
-    if (e instanceof GoopError && e.code === "bad_request") return e.message;
+    if (e instanceof GunkError && e.code === "bad_request") return e.message;
     throw e;
   }
   throw new Error("expected bad_request");

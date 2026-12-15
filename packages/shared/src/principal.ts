@@ -87,7 +87,7 @@ export function parseInviteCode(code: string): InviteCode | null {
 
 /** What IndexDO stores in `invites.secret_hash`. */
 export function hashInviteSecret(secret: string): Promise<string> {
-  return sha256b64url(`goop:invite:${secret}`);
+  return sha256b64url(`gunk:invite:${secret}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +104,7 @@ export function mintDeviceCode(): string {
 
 /** What IndexDO stores in `device_codes.device_hash`. */
 export function hashDeviceCode(deviceCode: string): Promise<string> {
-  return sha256b64url(`goop:device:${deviceCode}`);
+  return sha256b64url(`gunk:device:${deviceCode}`);
 }
 
 /** "BCDF-GHJK": 8 letters from USER_CODE_ALPHABET. */

@@ -1,7 +1,7 @@
 // Sign in (PLAN-AUTH §4.4): GitHub when the server has it, email and password,
 // and the owner password while OWNER_PASSWORD is set.
 
-import type { AuthProviders } from "@goop/shared";
+import type { AuthProviders } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api, ApiError } from "../lib/api";
 import { githubUrl, loginError } from "../lib/auth";
@@ -62,7 +62,7 @@ export function Login({ host = location.host }: { host?: string }) {
     <main class="login">
       <form class="login-card" onSubmit={submit}>
         <Logo size={44} />
-        <h1>{org || "Goop"}</h1>
+        <h1>{org || "Gunk"}</h1>
         {/* The domain is shown prominently: a shared artifact could mimic this page (PLAN §4.3). */}
         <p class="login-host">{host}</p>
         {unreachable ? (

@@ -4,7 +4,7 @@
 // socket says it no longer works (onSocketClose): a share change bumps
 // accessVersion, which fences HTTP and closes the sockets with 4003.
 
-import { CLOSE, type CapabilityRole } from "@goop/shared";
+import { CLOSE, type CapabilityRole } from "@gunk/shared";
 import { ApiError, openBest } from "./api";
 import { isGoneError } from "./gone";
 

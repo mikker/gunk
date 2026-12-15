@@ -7,7 +7,7 @@
 //   --private                               no team, no org access (ignores defaultTeam)
 //   --owner <email-or-id> | --to-team       hand the item to a person, or to its team (share only)
 
-import { isTeamId, isUserId, type MemberAccess, normalizeEmail, type TeamRecord, type UserSummary, type UsersResponse } from "@goop/shared";
+import { isTeamId, isUserId, type MemberAccess, normalizeEmail, type TeamRecord, type UserSummary, type UsersResponse } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str, UsageError } from "./args";
 import { ApiError, type Client } from "./client";
 import type { Ctx } from "./context";
@@ -23,7 +23,7 @@ export const ACCESS_FLAGS: FlagSpec = {
 };
 
 export const ACCESS_HELP =
-  "--team files it in a team (default: `goop config team`), whose members get --team-access (default write). --org-access\n" +
+  "--team files it in a team (default: `gunk config team`), whose members get --team-access (default write). --org-access\n" +
   "read|write opens it to everyone in the org. --private: only you (and admins), ignoring the default team.";
 
 export function memberAccess(v: string | undefined, flag: string): MemberAccess | undefined {
@@ -50,7 +50,7 @@ export async function resolveTeam(client: Client, ref: string): Promise<TeamReco
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
       e.message = `no team "${ref}"`;
-      e.hint = "`goop teams --all` lists them";
+      e.hint = "`gunk teams --all` lists them";
     }
     throw e;
   }
@@ -70,7 +70,7 @@ export async function resolveUser(client: Client, ref: string): Promise<Person> 
   if (ref.includes("@")) {
     const email = normalizeEmail(ref);
     const u = users.find((x) => x.email !== null && normalizeEmail(x.email) === email);
-    if (!u) throw new ApiError(404, "not_found", `no user with email ${email}`, undefined, "`goop invite create <email>` invites them");
+    if (!u) throw new ApiError(404, "not_found", `no user with email ${email}`, undefined, "`gunk invite create <email>` invites them");
     return u;
   }
   const named = users.filter((x) => x.name === ref);
@@ -93,7 +93,7 @@ export async function createAccessInput(ctx: Ctx, client: Client): Promise<Recor
     return { teamAccess: "none", orgAccess: "none" };
   }
   const teamRef = teamFlag ?? (await ctx.server()).defaultTeam;
-  if (teamAccess && !teamRef) throw new UsageError("--team-access needs --team (or a default team: `goop config team <slug>`)");
+  if (teamAccess && !teamRef) throw new UsageError("--team-access needs --team (or a default team: `gunk config team <slug>`)");
   const out: Record<string, unknown> = {};
   if (teamRef) {
     out.teamId = isTeamId(teamRef) ? teamRef : (await resolveTeam(client, teamRef)).id;

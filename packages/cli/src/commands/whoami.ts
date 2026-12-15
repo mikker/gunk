@@ -1,5 +1,5 @@
 import { bool, UsageError } from "../args";
-import { isTeamId } from "@goop/shared";
+import { isTeamId } from "@gunk/shared";
 import { resolveTeam } from "../access";
 import { ApiError } from "../client";
 import { loadConfig, saveConfig } from "../config";
@@ -16,7 +16,7 @@ export const whoami: Command = {
     const server = await ctx.server();
     const client = await ctx.client();
     const s = await getSession(client);
-    if (!s.authenticated) throw new ApiError(401, "unauthorized", `${server.url} doesn't accept this token`, undefined, `run \`goop login ${server.url}\``);
+    if (!s.authenticated) throw new ApiError(401, "unauthorized", `${server.url} doesn't accept this token`, undefined, `run \`gunk login ${server.url}\``);
     const out = { server: { name: server.name, url: server.url, defaultTeam: server.defaultTeam ?? null }, ...s };
     ctx.result(out, () => [
       `${who(s)}${s.admin ? "  (admin)" : ""}`,
@@ -34,7 +34,7 @@ export const config: Command = {
   usage: "[team <slug> | team --unset]",
   summary: "Show this server's settings, or set the default team for `new` and `push`",
   help:
-    "`goop config team <slug>` files new items in that team unless --team or --private says otherwise.\n" +
+    "`gunk config team <slug>` files new items in that team unless --team or --private says otherwise.\n" +
     "Applies to the server in use (the default, or --server).",
   flags: { unset: { type: "boolean" } },
   args: [0, 2],
@@ -50,8 +50,8 @@ export const config: Command = {
     }
     if (key !== "team") throw new UsageError(`unknown setting "${key}"; there's only "team"`);
     const unset = bool(ctx.args, "unset");
-    if (unset === (value !== undefined)) throw new UsageError("usage: goop config team <slug> | goop config team --unset");
-    if (!server.name) throw new UsageError(`${server.url} isn't a saved server: run \`goop login ${server.url}\` first`);
+    if (unset === (value !== undefined)) throw new UsageError("usage: gunk config team <slug> | gunk config team --unset");
+    if (!server.name) throw new UsageError(`${server.url} isn't a saved server: run \`gunk login ${server.url}\` first`);
     let slug: string | undefined;
     if (value !== undefined) {
       const team = await resolveTeam(await ctx.client(), value);

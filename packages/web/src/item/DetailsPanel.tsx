@@ -1,6 +1,6 @@
 // Pin or TTL, and tags.
 
-import type { OwnerItemMeta } from "@goop/shared";
+import type { OwnerItemMeta } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { longDate, shortUntil } from "../lib/format";

@@ -2,10 +2,10 @@
 // vitest.config.ts) are the ones the Worker and ItemDO enforce.
 
 import { env, SELF } from "cloudflare:test";
-import { LIMITS } from "@goop/shared";
+import { LIMITS } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 
-const ORIGIN = "https://goop.test";
+const ORIGIN = "https://gunk.test";
 const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
 
 function call(path: string, init?: RequestInit): Promise<Response> {

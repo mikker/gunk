@@ -9,12 +9,12 @@ import {
   mintId,
   signCapability,
   type Viewer,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import { ARTIFACT_HEADERS } from "./headers";
 import { IndexDO } from "./index-do";
 
-const ORIGIN = "https://goop.test";
+const ORIGIN = "https://gunk.test";
 const admin = { Authorization: `Bearer ${env.BOOTSTRAP_TOKEN}` };
 /** The viewer every list ran as before PLAN-AUTH: the single owner, an admin. */
 const ADMIN: Viewer = { uid: "usr_owner", admin: true, teams: {} };
@@ -457,7 +457,7 @@ describe("items over the API", () => {
     const ms = Date.parse(body.expiresAt) - Date.now();
     expect(ms).toBeGreaterThan(59 * 60_000);
     expect(ms).toBeLessThanOrEqual(60 * 60_000);
-    expect(body.url).toMatch(/^https:\/\/goop\.test\/c\/[^/]+\/$/);
+    expect(body.url).toMatch(/^https:\/\/gunk\.test\/c\/[^/]+\/$/);
   });
 
   it("proxies data and text to ItemDO with private caching", async () => {

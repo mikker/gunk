@@ -1,4 +1,4 @@
-// A tiny POSIX ustar writer and reader, enough for `goop export` / `import`.
+// A tiny POSIX ustar writer and reader, enough for `gunk export` / `import`.
 // Regular files only; paths over 100 bytes use a PAX `path` record. The reader
 // also understands GNU long names, and skips directories and anything else.
 

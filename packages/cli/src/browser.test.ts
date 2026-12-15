@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { browserCommand, checkOpenUrl, splitShellWords } from "./browser";
 
 test("checkOpenUrl only allows http(s) on the server's origin", () => {
-  const base = "https://goop.page";
-  expect(checkOpenUrl("https://goop.page/c/abc/", base)).toBe("https://goop.page/c/abc/");
+  const base = "https://gunk.work";
+  expect(checkOpenUrl("https://gunk.work/c/abc/", base)).toBe("https://gunk.work/c/abc/");
   expect(() => checkOpenUrl("https://evil.test/c/abc/", base)).toThrow("refusing");
-  expect(() => checkOpenUrl("http://goop.page/c/abc/", base)).toThrow("refusing");
+  expect(() => checkOpenUrl("http://gunk.work/c/abc/", base)).toThrow("refusing");
   expect(() => checkOpenUrl("file:///etc/passwd", base)).toThrow("refusing");
   expect(() => checkOpenUrl("javascript:alert(1)", base)).toThrow("refusing");
   expect(() => checkOpenUrl("not a url", base)).toThrow("isn't a URL");
@@ -21,7 +21,7 @@ test("splitShellWords", () => {
 });
 
 test("browserCommand never goes through a shell or cmd", () => {
-  const url = "https://goop.page/c/a&b^c|d/";
+  const url = "https://gunk.work/c/a&b^c|d/";
   expect(browserCommand(url, "win32")).toEqual(["rundll32", "url.dll,FileProtocolHandler", url]);
   expect(browserCommand(url, "darwin")).toEqual(["open", url]);
   expect(browserCommand(url, "linux")).toEqual(["xdg-open", url]);

@@ -8,7 +8,7 @@
 // published (scripts/release-cli.ts refuses to overwrite without --force), so
 // they're cached for a year; latest.json is revalidated on every use.
 
-import { CLI_LATEST_KEY, errorResponse } from "@goop/shared";
+import { CLI_LATEST_KEY, errorResponse } from "@gunk/shared";
 import type { Ctx } from "./context";
 import { serveObject } from "./files";
 import { PRIVATE_CACHE, withHeaders, withPrivateCache } from "./headers";

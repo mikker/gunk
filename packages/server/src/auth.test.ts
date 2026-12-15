@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type ApiTokenRecord, hashApiToken, LIMITS, mintApiToken } from "@goop/shared";
+import { type ApiTokenRecord, hashApiToken, LIMITS, mintApiToken } from "@gunk/shared";
 import {
   attribution,
   clientIp,
@@ -15,7 +15,7 @@ import {
   type TokenIndex,
 } from "./auth";
 
-const url = new URL("https://goop.test/api/items");
+const url = new URL("https://gunk.test/api/items");
 const req = (method: string, headers: Record<string, string>) => new Request(url, { method, headers });
 
 const origin = url.origin;
@@ -32,13 +32,13 @@ test("cookie API requests need an exact Origin, never null", () => {
   expect(sameOriginProblem(req("POST", so), origin)).toContain("Origin");
   expect(sameOriginProblem(req("POST", { ...so, Origin: "null" }), origin)).toContain("opaque");
   expect(sameOriginProblem(req("GET", { ...so, Origin: "null" }), origin)).toContain("opaque");
-  expect(sameOriginProblem(req("POST", { ...so, Origin: "http://goop.test" }), origin)).toContain("mismatch");
-  expect(sameOriginProblem(req("POST", { ...so, Origin: "https://goop.test.evil" }), origin)).toContain("mismatch");
-  expect(sameOriginProblem(req("POST", { ...so, Origin: "https://goop.test" }), origin)).toBeNull();
+  expect(sameOriginProblem(req("POST", { ...so, Origin: "http://gunk.test" }), origin)).toContain("mismatch");
+  expect(sameOriginProblem(req("POST", { ...so, Origin: "https://gunk.test.evil" }), origin)).toContain("mismatch");
+  expect(sameOriginProblem(req("POST", { ...so, Origin: "https://gunk.test" }), origin)).toBeNull();
 });
 
 test("without Sec-Fetch-Site (plain HTTP), Origin decides", () => {
-  const plain = "http://goop.lan:8080";
+  const plain = "http://gunk.lan:8080";
   expect(sameOriginProblem(req("GET", {}), plain)).toBeNull();
   expect(sameOriginProblem(req("HEAD", {}), plain)).toBeNull();
   expect(sameOriginProblem(req("POST", {}), plain)).toContain("Origin header required");
@@ -54,7 +54,7 @@ test("login allows non-browser clients but not cross-site browsers", () => {
   expect(loginOriginProblem(req("POST", { "Sec-Fetch-Site": "cross-site" }), origin)).not.toBeNull();
   expect(loginOriginProblem(req("POST", { Origin: "null" }), origin)).not.toBeNull();
   expect(loginOriginProblem(req("POST", { Origin: "https://evil.test" }), origin)).not.toBeNull();
-  expect(loginOriginProblem(req("POST", { "Sec-Fetch-Site": "same-origin", Origin: "https://goop.test" }), origin)).toBeNull();
+  expect(loginOriginProblem(req("POST", { "Sec-Fetch-Site": "same-origin", Origin: "https://gunk.test" }), origin)).toBeNull();
 });
 
 test("PUBLIC_ORIGIN overrides the request URL's origin; unset or blank derives it", () => {
@@ -62,14 +62,14 @@ test("PUBLIC_ORIGIN overrides the request URL's origin; unset or blank derives i
   expect(publicOrigin(undefined, behindProxy)).toBe("http://127.0.0.1:8080");
   expect(publicOrigin("", behindProxy)).toBe("http://127.0.0.1:8080");
   expect(publicOrigin("  ", behindProxy)).toBe("http://127.0.0.1:8080");
-  expect(publicOrigin("https://goop.page", behindProxy)).toBe("https://goop.page");
-  expect(publicOrigin("https://Goop.Page/", behindProxy)).toBe("https://goop.page");
-  expect(publicOrigin("http://goop.lan:8080", behindProxy)).toBe("http://goop.lan:8080");
-  for (const bad of ["goop.page", "ftp://goop.page", "https://goop.page/app", "javascript:alert(1)"]) {
+  expect(publicOrigin("https://gunk.work", behindProxy)).toBe("https://gunk.work");
+  expect(publicOrigin("https://Gunk.Work/", behindProxy)).toBe("https://gunk.work");
+  expect(publicOrigin("http://gunk.lan:8080", behindProxy)).toBe("http://gunk.lan:8080");
+  for (const bad of ["gunk.work", "ftp://gunk.work", "https://gunk.work/app", "javascript:alert(1)"]) {
     expect(() => publicOrigin(bad, behindProxy)).toThrow("PUBLIC_ORIGIN");
   }
-  expect(isHttps("https://goop.page")).toBe(true);
-  expect(isHttps("http://goop.page")).toBe(false);
+  expect(isHttps("https://gunk.work")).toBe(true);
+  expect(isHttps("http://gunk.work")).toBe(false);
 });
 
 test("rate limiter: 5 per window per key", () => {
@@ -165,12 +165,12 @@ test("guest actors are keyed, per item and per client", async () => {
 
 test("attribution takes well-formed harness and thread headers", () => {
   expect(attribution("owner", req("GET", {}), "web")).toEqual({ actor: "owner", harness: "web" });
-  expect(attribution("token:x", req("GET", { "Goop-Harness": "cli", "Goop-Thread": "t-1" }))).toEqual({
+  expect(attribution("token:x", req("GET", { "Gunk-Harness": "cli", "Gunk-Thread": "t-1" }))).toEqual({
     actor: "token:x",
     harness: "cli",
     thread: "t-1",
   });
-  expect(attribution("token:x", req("GET", { "Goop-Harness": "has space" }))).toEqual({ actor: "token:x" });
+  expect(attribution("token:x", req("GET", { "Gunk-Harness": "has space" }))).toEqual({ actor: "token:x" });
 });
 
 function fakeIndex(records: Map<string, ApiTokenRecord>) {
@@ -205,9 +205,9 @@ test("bearer: bootstrap is admin, unknown is null, known tokens are cached for 6
   };
   const { index, calls } = fakeIndex(new Map([[await hashApiToken(token), rec]]));
   const waits: Promise<unknown>[] = [];
-  const deps = { bootstrapToken: "gp_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };
+  const deps = { bootstrapToken: "gk_dev_boot", index: () => index, waitUntil: (p: Promise<unknown>) => void waits.push(p) };
 
-  expect(await v.verify("gp_dev_boot", deps)).toEqual({ via: "bootstrap" });
+  expect(await v.verify("gk_dev_boot", deps)).toEqual({ via: "bootstrap" });
   expect(await v.verify("nope", deps)).toBeNull();
   expect(calls.verify).toBe(0);
 

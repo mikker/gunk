@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { LEGACY_VERSIONS, MODERN_VERSION } from "./mcp";
 import { INSTRUCTIONS, TOOLS } from "./mcp-tools";
 
-const ORIGIN = "https://goop.test";
+const ORIGIN = "https://gunk.test";
 const ADMIN = env.BOOTSTRAP_TOKEN;
 
 type RpcResponse = {
@@ -112,7 +112,7 @@ describe("transport", () => {
 
   it("needs a valid bearer token", async () => {
     const init = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-    for (const token of [null, "gp_nope", "tk_bogus"]) {
+    for (const token of [null, "gk_nope", "tk_bogus"]) {
       const r = await post(init, {}, token);
       expect(r.status).toBe(401);
       expect(r.headers.get("www-authenticate")).toContain("Bearer");
@@ -188,7 +188,7 @@ describe("legacy era (initialize handshake)", () => {
     expect(body.id).toBe(1);
     expect(body.result!.protocolVersion).toBe("2025-06-18");
     expect(body.result!.capabilities).toEqual({ tools: { listChanged: false } });
-    expect(body.result!.serverInfo).toMatchObject({ name: "goop" });
+    expect(body.result!.serverInfo).toMatchObject({ name: "gunk" });
     expect(body.result!.instructions).toContain("oldText");
   });
 
@@ -235,7 +235,7 @@ describe("modern era (2026-07-28, stateless)", () => {
       supportedVersions: [MODERN_VERSION, ...LEGACY_VERSIONS],
       capabilities: { tools: { listChanged: false } },
       cacheScope: "public",
-      _meta: { "io.modelcontextprotocol/serverInfo": { name: "goop" } },
+      _meta: { "io.modelcontextprotocol/serverInfo": { name: "gunk" } },
     });
     expect(typeof body.result!.ttlMs).toBe("number");
   });

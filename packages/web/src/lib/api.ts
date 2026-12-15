@@ -1,7 +1,7 @@
 // A small fetch wrapper for /api (PLAN §5.1, PLAN-AUTH §4.1). The session cookie
 // rides along; the browser sends Origin and Sec-Fetch-Site, which the server checks.
 
-import { linkRoot } from "@goop/shared";
+import { linkRoot } from "@gunk/shared";
 import type {
   ApiTokenRecord,
   AuthProviders,
@@ -38,7 +38,7 @@ import type {
   UsersResponse,
   UserStatus,
   UserSummary,
-} from "@goop/shared";
+} from "@gunk/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -59,7 +59,7 @@ export function setUnauthorizedHandler(f: () => void): void {
 type Init = { method?: string; json?: unknown; body?: BodyInit; headers?: Record<string, string> };
 
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
-  const headers: Record<string, string> = { "Goop-Harness": "web", ...init.headers };
+  const headers: Record<string, string> = { "Gunk-Harness": "web", ...init.headers };
   let body = init.body;
   if (init.json !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -226,7 +226,7 @@ export function uploadFile(id: string, path: string, file: Blob, onProgress?: (l
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", `${item(id)}/files/${encodePath(path)}`);
-    xhr.setRequestHeader("Goop-Harness", "web");
+    xhr.setRequestHeader("Gunk-Harness", "web");
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : file.size);
     xhr.onerror = () => reject(new ApiError(0, "network", "Upload failed. Check your connection."));

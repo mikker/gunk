@@ -1,7 +1,7 @@
 // The item page (PLAN §6.3): a document (title, stamp, editor) under a thin bar
 // of breadcrumbs and actions; the preview and data pane, files, share, history.
 
-import type { FileEntry, OwnerItemMeta, ResolvedAccess } from "@goop/shared";
+import type { FileEntry, OwnerItemMeta, ResolvedAccess } from "@gunk/shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { canEditMeta } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
@@ -30,7 +30,7 @@ type Pop = "share" | "details" | null;
 type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
 // The side pane (Preview, Data) starts hidden; showing it sticks, per browser.
-const SIDE_KEY = "goop.sidePane";
+const SIDE_KEY = "gunk.sidePane";
 function readSide(): boolean {
   try {
     return localStorage.getItem(SIDE_KEY) === "1";
@@ -115,9 +115,9 @@ export function ItemPage({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (meta) document.title = `${meta.title || "Untitled"} · Goop`;
+    if (meta) document.title = `${meta.title || "Untitled"} · Gunk`;
     return () => {
-      document.title = "Goop";
+      document.title = "Gunk";
     };
   }, [meta?.title]);
 
@@ -145,7 +145,7 @@ export function ItemPage({ id }: { id: string }) {
         <nav class="crumbs" aria-label="Breadcrumbs">
           <a class="crumb" href="/_/" onClick={(e) => linkClick(e, "/")}>
             <Logo size={15} />
-            <span class="crumb-home">Goop</span>
+            <span class="crumb-home">Gunk</span>
           </a>
           <Icon name="crumb" size={14} />
           <span class="crumb crumb-here" aria-current="page">

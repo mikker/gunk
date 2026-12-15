@@ -3,7 +3,7 @@
 // switcher, what the share dialog offers. One store: signing in, out, or a 401
 // anywhere all go through setMe.
 
-import type { AuthProviders, SessionResponse, SessionTeam, TeamRole, TokenScope, UserRecord } from "@goop/shared";
+import type { AuthProviders, SessionResponse, SessionTeam, TeamRole, TokenScope, UserRecord } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api, ApiError } from "./api";
 

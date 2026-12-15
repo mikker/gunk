@@ -33,7 +33,7 @@ import {
   type UserRecord,
   type UserRole,
   type UserStatus,
-} from "@goop/shared";
+} from "@gunk/shared";
 
 type Sql = SqlStorage;
 type Value = string | number | null;

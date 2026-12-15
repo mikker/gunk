@@ -5,9 +5,9 @@
 //
 // Gated on the server: until the users & teams routes land, GET
 // /api/auth/providers answers 501 and every test here is skipped (with a note
-// on stderr). GOOP_E2E_AUTH=1 turns that skip into a failure, for runs that
+// on stderr). GUNK_E2E_AUTH=1 turns that skip into a failure, for runs that
 // must exercise them. The GitHub tests also need the fake GitHub that run.ts
-// starts (GOOP_E2E_GITHUB) and a server with GitHub configured.
+// starts (GUNK_E2E_GITHUB) and a server with GitHub configured.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -38,13 +38,13 @@ const server: Server = await useServer();
 const base = server.base;
 const providers = await authProviders(base);
 const LANDED = providers.status === 200;
-const GITHUB_URL = process.env.GOOP_E2E_GITHUB;
+const GITHUB_URL = process.env.GUNK_E2E_GITHUB;
 const GITHUB = LANDED && !!GITHUB_URL && providers.body?.github === true;
 
 if (!LANDED) {
   console.warn(
     `auth.e2e: SKIPPED: GET /api/auth/providers -> ${providers.status}; users & teams aren't on this server yet (PLAN-AUTH Wave 1 Lane A).` +
-      " Set GOOP_E2E_AUTH=1 to fail instead.",
+      " Set GUNK_E2E_AUTH=1 to fail instead.",
   );
 } else if (!GITHUB) {
   console.warn(`auth.e2e: GitHub tests SKIPPED: ${GITHUB_URL ? "the server reports github: false" : "no fake GitHub (run through run.ts)"}.`);
@@ -54,7 +54,7 @@ afterAll(async () => {
   await server.stop();
 });
 
-test.skipIf(process.env.GOOP_E2E_AUTH !== "1")("users & teams are live on this server (GOOP_E2E_AUTH=1)", () => {
+test.skipIf(process.env.GUNK_E2E_AUTH !== "1")("users & teams are live on this server (GUNK_E2E_AUTH=1)", () => {
   expect(providers.status).toBe(200);
 });
 
@@ -158,7 +158,7 @@ describe.skipIf(!LANDED)("invite, register, log in", () => {
       body: JSON.stringify({ password: SECRETS.OWNER_PASSWORD }),
     });
     expect(legacy.status).toBe(200);
-    const cookie = legacy.headers.getSetCookie().find((c) => c.startsWith("goop_session="))!.split(";")[0]!;
+    const cookie = legacy.headers.getSetCookie().find((c) => c.startsWith("gunk_session="))!.split(";")[0]!;
     const me = await new Session(base, cookie).whoami();
     expect(me).toMatchObject({ authenticated: true, admin: true, user: { id: "usr_owner" } });
   });
@@ -307,12 +307,12 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
     expect(await status(svc, "POST", "/api/items", { title: "x" })).toBe(401);
   }, 30_000);
 
-  test("`goop push` and `goop new --template` with a team token: done, without an owner link", async () => {
+  test("`gunk push` and `gunk new --template` with a team token: done, without an owner link", async () => {
     const svc = await alice.session.token("rw", { teamId: design.id });
-    const work = await mkdtemp(join(tmpdir(), "goop-team-push-"));
+    const work = await mkdtemp(join(tmpdir(), "gunk-team-push-"));
     const cli = join(import.meta.dir, "../../packages/cli/src/main.ts");
-    const env = { ...process.env, GOOP_CONFIG: join(work, "config.json"), GOOP_NO_UPDATE_NOTICE: "1", GOOP_URL: base, GOOP_TOKEN: svc.token };
-    const goop = async (args: string[]) => {
+    const env = { ...process.env, GUNK_CONFIG: join(work, "config.json"), GUNK_NO_UPDATE_NOTICE: "1", GUNK_URL: base, GUNK_TOKEN: svc.token };
+    const gunk = async (args: string[]) => {
       const p = Bun.spawn(["bun", cli, ...args], { env, stdout: "pipe", stderr: "pipe" });
       const timer = setTimeout(() => p.kill(9), 30_000);
       const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
@@ -321,15 +321,15 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
     };
     try {
       await Bun.write(join(work, "site", "index.html"), "<!doctype html><title>bot</title>");
-      const pushed = await goop(["push", join(work, "site"), "--json"]);
+      const pushed = await gunk(["push", join(work, "site"), "--json"]);
       expect(pushed.code, pushed.err).toBe(0);
       const p = JSON.parse(pushed.out);
       expect(p).toMatchObject({ created: true, ownerUrl: null, item: { ownerId: null, teamId: design.id } });
-      const human = await goop(["push", join(work, "site"), "--id", p.id]);
+      const human = await gunk(["push", join(work, "site"), "--id", p.id]);
       expect(human.code, human.err).toBe(0);
       expect(human.out).toContain(p.id);
       expect(human.out).not.toContain("open:");
-      const made = await goop(["new", "--template", "canvas", `bot canvas ${R}`, "--json"]);
+      const made = await gunk(["new", "--template", "canvas", `bot canvas ${R}`, "--json"]);
       expect(made.code, made.err).toBe(0);
       expect(JSON.parse(made.out)).toMatchObject({ template: "canvas", ownerUrl: null, item: { teamId: design.id } });
     } finally {
@@ -559,16 +559,16 @@ describe.skipIf(!LANDED)("the device flow", () => {
     expect(r).toBe("denied");
   });
 
-  test("`goop login` with no token: prints the code, waits for approval, saves the token; then whoami, teams, new --team, ls --team", async () => {
-    const work = await mkdtemp(join(tmpdir(), "goop-auth-cli-"));
+  test("`gunk login` with no token: prints the code, waits for approval, saves the token; then whoami, teams, new --team, ls --team", async () => {
+    const work = await mkdtemp(join(tmpdir(), "gunk-auth-cli-"));
     const cli = join(import.meta.dir, "../../packages/cli/src/main.ts");
-    const env = { ...process.env, GOOP_CONFIG: join(work, "config.json"), GOOP_NO_UPDATE_NOTICE: "1", GOOP_URL: "", GOOP_TOKEN: "" };
-    const goop = async (args: string[]) => {
+    const env = { ...process.env, GUNK_CONFIG: join(work, "config.json"), GUNK_NO_UPDATE_NOTICE: "1", GUNK_URL: "", GUNK_TOKEN: "" };
+    const gunk = async (args: string[]) => {
       const p = Bun.spawn(["bun", cli, ...args], { env, stdout: "pipe", stderr: "pipe" });
       const timer = setTimeout(() => p.kill(9), 30_000);
       const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
       clearTimeout(timer);
-      if (code !== 0) throw new Error(`goop ${args.join(" ")} -> ${code}\n${err}\n${out}`);
+      if (code !== 0) throw new Error(`gunk ${args.join(" ")} -> ${code}\n${err}\n${out}`);
       return JSON.parse(out);
     };
     try {
@@ -580,7 +580,7 @@ describe.skipIf(!LANDED)("the device flow", () => {
       let userCode: string | null = null;
       while (!userCode) {
         const { value, done } = await reader.read();
-        if (done) throw new Error(`goop login ended before printing a code:\n${err}`);
+        if (done) throw new Error(`gunk login ended before printing a code:\n${err}`);
         err += dec.decode(value);
         userCode = /code ([A-Z]{4}-[A-Z]{4})/.exec(err)?.[1] ?? null;
       }
@@ -592,15 +592,15 @@ describe.skipIf(!LANDED)("the device flow", () => {
       expect(code).toBe(0);
       expect(JSON.parse(out)).toMatchObject({ method: "device", user: { id: alice.id }, default: true });
 
-      expect(await goop(["whoami", "--json"])).toMatchObject({ user: { id: alice.id }, admin: false });
-      const teams = await goop(["teams", "--json"]);
+      expect(await gunk(["whoami", "--json"])).toMatchObject({ user: { id: alice.id }, admin: false });
+      const teams = await gunk(["teams", "--json"]);
       expect(teams.teams.map((t: { slug: string }) => t.slug)).toContain(design.slug);
-      const made = await goop(["new", `cli team ${R}`, "--team", design.slug, "--team-access", "read", "--json"]);
+      const made = await gunk(["new", `cli team ${R}`, "--team", design.slug, "--team-access", "read", "--json"]);
       expect(made.item).toMatchObject({ teamId: design.id, teamAccess: "read", ownerId: alice.id });
       const listed = await until(async () => {
-        const r = await goop(["ls", "--team", design.slug, "--json"]);
+        const r = await gunk(["ls", "--team", design.slug, "--json"]);
         return r.items.some((i: { id: string }) => i.id === made.item.id) ? r : null;
-      }, 10_000, "goop ls --team to show the new item");
+      }, 10_000, "gunk ls --team to show the new item");
       expect(listed.items.every((i: { teamId: string }) => i.teamId === design.id)).toBe(true);
     } finally {
       await rm(work, { recursive: true, force: true });

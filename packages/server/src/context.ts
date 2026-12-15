@@ -8,8 +8,8 @@ import {
   type ItemDORpc,
   type RpcError,
   type SigningKey,
-  GoopError,
-} from "@goop/shared";
+  GunkError,
+} from "@gunk/shared";
 import {
   createLoginGate,
   createRateLimiter,
@@ -119,10 +119,10 @@ export function json(value: unknown, status = 200, headers?: Record<string, stri
   });
 }
 
-/** Unwraps an RpcResult, throwing its error as a GoopError. */
+/** Unwraps an RpcResult, throwing its error as a GunkError. */
 export function unwrap<T>(r: { ok: true; value: T } | { ok: false; error: RpcError }): T {
   if (r.ok) return r.value;
-  throw new GoopError(r.error.code, r.error.message, r.error.details);
+  throw new GunkError(r.error.code, r.error.message, r.error.details);
 }
 
 /** Largest JSON request body the control API reads by default (body 5 MB + data 2 MB + envelope). */
@@ -134,14 +134,14 @@ const MAX_JSON_BODY = maxJsonBodyBytes(LIMITS);
  */
 export async function readJsonObject(request: Request, max = MAX_JSON_BODY): Promise<Record<string, unknown>> {
   const text = await readCappedText(request, max);
-  if (text === null) throw new GoopError("too_large", "request body too large");
+  if (text === null) throw new GunkError("too_large", "request body too large");
   if (text.trim() === "") return {};
   let v: unknown;
   try {
     v = JSON.parse(text);
   } catch {
-    throw new GoopError("bad_request", "body must be JSON");
+    throw new GunkError("bad_request", "body must be JSON");
   }
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new GoopError("bad_request", "body must be a JSON object");
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new GunkError("bad_request", "body must be a JSON object");
   return v as Record<string, unknown>;
 }

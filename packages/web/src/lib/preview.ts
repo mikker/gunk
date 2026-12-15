@@ -4,7 +4,7 @@
 // load through, so a card that re-mounts (a filter, a search) doesn't mint
 // another.
 
-import type { OpenResponse } from "@goop/shared";
+import type { OpenResponse } from "@gunk/shared";
 
 /** The size an app is laid out at before it's scaled into the card. */
 export const FRAME_W = 960;

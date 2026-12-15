@@ -1,8 +1,8 @@
-// Approve a CLI login (PLAN-AUTH §2.6): `goop login` prints a code and opens
+// Approve a CLI login (PLAN-AUTH §2.6): `gunk login` prints a code and opens
 // `/_/device?code=BCDF-GHJK`. Approving mints a token for the signed-in user
 // that the CLI picks up on its next poll.
 
-import { type DevicePeek, normalizeUserCode } from "@goop/shared";
+import { type DevicePeek, normalizeUserCode } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api, ApiError } from "../lib/api";
 import { useMe } from "../lib/me";
@@ -14,7 +14,7 @@ type Done = { approved: boolean; clientName: string };
 
 function approveError(e: unknown): string {
   if (e instanceof ApiError && e.code === "not_found") return "No login is waiting for this code. Check it against your terminal.";
-  if (e instanceof ApiError && e.code === "gone") return "This code has expired. Run goop login again.";
+  if (e instanceof ApiError && e.code === "gone") return "This code has expired. Run gunk login again.";
   return e instanceof Error ? e.message : String(e);
 }
 

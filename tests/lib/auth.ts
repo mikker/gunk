@@ -107,7 +107,7 @@ export function loginResponse(base: string, email: string | undefined, password:
 
 export async function login(base: string, email: string, password: string): Promise<Session> {
   const res = await loginResponse(base, email, password);
-  const cookie = cookieFrom(res, "goop_session");
+  const cookie = cookieFrom(res, "gunk_session");
   if (res.status !== 200 || !cookie) throw new Error(`login ${email} -> ${res.status}: ${await res.text()}`);
   return new Session(base, cookie);
 }
@@ -123,7 +123,7 @@ export function registerResponse(base: string, body: { invite: string; name?: st
 
 export async function register(base: string, body: { invite: string; name?: string; email?: string; password: string }): Promise<Session> {
   const res = await registerResponse(base, body);
-  const cookie = cookieFrom(res, "goop_session");
+  const cookie = cookieFrom(res, "gunk_session");
   if (res.status !== 200 || !cookie) throw new Error(`register ${body.email ?? ""} -> ${res.status}: ${await res.text()}`);
   return new Session(base, cookie);
 }
@@ -181,8 +181,8 @@ export async function githubFlow(
     signal: AbortSignal.timeout(15_000),
   });
   if (start.status !== 302) throw new Error(`GET /api/auth/github -> ${start.status}: ${await start.text()}`);
-  const oauth = cookieFrom(start, "goop_oauth");
-  if (!oauth) throw new Error("GET /api/auth/github set no goop_oauth cookie");
+  const oauth = cookieFrom(start, "gunk_oauth");
+  if (!oauth) throw new Error("GET /api/auth/github set no gunk_oauth cookie");
   const authorize = new URL(start.headers.get("location")!);
   if (login) authorize.searchParams.set("login", login);
   const atGithub = await fetch(authorize, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
@@ -192,6 +192,6 @@ export async function githubFlow(
   const cookies = [oauth, ...(opts.cookie ? [opts.cookie] : [])].join("; ");
   const done = await fetch(callback, { redirect: "manual", headers: { Cookie: cookies, ...clientIpHeaders() }, signal: AbortSignal.timeout(15_000) });
   if (done.status !== 302) throw new Error(`callback -> ${done.status}: ${await done.text()}`);
-  const session = cookieFrom(done, "goop_session");
+  const session = cookieFrom(done, "gunk_session");
   return { location: done.headers.get("location")!, session: session ? new Session(base, session) : null };
 }

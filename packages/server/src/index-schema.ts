@@ -17,7 +17,7 @@
 // on every wake. The version is kept in `schema_info` (workerd refuses
 // `PRAGMA user_version`).
 
-import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@goop/shared";
+import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
 export const INDEX_SCHEMA_VERSION = 3;
 

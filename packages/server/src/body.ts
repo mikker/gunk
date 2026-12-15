@@ -6,7 +6,7 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import diff from "fast-diff";
 import * as Y from "yjs";
-import type { TextDelta } from "@goop/shared";
+import type { TextDelta } from "@gunk/shared";
 
 export const BODY_KEY = "body";
 

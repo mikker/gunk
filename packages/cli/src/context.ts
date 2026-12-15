@@ -1,6 +1,6 @@
 // What every command gets: parsed args, output helpers, config and a client.
 
-import type { CapabilityRole, FileEntry, ItemResponse, OpenResponse, OwnerItemMeta } from "@goop/shared";
+import type { CapabilityRole, FileEntry, ItemResponse, OpenResponse, OwnerItemMeta } from "@gunk/shared";
 import { bool, type FlagSpec, type ParsedArgs, str } from "./args";
 import { ApiError, attributionHeaders, Client, itemPath } from "./client";
 import { configPath, type Env, loadConfig, type Resolved, resolveServer } from "./config";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { INDEX_EXCERPT_CHARS } from "@goop/shared";
+import { INDEX_EXCERPT_CHARS } from "@gunk/shared";
 import { excerpt } from "./excerpt";
 
 describe("excerpt", () => {

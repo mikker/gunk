@@ -1,6 +1,6 @@
 // Pure helpers for the sign-in pages (Login, Invite).
 
-import { LIMITS } from "@goop/shared";
+import { LIMITS } from "@gunk/shared";
 
 /** Where "Continue with GitHub" goes: a top-level navigation, so the trusted CSP is untouched. */
 export function githubUrl(opts: { returnTo: string; mode?: "login" | "link"; invite?: string }): string {

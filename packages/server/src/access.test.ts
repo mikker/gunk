@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { LEGACY_OWNER_ID, type Grant, type ItemMeta, type TokenScope } from "@goop/shared";
+import { LEGACY_OWNER_ID, type Grant, type ItemMeta, type TokenScope } from "@gunk/shared";
 import { accessForBasis, resolveGrant, userAccess, type LinkSecrets } from "./access";
 
 const FAR = Date.now() + 3_600_000; // a cap expiry; access.ts never reads it

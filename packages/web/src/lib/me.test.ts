@@ -1,4 +1,4 @@
-import type { SessionInfo, UserRecord } from "@goop/shared";
+import type { SessionInfo, UserRecord } from "@gunk/shared";
 import { expect, test } from "bun:test";
 import { toMe } from "./me";
 

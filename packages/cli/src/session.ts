@@ -1,6 +1,6 @@
 // GET /api/session (PLAN-AUTH §4.1) and GET /api/teams, as the CLI reads them.
 
-import type { SessionInfo, SessionResponse, TeamRecord, TeamsResponse, TokenScope } from "@goop/shared";
+import type { SessionInfo, SessionResponse, TeamRecord, TeamsResponse, TokenScope } from "@gunk/shared";
 import type { Client } from "./client";
 
 /**

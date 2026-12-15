@@ -1,7 +1,7 @@
 // The body excerpt in each index row (IndexRow.excerpt): the opening of the
 // Markdown, for the dashboard's cards. Pure.
 
-import { INDEX_EXCERPT_CHARS } from "@goop/shared";
+import { INDEX_EXCERPT_CHARS } from "@gunk/shared";
 
 /**
  * The body's opening, at most `max` UTF-16 units, as Markdown. Skips leading

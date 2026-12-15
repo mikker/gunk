@@ -42,7 +42,7 @@ function load(pathname: string, protocol = "https:", fetchImpl?: Fetch) {
     },
   };
   const win: Record<string, unknown> = Object.create(throwing);
-  const location = { pathname, protocol, host: "goop.test" };
+  const location = { pathname, protocol, host: "gunk.test" };
   const timers: (() => void)[] = [];
   const fetches: string[] = [];
   new Function("window", "location", "WebSocket", "fetch", "setTimeout", "console", SDK_SOURCE)(
@@ -56,7 +56,7 @@ function load(pathname: string, protocol = "https:", fetchImpl?: Fetch) {
     (fn: () => void) => timers.push(fn),
     console,
   );
-  return { win, timers, fetches, goop: win.goop as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any -- the SDK's untyped global
+  return { win, timers, fetches, gunk: win.gunk as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any -- the SDK's untyped global
 }
 
 test("the SDK is small", () => {
@@ -64,11 +64,11 @@ test("the SDK is small", () => {
 });
 
 test("finds the root from the first two segments and builds absolute URLs", () => {
-  const { goop } = load("/c/abc.def/sub/page.html");
-  expect(goop.root).toBe("/c/abc.def");
-  expect(goop.url("_data")).toBe("https://goop.test/c/abc.def/_data");
-  expect(goop.wsUrl("_ws")).toBe("wss://goop.test/c/abc.def/_ws");
-  expect(load("/s/tok/", "http:").goop.wsUrl("_yjs")).toBe("ws://goop.test/s/tok/_yjs");
+  const { gunk } = load("/c/abc.def/sub/page.html");
+  expect(gunk.root).toBe("/c/abc.def");
+  expect(gunk.url("_data")).toBe("https://gunk.test/c/abc.def/_data");
+  expect(gunk.wsUrl("_ws")).toBe("wss://gunk.test/c/abc.def/_ws");
+  expect(load("/s/tok/", "http:").gunk.wsUrl("_yjs")).toBe("ws://gunk.test/s/tok/_yjs");
 });
 
 test("installs an in-memory storage shim when storage throws", () => {
@@ -81,12 +81,12 @@ test("installs an in-memory storage shim when storage throws", () => {
 });
 
 test("data ops go over _ws, ack on commit, and subscribers see the local copy", async () => {
-  const { goop } = load("/s/tok/");
+  const { gunk } = load("/s/tok/");
   const seen: unknown[] = [];
-  goop.data.subscribe((d: unknown) => seen.push(structuredClone(d)));
+  gunk.data.subscribe((d: unknown) => seen.push(structuredClone(d)));
   const ws = FakeSocket.last!;
-  expect(ws.url).toBe("wss://goop.test/s/tok/_ws?subscribe=data,text,presence");
-  const p = goop.data.set("/todos/a", { done: false });
+  expect(ws.url).toBe("wss://gunk.test/s/tok/_ws?subscribe=data,text,presence");
+  const p = gunk.data.set("/todos/a", { done: false });
   ws.open();
   expect(ws.sent[0]).toEqual({ type: "op", id: "c1", op: "set", path: "/todos/a", value: { done: false } });
   ws.recv({ type: "hello", role: "edit", dataRev: 1, textRev: 0, data: { todos: {} }, text: "hi", peers: [] });
@@ -97,13 +97,13 @@ test("data ops go over _ws, ack on commit, and subscribers see the local copy", 
   ws.recv({ type: "op", dataRev: 4, op: "push", path: "/log", value: 1, actor: "guest:1" });
   ws.recv({ type: "op", dataRev: 5, op: "del", path: "/todos/a", actor: "guest:1" });
   expect(seen).toEqual([{ todos: {} }, { todos: { a: { done: false } } }, { todos: { a: { done: true } } }, { todos: { a: { done: true } }, log: [1] }, { todos: {}, log: [1] }]);
-  expect(goop.role).toBe("edit");
+  expect(gunk.role).toBe("edit");
 });
 
 test("ops from peers can't pollute Object.prototype; such keys stay plain data", () => {
-  const { goop } = load("/s/tok/");
+  const { gunk } = load("/s/tok/");
   let last: unknown;
-  goop.data.subscribe((d: unknown) => (last = d));
+  gunk.data.subscribe((d: unknown) => (last = d));
   const ws = FakeSocket.last!;
   ws.open();
   ws.recv({ type: "hello", role: "view", dataRev: 0, textRev: 0, data: {}, text: "", peers: [] });
@@ -133,20 +133,20 @@ test("ops from peers can't pollute Object.prototype; such keys stay plain data",
 });
 
 test("errors reject, text deltas apply, presence re-sends after reconnect", async () => {
-  const { goop, timers } = load("/s/tok/");
+  const { gunk, timers } = load("/s/tok/");
   const texts: string[] = [];
-  goop.text.subscribe((t: string) => texts.push(t));
+  gunk.text.subscribe((t: string) => texts.push(t));
   const ws = FakeSocket.last!;
   ws.open();
   ws.recv({ type: "hello", role: "view", dataRev: 0, textRev: 1, data: null, text: "hello world", peers: [] });
   ws.recv({ type: "text_delta", textRev: 2, delta: [{ retain: 6 }, { delete: 5 }, { insert: "there" }], actor: "owner" });
   expect(texts).toEqual(["hello world", "hello there"]);
 
-  const p = goop.data.del("/x");
+  const p = gunk.data.del("/x");
   ws.recv({ type: "error", id: "c1", code: "read_only", message: "nope" });
   await expect(p).rejects.toMatchObject({ code: "read_only" });
 
-  goop.presence.set({ name: "M" });
+  gunk.presence.set({ name: "M" });
   ws.onclose?.({ code: 1006 });
   expect(timers.length).toBe(1);
   timers[0]!();
@@ -157,24 +157,24 @@ test("errors reject, text deltas apply, presence re-sends after reconnect", asyn
 });
 
 test("does not reconnect after the item is revoked or deleted", () => {
-  const { goop, timers } = load("/s/tok/");
-  goop.presence.subscribe(() => {});
+  const { gunk, timers } = load("/s/tok/");
+  gunk.presence.subscribe(() => {});
   FakeSocket.last!.open();
   FakeSocket.last!.onclose?.({ code: 4003 });
   expect(timers.length).toBe(0);
 });
 
 test("data.get fetches over HTTP", async () => {
-  const { goop, fetches } = load("/c/cap/");
-  expect(await goop.data.get("todos")).toEqual({ ok: 1 });
-  expect(fetches).toEqual(["https://goop.test/c/cap/_data/todos"]);
+  const { gunk, fetches } = load("/c/cap/");
+  expect(await gunk.data.get("todos")).toEqual({ ok: 1 });
+  expect(fetches).toEqual(["https://gunk.test/c/cap/_data/todos"]);
 });
 
 const hello = { type: "hello", role: "edit", dataRev: 1, textRev: 1, data: {}, text: "", peers: [] };
 
 test("a write rejected by a close is dropped, never sent on the next socket", async () => {
-  const { goop, timers } = load("/s/tok/");
-  const p = goop.data.set("/a", 1);
+  const { gunk, timers } = load("/s/tok/");
+  const p = gunk.data.set("/a", 1);
   const ws = FakeSocket.last!;
   ws.onclose?.({ code: 1006 });
   await expect(p).rejects.toMatchObject({ code: "disconnected" });
@@ -185,7 +185,7 @@ test("a write rejected by a close is dropped, never sent on the next socket", as
   expect(ws2.sent).toEqual([]);
 
   // A sent but unacked write also rejects once, and a late ack for it is ignored.
-  const q = goop.data.set("/b", 2);
+  const q = gunk.data.set("/b", 2);
   expect(ws2.sent).toEqual([{ type: "op", id: "c2", op: "set", path: "/b", value: 2 }]);
   ws2.onclose?.({ code: 1006 });
   await expect(q).rejects.toMatchObject({ code: "disconnected" });
@@ -194,11 +194,11 @@ test("a write rejected by a close is dropped, never sent on the next socket", as
 
 test("reports status, and rejects writes at once after a final close", async () => {
   for (const [code, final] of [[4003, "revoked"], [4004, "gone"]] as const) {
-    const { goop, timers } = load("/s/tok/");
+    const { gunk, timers } = load("/s/tok/");
     const seen: string[] = [];
-    goop.on("status", (s: string) => seen.push(s));
-    expect(goop.status).toBeNull();
-    const inflight = goop.data.set("/a", 1);
+    gunk.on("status", (s: string) => seen.push(s));
+    expect(gunk.status).toBeNull();
+    const inflight = gunk.data.set("/a", 1);
     const ws = FakeSocket.last!;
     ws.open();
     ws.recv(hello);
@@ -208,28 +208,28 @@ test("reports status, and rejects writes at once after a final close", async () 
     const ws2 = FakeSocket.last!;
     ws2.open();
     ws2.recv(hello);
-    const unacked = goop.data.merge("/a", { b: 1 });
+    const unacked = gunk.data.merge("/a", { b: 1 });
     ws2.onclose?.({ code });
     await expect(unacked).rejects.toMatchObject({ code: final });
     expect(seen).toEqual(["connecting", "connected", "reconnecting", "connected", final]);
-    expect(goop.status).toBe(final);
+    expect(gunk.status).toBe(final);
 
     const before = FakeSocket.last;
-    await expect(goop.data.set("/b", 2)).rejects.toMatchObject({ code: final });
-    await expect(goop.text.patch("a", "b")).rejects.toMatchObject({ code: final });
-    await goop.presence.set({ name: "M" }); // fire-and-forget: resolves
+    await expect(gunk.data.set("/b", 2)).rejects.toMatchObject({ code: final });
+    await expect(gunk.text.patch("a", "b")).rejects.toMatchObject({ code: final });
+    await gunk.presence.set({ name: "M" }); // fire-and-forget: resolves
     expect(FakeSocket.last).toBe(before);
     expect(timers.length).toBe(1);
   }
 });
 
 test("merge, push and del take ifRev", () => {
-  const { goop } = load("/s/tok/");
+  const { gunk } = load("/s/tok/");
   const ws = FakeSocket.last ?? null;
-  goop.data.merge("/a", { x: 1 }, 3);
-  goop.data.push("/l", 1, 4);
-  goop.data.del("/a", 5);
-  goop.data.del("/b");
+  gunk.data.merge("/a", { x: 1 }, 3);
+  gunk.data.push("/l", 1, 4);
+  gunk.data.del("/a", 5);
+  gunk.data.del("/b");
   const s = FakeSocket.last!;
   expect(s).not.toBe(ws);
   s.open();
@@ -249,15 +249,15 @@ function deferred() {
 
 test("tooLarge: holds changes until the HTTP fetch lands, then applies only newer ones", async () => {
   const gets = new Map<string, ReturnType<typeof deferred>>();
-  const { goop } = load("/s/tok/", "https:", (u) => {
+  const { gunk } = load("/s/tok/", "https:", (u) => {
     const d = deferred();
     gets.set(u.slice(u.lastIndexOf("/") + 1), d);
     return d.promise;
   });
   const data: unknown[] = [];
   const text: string[] = [];
-  goop.data.subscribe((d: unknown, m: { dataRev: number }) => data.push([structuredClone(d), m.dataRev]));
-  goop.text.subscribe((t: string, m: { textRev: number }) => text.push(`${m.textRev}:${t}`));
+  gunk.data.subscribe((d: unknown, m: { dataRev: number }) => data.push([structuredClone(d), m.dataRev]));
+  gunk.text.subscribe((t: string, m: { textRev: number }) => text.push(`${m.textRev}:${t}`));
   const ws = FakeSocket.last!;
   ws.open();
   ws.recv({ ...hello, dataRev: 4, textRev: 7, data: null, text: null, tooLarge: { data: true, text: true } });
@@ -285,13 +285,13 @@ test("tooLarge: holds changes until the HTTP fetch lands, then applies only newe
 
 test("tooLarge: a fetch that lands after a reconnect is discarded", async () => {
   const gets: ReturnType<typeof deferred>[] = [];
-  const { goop, timers } = load("/s/tok/", "https:", () => {
+  const { gunk, timers } = load("/s/tok/", "https:", () => {
     const d = deferred();
     gets.push(d);
     return d.promise;
   });
   const data: unknown[] = [];
-  goop.data.subscribe((d: unknown) => data.push(d));
+  gunk.data.subscribe((d: unknown) => data.push(d));
   const ws = FakeSocket.last!;
   ws.open();
   ws.recv({ ...hello, data: null, tooLarge: { data: true } });
@@ -306,8 +306,8 @@ test("tooLarge: a fetch that lands after a reconnect is discarded", async () => 
 });
 
 test("tooLarge: a failed fetch closes the socket to start over", async () => {
-  const { goop } = load("/s/tok/", "https:", () => Promise.resolve(new Response("{}", { status: 500 })));
-  goop.data.subscribe(() => {});
+  const { gunk } = load("/s/tok/", "https:", () => Promise.resolve(new Response("{}", { status: 500 })));
+  gunk.data.subscribe(() => {});
   const ws = FakeSocket.last!;
   ws.open();
   const err = console.error;

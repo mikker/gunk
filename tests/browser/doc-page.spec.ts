@@ -2,12 +2,12 @@
 // serves the live editor, inside the artifact sandbox, synced over _ws with
 // other editors, the API and the owner's UI; the view link the static page.
 //
-// GOOP_E2E_SHOTS=<dir> saves screenshots of the editor, light and dark.
+// GUNK_E2E_SHOTS=<dir> saves screenshots of the editor, light and dark.
 
 import { expect, test, type Page } from "@playwright/test";
 import { api, base, logIn } from "./env";
 
-const SHOTS = process.env.GOOP_E2E_SHOTS;
+const SHOTS = process.env.GUNK_E2E_SHOTS;
 const BODY = "# Live doc\n\nHello from the seed.\n\n- one\n- two\n\nThe end.";
 
 let doc: { id: string; view: string; edit: string };

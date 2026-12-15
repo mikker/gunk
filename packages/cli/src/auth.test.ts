@@ -58,7 +58,7 @@ beforeEach(() => {
     [`GET /api/teams/${DESIGN.id}`]: () => ({ team: DESIGN, members: [] }),
     "GET /api/teams/nope": () => apiError(404, "not_found", "no such team"),
   });
-  env = { GOOP_URL: api.url, GOOP_TOKEN: "gp_test", GOOP_CONFIG: "/nonexistent/config.json" };
+  env = { GUNK_URL: api.url, GUNK_TOKEN: "gk_test", GUNK_CONFIG: "/nonexistent/config.json" };
 });
 afterEach(() => api.stop());
 
@@ -89,14 +89,14 @@ describe("whoami", () => {
     const r = await run(["whoami"], env);
     expect(r.code).toBe(1);
     expect(r.err).toContain("doesn't accept this token");
-    expect(r.err).toContain(`goop login ${api.url}`);
+    expect(r.err).toContain(`gunk login ${api.url}`);
   });
 });
 
 describe("login", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "goop-login-"));
+    dir = await mkdtemp(join(tmpdir(), "gunk-login-"));
   });
   afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -104,26 +104,26 @@ describe("login", () => {
     let polls = 0;
     api.on("POST /api/auth/device", () => ({ deviceCode: "dc_1", userCode: "BCDF-GHJK", verificationUrl: `${api.url}/_/device?code=BCDF-GHJK`, interval: 0, expiresIn: 600 }));
     api.on("POST /api/auth/device/token", () =>
-      ++polls < 3 ? apiError(400, "bad_request", "waiting", { reason: "authorization_pending" }) : { token: "gp_device", user: ADA },
+      ++polls < 3 ? apiError(400, "bad_request", "waiting", { reason: "authorization_pending" }) : { token: "gk_device", user: ADA },
     );
     const config = join(dir, "config.json");
-    const r = await run(["login", api.url, "--scope", "admin", "--json"], { GOOP_CONFIG: config });
+    const r = await run(["login", api.url, "--scope", "admin", "--json"], { GUNK_CONFIG: config });
     expect(r.code).toBe(0);
     expect(r.err).toContain("BCDF-GHJK");
     expect(r.err).toContain(`${api.url}/_/device?code=BCDF-GHJK`);
     expect(last("POST", "/api/auth/device")!.body).toEqual({ clientName: clientName(), scope: "admin" });
     expect(polls).toBe(3);
-    expect(last("GET", "/api/session")!.headers.get("authorization")).toBe("Bearer gp_device");
+    expect(last("GET", "/api/session")!.headers.get("authorization")).toBe("Bearer gk_device");
     expect(r.json).toMatchObject({ method: "device", user: { name: "Ada Lovelace" }, scope: "rw", default: true, tokenName: clientName() });
     const saved = await loadConfig(config);
-    expect(saved.servers[new URL(api.url).host]!.token).toBe("gp_device");
+    expect(saved.servers[new URL(api.url).host]!.token).toBe("gk_device");
   });
 
   test("device flow: a denial fails the login and saves nothing", async () => {
     api.on("POST /api/auth/device", () => ({ deviceCode: "d", userCode: "BCDF-GHJK", verificationUrl: `${api.url}/_/device`, interval: 0, expiresIn: 600 }));
     api.on("POST /api/auth/device/token", () => apiError(400, "bad_request", "denied", { reason: "denied" }));
     const config = join(dir, "config.json");
-    const r = await run(["login", api.url], { GOOP_CONFIG: config });
+    const r = await run(["login", api.url], { GUNK_CONFIG: config });
     expect(r.code).toBe(1);
     expect(r.err).toContain("denied in the browser");
     expect(await Bun.file(config).exists()).toBe(false);
@@ -131,16 +131,16 @@ describe("login", () => {
 
   test("a server without the device flow falls back to the owner password", async () => {
     api.on("POST /api/auth/device", () => apiError(501, "not_implemented", "later"));
-    const r = await run(["login", api.url], { GOOP_CONFIG: join(dir, "c.json") });
+    const r = await run(["login", api.url], { GUNK_CONFIG: join(dir, "c.json") });
     expect(r.err).toContain("no browser login");
     // No terminal here to ask on, so it stops with that.
     expect(r.err).toContain("no terminal");
   });
 
   test("--password-stdin --email logs in as that user and mints an rw token with the cookie", async () => {
-    api.on("POST /api/auth/login", () => new Response("{}", { headers: { "Set-Cookie": "goop_session=abc; HttpOnly; Path=/" } }));
-    api.on("POST /api/tokens", (c) => (c.headers.get("cookie") === "goop_session=abc" ? { token: "gp_pw", record: {} } : apiError(401, "unauthorized", "no")));
-    const r = await run(["login", api.url, "--password-stdin", "--email", "ada@example.com", "--json"], { GOOP_CONFIG: join(dir, "c.json") }, "hunter22hunter\n");
+    api.on("POST /api/auth/login", () => new Response("{}", { headers: { "Set-Cookie": "gunk_session=abc; HttpOnly; Path=/" } }));
+    api.on("POST /api/tokens", (c) => (c.headers.get("cookie") === "gunk_session=abc" ? { token: "gk_pw", record: {} } : apiError(401, "unauthorized", "no")));
+    const r = await run(["login", api.url, "--password-stdin", "--email", "ada@example.com", "--json"], { GUNK_CONFIG: join(dir, "c.json") }, "hunter22hunter\n");
     expect(r.code).toBe(0);
     expect(last("POST", "/api/auth/login")!.body).toEqual({ email: "ada@example.com", password: "hunter22hunter" });
     expect(last("POST", "/api/auth/login")!.headers.get("origin")).toBe(new URL(api.url).origin);
@@ -149,16 +149,16 @@ describe("login", () => {
     expect(api.calls.some((c) => c.path === "/api/auth/device")).toBe(false);
   });
 
-  test("GOOP_PASSWORD (no email) keeps the owner-password path and admin scope", async () => {
-    api.on("POST /api/session", (c) => new Response("{}", { headers: c.body.password === "pw" ? { "Set-Cookie": "goop_session=o; Path=/" } : {} }));
-    api.on("POST /api/tokens", () => ({ token: "gp_owner" }));
-    const r = await run(["login", api.url, "--json"], { GOOP_CONFIG: join(dir, "c.json"), GOOP_PASSWORD: "pw" });
+  test("GUNK_PASSWORD (no email) keeps the owner-password path and admin scope", async () => {
+    api.on("POST /api/session", (c) => new Response("{}", { headers: c.body.password === "pw" ? { "Set-Cookie": "gunk_session=o; Path=/" } : {} }));
+    api.on("POST /api/tokens", () => ({ token: "gk_owner" }));
+    const r = await run(["login", api.url, "--json"], { GUNK_CONFIG: join(dir, "c.json"), GUNK_PASSWORD: "pw" });
     expect(r.code).toBe(0);
     expect(last("POST", "/api/tokens")!.body).toMatchObject({ scope: "admin" });
   });
 
   test("flag checks", async () => {
-    const e = { GOOP_CONFIG: join(dir, "c.json") };
+    const e = { GUNK_CONFIG: join(dir, "c.json") };
     expect((await run(["login", api.url, "--scope", "root"], e)).err).toContain("--scope must be");
     expect((await run(["login", api.url, "--token", "x", "--email", "a@b.c"], e)).code).toBe(2);
   });
@@ -260,7 +260,7 @@ describe("tokens", () => {
   const TOK = { id: "tok_1", name: "ci", scope: "rw", actor: `user:${ADA.id}`, userId: ADA.id, teamId: null, createdBy: ADA.id, createdAt: "2026-01-01T00:00:00Z", expiresAt: null, lastUsedAt: null };
   beforeEach(() => {
     api.on("GET /api/tokens", () => ({ tokens: [TOK, { ...TOK, id: "tok_2", name: "bot", userId: null, teamId: DESIGN.id }] }));
-    api.on("POST /api/tokens", (c) => ({ token: "gp_secret", record: { ...TOK, id: "tok_3", ...c.body } }));
+    api.on("POST /api/tokens", (c) => ({ token: "gk_secret", record: { ...TOK, id: "tok_3", ...c.body } }));
     api.on("DELETE /api/tokens/tok_1", () => ({ deleted: true }));
     api.on("DELETE /api/tokens/tok_2", () => ({ deleted: true }));
   });
@@ -277,7 +277,7 @@ describe("tokens", () => {
     const r = await run(["tokens", "create", "bot", "--team", "design", "--scope", "ro", "--ttl", "90d"], env);
     expect(r.code).toBe(0);
     expect(last("POST", "/api/tokens")!.body).toEqual({ name: "bot", scope: "ro", teamId: DESIGN.id, ttl: "90d" });
-    expect(r.out.split("\n")[0]).toBe("gp_secret");
+    expect(r.out.split("\n")[0]).toBe("gk_secret");
     await run(["tokens", "create", "plain"], env);
     expect(last("POST", "/api/tokens")!.body).toEqual({ name: "plain" });
     expect((await run(["tokens", "create", "x", "--scope", "root"], env)).code).toBe(2);
@@ -308,7 +308,7 @@ describe("new, push, share, ls: --team and access flags", () => {
   test("the default team applies unless --team or --private says otherwise", async () => {
     const cfg = await tempConfig(api.url, { defaultTeam: "design" });
     try {
-      const e = { GOOP_CONFIG: cfg.path };
+      const e = { GUNK_CONFIG: cfg.path };
       await run(["new", "A"], e);
       expect(last("POST", "/api/items")!.body).toEqual({ title: "A", teamId: DESIGN.id });
       api.on("GET /api/teams/infra", () => ({ team: INFRA, members: [] }));
@@ -343,7 +343,7 @@ describe("new, push, share, ls: --team and access flags", () => {
   });
 
   test("push creates in a team; push --id changes access through share", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "goop-push-"));
+    const dir = await mkdtemp(join(tmpdir(), "gunk-push-"));
     try {
       await Bun.write(join(dir, "index.html"), "<h1>hi</h1>");
       api.on("PUT /api/items/01ITEM/files/index.html", () => ({ file: { path: "index.html" } }));
@@ -431,7 +431,7 @@ describe("config team", () => {
   test("sets, shows and unsets the default team of the server in use", async () => {
     const cfg = await tempConfig(api.url);
     try {
-      const e = { GOOP_CONFIG: cfg.path };
+      const e = { GUNK_CONFIG: cfg.path };
       const set = await run(["config", "team", "design"], e);
       expect(set.code).toBe(0);
       expect((await loadConfig(cfg.path)).servers.test!.defaultTeam).toBe("design");

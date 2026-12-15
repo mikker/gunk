@@ -1,7 +1,7 @@
 // Profile: name, email, password, GitHub, and logging out everywhere. Admins
 // also see the OWNER_PASSWORD banner while it's on (PLAN-AUTH §2.5).
 
-import { type AuthProviders, isValidEmail } from "@goop/shared";
+import { type AuthProviders, isValidEmail } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { githubUrl, passwordProblem } from "../lib/auth";

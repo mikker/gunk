@@ -1,6 +1,6 @@
 // Pure helpers for Settings (PLAN-AUTH §4.4).
 
-import { SLUG_MAX_LENGTH } from "@goop/shared";
+import { SLUG_MAX_LENGTH } from "@gunk/shared";
 import type { Me } from "./me";
 
 export type SectionId = "profile" | "tokens" | "teams" | "users" | "invites" | "org";

@@ -1,15 +1,15 @@
 #!/usr/bin/env bun
-// Deploys the server to Cloudflare Workers on a custom domain (default goop.page).
+// Deploys the server to Cloudflare Workers on a custom domain (default gunk.work).
 //
 //   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
-// Env: GOOP_DOMAIN, GOOP_SECONDARY_DOMAIN, GOOP_PUBLIC_ORIGIN, GOOP_SECRETS_FILE, and
+// Env: GUNK_DOMAIN, GUNK_SECONDARY_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
-// ~/.config/goop/cloudflare.env, or GOOP_CLOUDFLARE_ENV, when unset).
-// GOOP_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
+// ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
+// GUNK_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
 //
-// 1. Secrets: ~/.config/goop/<domain>.secrets; missing ones are
+// 1. Secrets: ~/.config/gunk/<domain>.secrets; missing ones are
 //    generated once, existing ones never change. `OWNER_PASSWORD=` (empty)
 //    turns the legacy owner password off and stays empty. GITHUB_CLIENT_SECRET
 //    (environment or the file) ships as a secret, GITHUB_CLIENT_ID,
@@ -28,7 +28,7 @@ import { join } from "node:path";
 import { buildWeb, cloudflareDomains, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun } = readTarget();
-const domains = cloudflareDomains(domain, origin, process.env.GOOP_SECONDARY_DOMAIN);
+const domains = cloudflareDomains(domain, origin, process.env.GUNK_SECONDARY_DOMAIN);
 
 const { accountId } = await loadCloudflareEnv();
 
@@ -57,7 +57,7 @@ for (const { bucket_name } of (base.r2_buckets ?? []) as { bucket_name: string }
 
 // Secrets go up with the version (JSON, so no $-expansion), from a private temp file. An empty
 // OWNER_PASSWORD is sent as "" (not left out), so a value from an earlier deploy doesn't linger.
-const tmp = await mkdtemp(join(tmpdir(), "goop-deploy-"));
+const tmp = await mkdtemp(join(tmpdir(), "gunk-deploy-"));
 try {
   const secretsJson = join(tmp, "secrets.json");
   await Bun.write(secretsJson, JSON.stringify(secrets));

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import type { FileEntry, OwnerItemMeta, ShareResponse } from "@goop/shared";
+import type { FileEntry, OwnerItemMeta, ShareResponse } from "@gunk/shared";
 import { ACCESS_FLAGS, ACCESS_HELP, createAccessInput, shareAccessInput } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
@@ -22,7 +22,7 @@ export const push: Command = {
     "--dry-run lists what would be uploaded and deleted, and changes nothing. A folder's index.html is served at the item's URL.\n" +
     "Skips .git, node_modules, .DS_Store, and symlinks that lead outside the folder.\n" +
     ACCESS_HELP +
-    "\nWith --id, --team/--team-access/--org-access change the item's sharing like `goop share` (the default team isn't used).",
+    "\nWith --id, --team/--team-access/--org-access change the item's sharing like `gunk share` (the default team isn't used).",
   flags: {
     ...ACCESS_FLAGS,
     private: { type: "boolean" },
@@ -49,7 +49,7 @@ export const push: Command = {
     const access = oneOf(ctx.args, ["none", "read", "write"] as const);
     const priv = bool(ctx.args, "private");
     if (priv && (access === "read" || access === "write")) throw new UsageError(`--private can't go with --${access}`);
-    if (priv && str(ctx.args, "id")) throw new UsageError("--private only applies when creating an item (use `goop share` to change one)");
+    if (priv && str(ctx.args, "id")) throw new UsageError("--private only applies when creating an item (use `gunk share` to change one)");
     const client = await ctx.client();
     const idArg = str(ctx.args, "id");
     const total = files.reduce((n, f) => n + f.size, 0);
@@ -132,7 +132,7 @@ export const push: Command = {
       ...deleted.map((p) => `deleted ${p}`),
       ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
       ...urlLines(urls),
-      ...(urls.viewUrl ? [] : ["(not shared: `goop share " + id + " --read` for a link)"]),
+      ...(urls.viewUrl ? [] : ["(not shared: `gunk share " + id + " --read` for a link)"]),
     ]);
   },
 };

@@ -20,7 +20,7 @@ import {
   type RpcResult,
   type ServerMessage,
   LEGACY_OWNER_ID,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { bodyText, decodeYMessage, encodeAwareness, encodeAwarenessFrame, encodeStep1, encodeStep2, encodeUpdate, decodeAwareness } from "./body";
 import type { ItemDO } from "./item-do";
 import { SCHEMA_VERSION } from "./store";
@@ -82,7 +82,7 @@ const capCaller = (role: "read" | "write", accessVersion: number, expiresAt = FA
 });
 
 function facade(stub: Stub, id: string, caller: Caller, target: ItemFetchTarget, init: RequestInit = {}, query = ""): Promise<Response> {
-  const req = new Request(`https://goop.test/s/x/_${target.kind}${query}`, init);
+  const req = new Request(`https://gunk.test/s/x/_${target.kind}${query}`, init);
   return stub.fetch(setItemFetchContext(req, { id, caller, target }));
 }
 
@@ -914,7 +914,7 @@ describe("review: access", () => {
     const openCap = async (expiresInMs: number) => {
       const e = Math.ceil((Date.now() + expiresInMs) / 1000);
       const cap = await signCapability(key, { i: id, r: "owner", v: m.accessVersion, e, u: LEGACY_OWNER_ID });
-      const req = new Request(`https://goop.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
+      const req = new Request(`https://gunk.test/c/${cap}/_ws`, { headers: { Upgrade: "websocket" } });
       const res = await stub.fetch(setItemFetchContext(req, { id, caller: capCaller("write", m.accessVersion, e * 1000), target: { kind: "ws" } }));
       expect(res.status).toBe(101);
       const ws = res.webSocket!;

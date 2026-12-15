@@ -1,4 +1,4 @@
-import type { TeamMember, TeamRecord } from "@goop/shared";
+import type { TeamMember, TeamRecord } from "@gunk/shared";
 import { bool, str, UsageError } from "../args";
 import { resolveTeam, resolveUser } from "../access";
 import type { Client } from "../client";
@@ -24,19 +24,19 @@ export const teams: Command = {
     const client = await ctx.client();
     switch (sub) {
       case "ls":
-        need(rest, 0, "goop teams [ls] [--all]");
+        need(rest, 0, "gunk teams [ls] [--all]");
         return list(ctx, client);
       case "create":
-        need(rest, 1, "goop teams create <slug> [--name <name>]");
+        need(rest, 1, "gunk teams create <slug> [--name <name>]");
         return create(ctx, client, rest[0]!);
       case "members":
-        need(rest, 1, "goop teams members <team>");
+        need(rest, 1, "gunk teams members <team>");
         return members(ctx, client, rest[0]!);
       case "add":
-        need(rest, 2, "goop teams add <team> <email> [--owner]");
+        need(rest, 2, "gunk teams add <team> <email> [--owner]");
         return add(ctx, client, rest[0]!, rest[1]!);
       case "rm":
-        need(rest, 2, "goop teams rm <team> <email>");
+        need(rest, 2, "gunk teams rm <team> <email>");
         return remove(ctx, client, rest[0]!, rest[1]!);
     }
   },
@@ -52,7 +52,7 @@ async function list(ctx: Ctx, client: Client): Promise<void> {
   const mine = new Map(session.authenticated ? session.teams.map((t) => [t.id, t.role]) : []);
   const teams = rows.map((t) => ({ ...t, role: mine.get(t.id) ?? null })).filter((t) => all || t.role !== null);
   ctx.result({ teams }, () => {
-    if (teams.length === 0) return all ? "No teams yet: `goop teams create <slug>`." : "You're in no teams. (`goop teams --all` lists every team.)";
+    if (teams.length === 0) return all ? "No teams yet: `gunk teams create <slug>`." : "You're in no teams. (`gunk teams --all` lists every team.)";
     return table(
       teams.map((t) => [t.slug, t.name, t.role ?? "", t.archivedAt ? "archived" : "", t.id]),
       ["SLUG", "NAME", "ROLE", "", "ID"],

@@ -16,9 +16,9 @@ import {
   type ResolvedAccess,
   type Role,
   type RpcResult,
-} from "@goop/shared";
+} from "@gunk/shared";
 
-export { RANK, userAccess, type UserRule } from "@goop/shared";
+export { RANK, userAccess, type UserRule } from "@gunk/shared";
 
 type UserGrant = Extract<Grant, { kind: "user" }>;
 

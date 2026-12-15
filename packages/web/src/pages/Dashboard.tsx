@@ -1,6 +1,6 @@
 // Dashboard feed: notes open the item; apps open live, with details beside the menu.
 
-import type { IndexRow, LinkAccess, ListRow } from "@goop/shared";
+import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
 import { Api, type CreateInput, linkUrl, type ListParams, openBest } from "../lib/api";
@@ -148,7 +148,7 @@ export function Dashboard() {
       <header class="dash-bar">
         <a class="brand" href="/_/" onClick={(e) => linkClick(e, "/")}>
           <Logo />
-          <span>Goop</span>
+          <span>Gunk</span>
         </a>
         <div class="spacer" />
         <label class="search">
@@ -180,7 +180,7 @@ export function Dashboard() {
       </header>
       {location.protocol === "http:" && (
         <p class="notice">
-          This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Goop.
+          This page is on plain HTTP, so the session cookie isn't Secure. Put a TLS proxy in front of Gunk.
         </p>
       )}
       <main class="dash-main">
@@ -223,7 +223,7 @@ export function Dashboard() {
         ) : visible.length === 0 ? (
           <div class="empty">
             <Logo size={40} />
-            <p>{filtered ? "Nothing matches." : "No goop yet. Make a note, or push something with the CLI."}</p>
+            <p>{filtered ? "Nothing matches." : "No gunk yet. Make a note, or push something with the CLI."}</p>
             {filtered ? (
               <Button onClick={clearFilters}>Clear filters</Button>
             ) : (

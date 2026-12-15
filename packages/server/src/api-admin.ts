@@ -22,7 +22,7 @@
 
 import {
   type ApiRoute,
-  GoopError,
+  GunkError,
   hashInviteSecret,
   type InviteRecord,
   isUserId,
@@ -35,7 +35,7 @@ import {
   type TeamRole,
   type TokenScope,
   type UserRole,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { type Ctx, indexStub, json, readJsonObject, unwrap } from "./context";
 import { expiresAtField, oneOf, optionalOneOf, parseTtlField, str, teamRefField } from "./fields";
 import { actsAsAdmin, type Authed, requireAdmin, requireUser } from "./principals";
@@ -76,7 +76,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
     }
     case "user.reset": {
       requireAdmin(p);
-      if (!isUserId(route.user)) throw new GoopError("not_found", "no such user");
+      if (!isUserId(route.user)) throw new GunkError("not_found", "no such user");
       return inviteResponse(c, {
         kind: "reset",
         email: null,
@@ -93,7 +93,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
     case "invites.list": {
       if (actsAsAdmin(p)) return json({ invites: await index.listInvites({}) });
       const owned = ownedTeams(p);
-      if (owned.length === 0) throw new GoopError("forbidden", "only admins and team owners can see invites");
+      if (owned.length === 0) throw new GunkError("forbidden", "only admins and team owners can see invites");
       const lists = await Promise.all(owned.map((teamId) => index.listInvites({ teamId })));
       return json({ invites: lists.flat() });
     }
@@ -106,17 +106,17 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const team = teamRef ? await liveTeam(c, teamRef) : null;
       const teamRole: TeamRole | null = team ? (optionalOneOf(b.teamRole, TEAM_ROLES, "teamRole") ?? "member") : null;
       if (!actsAsAdmin(p)) {
-        if (!team || p.teams[team.id] !== "owner") throw new GoopError("forbidden", "only admins, or team owners for their team, can invite");
-        if (role !== "member") throw new GoopError("forbidden", "only admins can invite admins");
+        if (!team || p.teams[team.id] !== "owner") throw new GunkError("forbidden", "only admins, or team owners for their team, can invite");
+        if (role !== "member") throw new GunkError("forbidden", "only admins can invite admins");
       }
       const ttlMs = parseTtlField(b.ttl, INVITE_MAX_TTL_MS) ?? LIMITS.inviteTtlMs;
       return inviteResponse(c, { kind: "join", email, userId: null, role, teamId: team?.id ?? null, teamRole, createdBy: uid, ttlMs });
     }
     case "invite.delete": {
       const inv = await index.getInvite(route.invite);
-      if (!inv) throw new GoopError("not_found", "no such invite");
+      if (!inv) throw new GunkError("not_found", "no such invite");
       if (!actsAsAdmin(p) && !(inv.teamId && p.teams[inv.teamId] === "owner")) {
-        throw new GoopError("forbidden", "only admins, or owners of the invite's team, can revoke it");
+        throw new GunkError("forbidden", "only admins, or owners of the invite's team, can revoke it");
       }
       return json(unwrap(await index.revokeInvite(route.invite)));
     }
@@ -128,7 +128,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const uid = requireUser(p);
       if (!actsAsAdmin(p)) {
         const settings = await index.getSettings();
-        if (!settings.membersCreateTeams) throw new GoopError("forbidden", "only admins can create teams");
+        if (!settings.membersCreateTeams) throw new GunkError("forbidden", "only admins can create teams");
       }
       const b = await readJsonObject(c.request);
       const team = unwrap(await index.createTeam({ slug: str(b.slug, "slug"), name: str(b.name ?? b.slug, "name"), ownerId: uid }));
@@ -145,7 +145,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       if (b.name !== undefined) patch.name = str(b.name, "name");
       if (b.slug !== undefined) patch.slug = str(b.slug, "slug");
       if (b.archived !== undefined) {
-        if (typeof b.archived !== "boolean") throw new GoopError("bad_request", "archived must be a boolean");
+        if (typeof b.archived !== "boolean") throw new GunkError("bad_request", "archived must be a boolean");
         patch.archived = b.archived;
       }
       const updated = unwrap(await index.updateTeam(team.id, patch));
@@ -194,15 +194,15 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
     case "tokens.create": {
       const uid = requireUser(p);
       const b = await readJsonObject(c.request);
-      if (typeof b.name !== "string") throw new GoopError("bad_request", "name is required");
+      if (typeof b.name !== "string") throw new GunkError("bad_request", "name is required");
       const scope: TokenScope = optionalOneOf(b.scope, TOKEN_SCOPES, "scope") ?? "rw";
       const teamRef = teamRefField(b);
       const team = teamRef ? await liveTeam(c, teamRef) : null;
       if (team) {
         requireTeamOwner(p, team.id);
-        if (scope === "admin") throw new GoopError("bad_request", "a team token can't have admin scope");
+        if (scope === "admin") throw new GunkError("bad_request", "a team token can't have admin scope");
       } else if (scope === "admin" && !actsAsAdmin(p)) {
-        throw new GoopError("forbidden", "only admins can create admin tokens");
+        throw new GunkError("forbidden", "only admins can create admin tokens");
       }
       const expiresAt = expiresAtField(b.ttl);
       const created = unwrap(
@@ -214,7 +214,7 @@ export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise
       const uid = requireUser(p);
       const record = await index.getToken(route.tokenId);
       const mine = record && (record.userId === uid || (record.teamId !== null && p.teams[record.teamId] === "owner"));
-      if (!record || (!mine && !actsAsAdmin(p))) throw new GoopError("not_found", "no such token");
+      if (!record || (!mine && !actsAsAdmin(p))) throw new GunkError("not_found", "no such token");
       const r = unwrap(await index.deleteToken(route.tokenId));
       c.state.tokens.forget(route.tokenId);
       return json(r);
@@ -231,7 +231,7 @@ function ownedTeams(p: Principal): string[] {
 function requireTeamOwner(p: Principal, teamId: string): void {
   if (actsAsAdmin(p)) return;
   if (p.uid !== null && p.teams[teamId] === "owner") return;
-  throw new GoopError("forbidden", "only the team's owners (or an admin) can do this");
+  throw new GunkError("forbidden", "only the team's owners (or an admin) can do this");
 }
 
 /** A team by ID or slug, archived or not. */
@@ -242,7 +242,7 @@ async function teamFor(c: Ctx, ref: string): Promise<TeamRecord> {
 /** A team by ID or slug that isn't archived (for creating things in it). */
 export async function liveTeam(c: Ctx, ref: string): Promise<TeamRecord> {
   const team = await teamFor(c, ref);
-  if (team.archivedAt) throw new GoopError("not_found", "no such team");
+  if (team.archivedAt) throw new GunkError("not_found", "no such team");
   return team;
 }
 

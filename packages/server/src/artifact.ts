@@ -18,10 +18,10 @@ import {
   type PublicItemMeta,
   userActor,
   setItemFetchContext,
-  GoopError,
+  GunkError,
   verifyCapability,
   verifyId,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { attribution, guestActor } from "./auth";
 import { type Ctx, itemStub } from "./context";
 import { serveObject } from "./files";
@@ -74,14 +74,14 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
   if (auth.kind === "cap") {
     const v = await verifyCapability(await c.key(), auth.cap);
     if (!v.ok) {
-      if (v.reason === "expired") throw new GoopError("forbidden", "This link expired. Open the item again from Goop.");
-      throw new GoopError("not_found", "Not found.");
+      if (v.reason === "expired") throw new GunkError("forbidden", "This link expired. Open the item again from Gunk.");
+      throw new GunkError("not_found", "Not found.");
     }
     const { i: id, r: role, v: accessVersion, u: uid, e } = v.payload;
     // The cap's opener writes as themself; ItemDO fills in their name from its people table.
     return { id, caller: { grant: { kind: "cap", uid, role, accessVersion, expiresAt: e * 1000 }, by: attribution(userActor(uid), c.request, "web") } };
   }
-  if (!(await verifyId(await c.key(), auth.id))) throw new GoopError("not_found", "Not found.");
+  if (!(await verifyId(await c.key(), auth.id))) throw new GunkError("not_found", "Not found.");
   const actor = await guestActor(c.env.SIGNING_KEY, auth.id, c.request);
   return { id: auth.id, caller: { grant: { kind: "link", secret: auth.secret }, by: attribution(actor, c.request) } };
 }

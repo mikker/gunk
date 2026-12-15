@@ -1,11 +1,11 @@
-// New items from @goop/templates. The list is tiny; a template's files load
+// New items from @gunk/templates. The list is tiny; a template's files load
 // only when one is used (its own chunk), so the dashboard stays small.
 
-import type { OwnerItemMeta } from "@goop/shared";
-import { createInput, loadTemplate } from "@goop/templates";
+import type { OwnerItemMeta } from "@gunk/shared";
+import { createInput, loadTemplate } from "@gunk/templates";
 import { Api, type CreateInput } from "./api";
 
-export { TEMPLATES, type TemplateInfo } from "@goop/templates";
+export { TEMPLATES, type TemplateInfo } from "@gunk/templates";
 
 /** Prefetches a template's chunk (on hover), so making one is quick. */
 export function preloadTemplate(name: string): void {

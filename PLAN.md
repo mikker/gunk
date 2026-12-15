@@ -1,8 +1,8 @@
-# Goop — Architecture & Implementation Plan (v2)
+# Gunk — Architecture & Implementation Plan (v2)
 
 > Sovereign, self-hosted, agent-first artifact & collaborative document store.
 > Runs on `celld` (single binary + any S3-compatible bucket) and deploys unchanged to Cloudflare Workers + Durable Objects + R2.
-> First deployment: **goop.page** (HTTPS).
+> First deployment: **gunk.work** (HTTPS).
 
 v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed in §0, so they aren't relitigated during the build.
 
@@ -31,7 +31,7 @@ v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed
   - a collaborative Markdown body (`Y.Text`);
   - free-form JSON `data`, so a dropped `index.html` todo app, poll or dashboard gets a multiplayer database with zero setup;
   - a folder of files on R2 (HTML apps, images, assets).
-- **Agent-first.** A CLI (`goop`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
+- **Agent-first.** A CLI (`gunk`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
 - **Sovereign.** One `wrangler.jsonc` Workers project that runs on `celld` (one binary plus a bucket) or on Cloudflare.
 - **Private by default.** Sharing is a link with read or write access. Revoking it fences live sockets and HTTP immediately.
 - **Ephemeral or pinned.** Items can have a TTL, enforced by Durable Object alarms.
@@ -234,7 +234,7 @@ tokens(id PK, name, token_hash UNIQUE, actor, scope /* admin|rw|ro */, created_a
 | Who | Where | Credential |
 |---|---|---|
 | Owner (browser) | `/_/*`, `/api/*` | `HttpOnly; SameSite=Lax; Path=/` session cookie. `Secure` is set when the public origin (`PUBLIC_ORIGIN`, else the request URL) is https. Cookie-authenticated `/api/*`: `Sec-Fetch-Site`, when present, must be `same-origin`. Unsafe methods need an exact `Origin` match with the public origin. `Origin: null` is always rejected. Plain HTTP works because browsers omit `Sec-Fetch-Site` there. |
-| Agents, CLI, MCP | `/api/*`, `/mcp` | `Authorization: Bearer gp_…` (scope `admin`, `rw` or `ro`) |
+| Agents, CLI, MCP | `/api/*`, `/mcp` | `Authorization: Bearer gk_…` (scope `admin`, `rw` or `ro`) |
 | Owner viewing an artifact | `/c/<cap>/…` | **Owner capability** `b64url({i:id, r:"write"\|"read", v:accessVersion, e:exp}).sig`, minted by `POST /api/items/:id/open` (default lifetime 1 h). The dashboard links through it. |
 | Link guest | `/s/<id>.<secret>/…` | View or edit token. The role comes from which token matches. |
 
@@ -245,7 +245,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 - **Reserved names at the item root:** `_data`, `_text`, `_ws`, `_yjs`, `_meta`.
   - They are handled **only at the root**.
   - `_sdk.js` finds the root from `location.pathname` (the first two segments), so pages in subfolders work.
-- **`GET <root>/` serves `index.html` if it exists.** Otherwise it serves a small **sandboxed** page. A view link or read capability gets it read-only: the body rendered as Markdown and sanitized, plus a file list. A link or capability that can write (role `edit` or `owner`) gets a live Markdown editor instead (`server/src/doc-page.ts`): a textarea synced through `/_sdk.js` (`goop.text`, `goop.presence`) with a sanitized preview. The trusted CodeMirror editor isn't served here.
+- **`GET <root>/` serves `index.html` if it exists.** Otherwise it serves a small **sandboxed** page. A view link or read capability gets it read-only: the body rendered as Markdown and sanitized, plus a file list. A link or capability that can write (role `edit` or `owner`) gets a live Markdown editor instead (`server/src/doc-page.ts`): a textarea synced through `/_sdk.js` (`gunk.text`, `gunk.presence`) with a sanitized preview. The trusted CodeMirror editor isn't served here.
 - **Headers on every response under these prefixes,** whatever its content type (HTML, SVG, JSON or images):
   ```
   Content-Security-Policy: sandbox allow-scripts allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox
@@ -260,13 +260,13 @@ Every capability check also compares `accessVersion`. A rotated token or changed
   - `ACAO: *` is safe because no cookie is involved.
   - It is needed because module scripts, fonts and `fetch()` from an opaque origin all use CORS mode.
 - **Range requests** are supported for media.
-- **The sandbox is always applied,** even if a separate artifact origin such as `*.art.goop.page` is added later. A separate origin is only defence in depth.
-- **Accepted risk:** a shared artifact on goop.page could render a fake login page. The login page shows the domain prominently, and a separate artifact origin is the later fix.
+- **The sandbox is always applied,** even if a separate artifact origin such as `*.art.gunk.work` is added later. A separate origin is only defence in depth.
+- **Accepted risk:** a shared artifact on gunk.work could render a fake login page. The login page shows the domain prominently, and a separate artifact origin is the later fix.
 
 ### 4.4 `/_sdk.js` (served from `/_sdk.js`, about 3 KB)
 - Finds the item root and builds absolute `wss://` URLs for `_ws` and `_yjs`.
-- Provides `goop.data` (get, set, merge, del, push, subscribe), `goop.text`, and `goop.presence`.
-- Installs an **in-memory `localStorage`/`sessionStorage` shim**, because both throw in opaque origins. SKILL.md tells agents to persist through `goop.data` instead.
+- Provides `gunk.data` (get, set, merge, del, push, subscribe), `gunk.text`, and `gunk.presence`.
+- Installs an **in-memory `localStorage`/`sessionStorage` shim**, because both throw in opaque origins. SKILL.md tells agents to persist through `gunk.data` instead.
 
 ### 4.5 Trusted UI (`/_/`)
 - Authenticated by cookie.
@@ -275,7 +275,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 - Relative images in the preview resolve through a fresh owner capability.
 
 ### 4.6 Transport
-- Production is goop.page on HTTPS. Secure contexts are required for the clipboard and `crypto.randomUUID`.
+- Production is gunk.work on HTTPS. Secure contexts are required for the clipboard and `crypto.randomUUID`.
 - celld doesn't terminate TLS. The docs explain fronting it with a TLS proxy (Caddy, `tailscale serve`, or Cloudflare).
 - On plain HTTP the cookie is set without `Secure`, and the dashboard shows a warning banner.
 
@@ -389,23 +389,23 @@ Style: minimal and fast. Vite + TypeScript (Preact is fine), with no heavy frame
 
 ---
 
-## 7. CLI (`goop`, Bun/TS)
+## 7. CLI (`gunk`, Bun/TS)
 ```bash
-goop login <url> [--token <tok>]
-goop new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 30d|--pin]
-goop push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
-goop ls [--q ..] [--tag t] [--pinned]
-goop get <item> [/json/pointer] [--body]
-goop set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
-goop del <item> </pointer>
-goop text <item> [--set <file|-> | --replace <old> --with <new>]
-goop watch <item>
-goop share <item> [--none|--read|--write] [--rotate view|edit|both]
-goop open <item>
-goop pin <item> [--unpin --ttl 30d]
-goop history <item> | goop restore <item> <historyId>
-goop export <item> <out.tar> | goop import <in.tar>
-goop rm <item>
+gunk login <url> [--token <tok>]
+gunk new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 30d|--pin]
+gunk push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
+gunk ls [--q ..] [--tag t] [--pinned]
+gunk get <item> [/json/pointer] [--body]
+gunk set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
+gunk del <item> </pointer>
+gunk text <item> [--set <file|-> | --replace <old> --with <new>]
+gunk watch <item>
+gunk share <item> [--none|--read|--write] [--rotate view|edit|both]
+gunk open <item>
+gunk pin <item> [--unpin --ttl 30d]
+gunk history <item> | gunk restore <item> <historyId>
+gunk export <item> <out.tar> | gunk import <in.tar>
+gunk rm <item>
 ```
 
 **Every command:** supports `--json`.
@@ -429,14 +429,14 @@ Ships with `SKILL.md`.
 
 ## 8. Repository Layout
 ```
-goop/
+gunk/
 ├── package.json / tsconfig.json / AGENTS.md / PLAN.md
 ├── packages/
 │   ├── shared/   types, route table, capability + ID formats, path & pointer utils, TTL parser, protocol schemas, limits
 │   ├── server/   wrangler.jsonc; src/{index.ts (router), item-do.ts, index-do.ts, body.ts (Yjs + y-ws framing),
 │   │             data.ts (JSON ops), files.ts, auth.ts (cookies, bearer, caps, IDs), headers.ts, mcp.ts, sdk.ts}
 │   ├── web/      Vite UI for /_/
-│   └── cli/      goop + SKILL.md
+│   └── cli/      gunk + SKILL.md
 └── tests/        e2e against a running server (wrangler dev / celld), plus Playwright (Chromium) sandbox tests
 ```
 
@@ -477,7 +477,7 @@ goop/
   - `_ws` from an opaque origin;
   - the `localStorage` shim;
   - an artifact **cannot** read `/api` or `/_/`.
-- **Live smoke test** on celld behind TLS, then deploy to goop.page.
+- **Live smoke test** on celld behind TLS, then deploy to gunk.work.
 
 ---
 

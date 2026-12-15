@@ -5,18 +5,18 @@ import { join } from "node:path";
 import { installScript } from "./install-sh";
 
 test("bakes in the origin", () => {
-  const s = installScript("https://goop.example");
-  expect(s).toContain("GOOP_ORIGIN='https://goop.example'");
-  expect(s).toContain("curl -fsSL https://goop.example/install.sh | bash");
+  const s = installScript("https://gunk.example");
+  expect(s).toContain("GUNK_ORIGIN='https://gunk.example'");
+  expect(s).toContain("curl -fsSL https://gunk.example/install.sh | bash");
   expect(s).not.toContain("__ORIGIN__");
   expect(s.trimEnd().endsWith('main "$@"')).toBe(true);
 });
 
 test("parses under sh and bash, and passes shellcheck when it's installed", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "goop-install-sh-"));
+  const dir = await mkdtemp(join(tmpdir(), "gunk-install-sh-"));
   try {
     const file = join(dir, "install.sh");
-    await Bun.write(file, installScript("https://goop.example"));
+    await Bun.write(file, installScript("https://gunk.example"));
     const shells = ["sh", "bash", "dash"].filter((s) => Bun.which(s));
     for (const sh of shells) {
       const p = Bun.spawnSync([sh, "-n", file], { stderr: "pipe" });

@@ -13,7 +13,7 @@ type Lib = {
   patchFor(from: string, to: string): { oldText: string; newText: string } | null;
 };
 // The browser source, run here as it runs in the page.
-const lib = new Function(`${DOC_LIB_SOURCE}; return goopDoc;`)() as Lib;
+const lib = new Function(`${DOC_LIB_SOURCE}; return gunkDoc;`)() as Lib;
 
 function applyHunks(a: string, hs: Hunk[]): string {
   let out = "";

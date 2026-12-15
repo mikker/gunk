@@ -71,7 +71,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
  * A well-formed hash no password is known for. Verify against it when the user
  * doesn't exist, so a login costs the same either way (§2.4).
  */
-export const DUMMY_PASSWORD_HASH = `${PASSWORD_HASH_SCHEME}$${LIMITS.pbkdf2Iterations}$Z29vcC1kdW1teS1zYWx0IQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+export const DUMMY_PASSWORD_HASH = `${PASSWORD_HASH_SCHEME}$${LIMITS.pbkdf2Iterations}$Z3Vuay1kdW1teS1zYWx0IQ$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
 
 /** Null if acceptable, else why not. Only length is checked: passwordMin–passwordMax code points. */
 export function passwordProblem(password: string): string | null {

@@ -1,7 +1,7 @@
 // HTTP client for the control API (/api/*): bearer auth, attribution headers,
 // and the error envelope turned into ApiError.
 
-import { isErrorBody, type Json } from "@goop/shared";
+import { isErrorBody, type Json } from "@gunk/shared";
 import type { Env } from "./config";
 
 export class ApiError extends Error {
@@ -18,15 +18,15 @@ export class ApiError extends Error {
 }
 
 /** Env vars that name the agent thread a command runs in, first match wins. */
-export const THREAD_VARS = ["GOOP_THREAD", "SUPEREGO_THREAD"] as const;
+export const THREAD_VARS = ["GUNK_THREAD", "SUPEREGO_THREAD"] as const;
 
-/** Goop-Harness and Goop-Thread (only when well-formed: printable ASCII, no spaces). */
+/** Gunk-Harness and Gunk-Thread (only when well-formed: printable ASCII, no spaces). */
 export function attributionHeaders(env: Env = process.env): Record<string, string> {
-  const h: Record<string, string> = { "Goop-Harness": clean(env.GOOP_HARNESS, 64) ?? "cli" };
+  const h: Record<string, string> = { "Gunk-Harness": clean(env.GUNK_HARNESS, 64) ?? "cli" };
   for (const v of THREAD_VARS) {
     const t = clean(env[v], 128);
     if (t) {
-      h["Goop-Thread"] = t;
+      h["Gunk-Thread"] = t;
       break;
     }
   }

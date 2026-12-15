@@ -1,7 +1,7 @@
 // The Canvas template (packages/templates/canvas/index.html), made from the
 // dashboard's "New canvas": the board pans and zooms, takes notes, images
 // (picked, dropped, and pushed to ./frames/) and marks, keeps it all in
-// goop.data across a reload, shows an agent's rounds once there are several
+// gunk.data across a reload, shows an agent's rounds once there are several
 // (with no duplicate for a pushed file the agent placed itself, nor anything
 // written for a pushed file until someone touches it), and a view
 // link can look but not change.
@@ -26,7 +26,7 @@ type Shown = { frames: Record<string, { src: string; removed?: boolean }>; marks
 const shown = (page: Page) => page.evaluate(() => (window as unknown as { canvasDebug: { doc(): Shown } }).canvasDebug.doc());
 const heroFrames = (frames: Shown["frames"]) => Object.entries(frames).filter(([, f]) => /hero/.test(f.src) && !f.removed).map(([k]) => k);
 const view = (page: Page) => page.evaluate(() => (window as unknown as { canvasDebug: { view(): { x: number; y: number; z: number } } }).canvasDebug.view());
-const connected = (page: Page) => page.waitForFunction(() => (window as unknown as { goop: { status: string } }).goop.status === "connected");
+const connected = (page: Page) => page.waitForFunction(() => (window as unknown as { gunk: { status: string } }).gunk.status === "connected");
 
 async function fit(canvas: Page) {
   await canvas.locator("#zoom-fit").click();

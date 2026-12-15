@@ -33,8 +33,8 @@ test("pollState reads every way the server says 'not yet'", () => {
 
 test("startDevice sends the client name and scope, and fills in defaults", async () => {
   server = mockServer({ "POST /api/auth/device": () => ({ deviceCode: "d", userCode: "BCDF-GHJK", verificationUrl: "http://x/_/device" }) });
-  const r = await startDevice(new Client(server.url, null), "goop cli on box", "admin");
-  expect(server.calls[0]!.body).toEqual({ clientName: "goop cli on box", scope: "admin" });
+  const r = await startDevice(new Client(server.url, null), "gunk cli on box", "admin");
+  expect(server.calls[0]!.body).toEqual({ clientName: "gunk cli on box", scope: "admin" });
   expect(server.calls[0]!.headers.get("authorization")).toBeNull();
   expect(r.interval).toBe(5);
   expect(r.expiresIn).toBe(600);
@@ -47,12 +47,12 @@ test("pollDevice waits the interval, backs off on slow_down, and returns the tok
     () => apiError(400, "bad_request", "pending", { reason: "authorization_pending" }),
     () => apiError(400, "bad_request", "slow", { reason: "slow_down" }),
     () => ({ status: "pending" }),
-    () => ({ token: "gp_new", user: { id: "usr_x", name: "Ada" } }),
+    () => ({ token: "gk_new", user: { id: "usr_x", name: "Ada" } }),
   ];
   server = mockServer({ "POST /api/auth/device/token": () => answers.shift()!() });
   const c = clock();
   const r = await pollDevice(new Client(server.url, null), START, c);
-  expect(r).toEqual({ token: "gp_new", user: { id: "usr_x", name: "Ada" } });
+  expect(r).toEqual({ token: "gk_new", user: { id: "usr_x", name: "Ada" } });
   expect(c.slept).toEqual([5000, 5000, 10_000, 10_000]);
   expect(server.calls.every((x) => x.body.deviceCode === "dc_secret")).toBe(true);
 });

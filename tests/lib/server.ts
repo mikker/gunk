@@ -18,7 +18,7 @@ import { serveArgs, WORKERD_READY, workerdBin, workerdEnv, writeWorkerdProject }
 
 export const SECRETS = {
   OWNER_PASSWORD: "e2e-owner-password",
-  BOOTSTRAP_TOKEN: "gp_e2e_bootstrap_token",
+  BOOTSTRAP_TOKEN: "gk_e2e_bootstrap_token",
   SIGNING_KEY: "e2e-signing-key-0123456789abcdef0123456789abcdef",
 } as const;
 
@@ -27,23 +27,23 @@ export type Server = { base: string; stop: () => Promise<void> };
 const repo = join(import.meta.dirname, "../..");
 export const serverDir = join(repo, "packages/server");
 
-/** The server the tests should use: GOOP_E2E_URL when set (run.ts boots one), else a fresh one. */
+/** The server the tests should use: GUNK_E2E_URL when set (run.ts boots one), else a fresh one. */
 export async function useServer(): Promise<Server> {
-  const url = process.env.GOOP_E2E_URL;
+  const url = process.env.GUNK_E2E_URL;
   if (url) return { base: url.replace(/\/$/, ""), stop: async () => {} };
   return startServer();
 }
 
-/** The runtime under test: GOOP_E2E_RUNTIME, `wrangler` (the default), `workerd` or `celld`. */
+/** The runtime under test: GUNK_E2E_RUNTIME, `wrangler` (the default), `workerd` or `celld`. */
 export function runtime(): "wrangler" | "workerd" | "celld" {
-  const r = process.env.GOOP_E2E_RUNTIME;
+  const r = process.env.GUNK_E2E_RUNTIME;
   return r === "workerd" || r === "celld" ? r : "wrangler";
 }
 
 /**
- * Boots `wrangler dev`; with GOOP_E2E_RUNTIME=workerd, `workerd serve
+ * Boots `wrangler dev`; with GUNK_E2E_RUNTIME=workerd, `workerd serve
  * --experimental` (wrangler's own workerd, or $WORKERD); with
- * GOOP_E2E_RUNTIME=celld, `celld dev` (needs celld on PATH). workerd and celld
+ * GUNK_E2E_RUNTIME=celld, `celld dev` (needs celld on PATH). workerd and celld
  * want the code inside the project, so they get a temp copy of wrangler.jsonc
  * beside a symlink to src/ (and the assets, which must be a real folder).
  * workerd has no .dev.vars: the secrets go into the copy's `vars`.
@@ -55,7 +55,7 @@ export function runtime(): "wrangler" | "workerd" | "celld" {
 export async function startServer(opts: { state?: string; vars?: Record<string, string> } = {}): Promise<Server> {
   const port = 20000 + Math.floor(Math.random() * 10000);
   const base = `http://127.0.0.1:${port}`;
-  const work = await mkdtemp(join(tmpdir(), "goop-e2e-"));
+  const work = await mkdtemp(join(tmpdir(), "gunk-e2e-"));
   const allVars: Record<string, string> = { ...SECRETS, ...opts.vars };
   const vars = Object.entries(allVars).map(([k, v]) => `${k}=${v}\n`).join("");
   const bin = join(serverDir, "node_modules/.bin");

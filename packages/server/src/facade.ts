@@ -16,7 +16,7 @@ import {
   type ItemFetchTarget,
   type Json,
   type Subscription,
-} from "@goop/shared";
+} from "@gunk/shared";
 import { readCappedText } from "./read-body";
 
 export type FacadeOp =

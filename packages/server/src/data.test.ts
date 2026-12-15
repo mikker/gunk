@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fromUtf8 } from "@goop/shared";
+import { fromUtf8 } from "@gunk/shared";
 import { applyDataWrite, chunkBytes, concatBytes, dataState } from "./data";
 
 describe("applyDataWrite", () => {
