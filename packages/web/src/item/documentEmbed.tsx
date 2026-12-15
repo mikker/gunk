@@ -1,4 +1,5 @@
-import { WidgetType, type EditorView } from "@codemirror/view";
+import { MapMode } from "@codemirror/state";
+import { WidgetType, type EditorView, type ViewUpdate } from "@codemirror/view";
 import DOMPurify from "dompurify";
 import { render } from "preact";
 import { renderMarkdown } from "../lib/markdown";
@@ -25,9 +26,21 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(css);
 const cleanup = new WeakMap<HTMLElement, () => void>();
 
-// CodeMirror can discard the widget outside its viewport. Keep only numeric
-// offsets for the editor lifetime, distinguishing repeated references.
-const offsets = new WeakMap<EditorView, Map<string, number>>();
+// Track only scrolled occurrences, even when CodeMirror drops their DOM.
+type Offset = { id: string; top: number };
+const offsets = new WeakMap<EditorView, Map<number, Offset>>();
+
+export function mapEmbedOffsets({view, changes}: ViewUpdate) {
+  const saved = offsets.get(view);
+  if (!saved?.size) return;
+  const mapped = new Map<number, Offset>();
+  for (const [pos, offset] of saved) {
+    // Follow the opening ! past insertions, dropping it on deletion.
+    const next = changes.mapPos(pos, 1, MapMode.TrackAfter);
+    if (next !== null) mapped.set(next, offset);
+  }
+  offsets.set(view, mapped);
+}
 
 export class DocumentEmbed extends WidgetType {
   constructor(readonly id: string, readonly label: string, readonly subscribe: ReturnType<typeof embedReads>) { super(); }
@@ -43,14 +56,14 @@ export class DocumentEmbed extends WidgetType {
       view.focus();
       view.dispatch({selection:{anchor}, scrollIntoView:true});
     };
-    const positions = offsets.get(view) ?? new Map<string, number>();
-    offsets.set(view, positions);
-    let key: string;
+    if (!offsets.has(view)) offsets.set(view, new Map());
     let lease: ReturnType<typeof this.subscribe> | undefined;
     const remember = (body: HTMLElement) => {
       if (!body.clientHeight || !body.hasAttribute("tabindex")) return;
-      if (body.scrollTop) positions.set(key, body.scrollTop);
-      else positions.delete(key);
+      const positions = offsets.get(view)!;
+      const pos = view.posAtDOM(host);
+      if (body.scrollTop) positions.set(pos, {id:this.id, top:body.scrollTop});
+      else positions.delete(pos);
     };
     const paint = (snapshot: Snapshot) => {
       const previous = host.querySelector<HTMLElement>(".embed-body[tabindex]");
@@ -71,7 +84,8 @@ export class DocumentEmbed extends WidgetType {
       </>, host);
       if (ready && !previous) {
         const body = host.querySelector<HTMLElement>(".embed-body")!;
-        body.scrollTop = positions.get(key) ?? 0; // layout clamps to the new content
+        const saved = offsets.get(view)?.get(view.posAtDOM(host));
+        body.scrollTop = saved?.id === this.id ? saved.top : 0; // layout clamps to the new content
         remember(body);
       }
     };
@@ -79,7 +93,6 @@ export class DocumentEmbed extends WidgetType {
     const observer = new IntersectionObserver(entries => {
       if (!host.isConnected) return;
       if (entries.at(-1)?.isIntersecting) {
-        key = `${this.id}:${view.posAtDOM(host)}`;
         lease ??= this.subscribe(this.id, paint);
       } else if (lease) {
         lease.release();

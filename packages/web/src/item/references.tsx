@@ -8,7 +8,7 @@ import { api } from "../lib/api";
 import { BASE, linkClick } from "../lib/router";
 import { Icon } from "../ui/icons";
 import { PreviewCard, previewReads } from "./previewCard";
-import { DocumentEmbed, embedHtml } from "./documentEmbed";
+import { DocumentEmbed, embedHtml, mapEmbedOffsets } from "./documentEmbed";
 import { embedReads } from "./embedReads";
 import "./references.css";
 
@@ -71,6 +71,7 @@ export function references(preview: Preview) {
     decorations: DecorationSet;
     constructor(view: EditorView) { this.decorations = render(view); }
     update(u: ViewUpdate) {
+      if (u.docChanged) mapEmbedOffsets(u);
       if (u.docChanged || u.viewportChanged || u.focusChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState))
         this.decorations = render(u.view);
     }

@@ -164,3 +164,34 @@ test("restore reading position after App and viewport exit, clamping to fresh te
     await expect.poll(offset).toBe(shorten ? 0 : 900);
   }
 });
+
+test("reading positions follow individual references through visible and hidden edits", async ({page,context}) => {
+  await logIn(context);
+  await page.setViewportSize({width:1100,height:1400});
+  const {item:target} = await api().create({body:"Long paragraph.\n\n".repeat(100)});
+  const ref = formatReference(target.id,"Schedule","embed");
+  const {item} = await api().create({body:`Route\n\n${ref}\n\nNext\n\n${ref}`});
+  await api().putFile(item.id,"index.html","Hello","text/html");
+  await page.goto(`${base()}/_/items/${item.id}`);
+  const inner = page.locator(".embed-body[tabindex]");
+  const offsets = () => inner.evaluateAll(nodes => nodes.map(el => el.scrollTop));
+  const mode = (name:string) => page.getByRole("button",{name,exact:true}).click();
+  const patch = (oldText:string,newText:string) => api().json("POST", `/api/items/${item.id}/text/patch`, {oldText,newText});
+  await expect(inner).toHaveCount(2);
+  await inner.evaluateAll(nodes => nodes.forEach((el,i) => el.scrollTop = i ? 450 : 900));
+  await page.locator(".cm-line").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" north");
+  await expect(page.locator(".cm-content")).toContainText("Route north");
+  await expect.poll(offsets).toEqual([900,450]);
+  await mode("App");
+  await expect(inner).toHaveCount(0);
+  await patch("Next","Next stop");
+  await expect(page.locator(".cm-content")).toContainText("Next stop");
+  await mode("Document");
+  await expect.poll(offsets).toEqual([900,450]);
+  await patch(`${ref}\n\nNext`,"Next");
+  await expect.poll(offsets).toEqual([450]);
+  await patch("Next",`${ref}\n\nNext`);
+  await expect.poll(offsets).toEqual([0,450]);
+});
