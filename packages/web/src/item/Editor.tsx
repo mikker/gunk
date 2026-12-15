@@ -238,6 +238,25 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       return true;
     };
     const detach = uploads.attach(view, host.current);
+    const scroller = host.current.closest<HTMLElement>(".doc-scroll");
+    const onBlankClick = (e: MouseEvent) => {
+      if (readOnly || e.defaultPrevented || e.button !== 0 || !host.current) return;
+      if (
+        e.target !== scroller &&
+        e.target !== host.current.parentElement &&
+        !(e.target instanceof HTMLElement && e.target.classList.contains("backlinks"))
+      ) return;
+      if (e.clientY < host.current.getBoundingClientRect().bottom) return;
+      if (scroller) {
+        const sr = scroller.getBoundingClientRect();
+        if (e.clientX >= sr.left + scroller.clientWidth || e.clientY >= sr.top + scroller.clientHeight) return;
+      }
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      view.focus();
+      view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
+    };
+    scroller?.addEventListener("click", onBlankClick);
     if (focusRef)
       focusRef.current = () => {
         view.focus();
@@ -245,6 +264,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       };
     return () => {
       if (focusRef) focusRef.current = null;
+      scroller?.removeEventListener("click", onBlankClick);
       controls.reset();
       controller.close();
       clearTimeout(timer.current);

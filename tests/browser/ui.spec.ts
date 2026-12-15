@@ -47,5 +47,17 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
   // and the other way: a REST patch shows up in the editor
   await api().json("POST", `/api/items/${id}/text/patch`, { oldText: "Typed in", newText: "Typed into" });
   await expect(editor).toContainText("Typed into the browser");
+
+  // Clicking the empty area below the editor focuses it at the end of the body.
+  await title.click();
+  await expect(title).toBeFocused();
+  const scrollBox = await page.locator(".doc-scroll").boundingBox();
+  const editorBox = await page.locator(".editor").boundingBox();
+  expect(scrollBox && editorBox).toBeTruthy();
+  await page.mouse.click(scrollBox!.x + scrollBox!.width / 2, Math.min(scrollBox!.y + scrollBox!.height - 40, editorBox!.y + editorBox!.height + 160));
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(editor).toContainText(`${typed.replace("Typed in", "Typed into")}!`);
+
   expect(errors).toEqual([]);
 });
