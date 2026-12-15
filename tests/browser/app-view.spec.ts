@@ -97,7 +97,7 @@ test.describe("touch Split", () => {
         onclick="this.textContent='Saved'">Save checklist</button>`, "text/html");
     await page.goto(`${base()}/_/items/${item.id}`);
     await page.getByRole("button", { name: "Split", exact: true }).tap();
-    await page.locator(".md-embed").getByRole("button").tap();
+    await page.locator(".md-embed").getByRole("button", { name: "Edit reference" }).tap();
     await expect(page.locator(".cm-content")).toContainText(ref);
     const bar = page.getByRole("toolbar", { name: "Markdown" });
     const bottom = () => bar.evaluate(el => el.getBoundingClientRect().bottom);
