@@ -7,7 +7,11 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, type DecorationSet, drawSelection, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { GFM, parser } from "@lezer/markdown";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { SearchEnabled } from "../lib/documentSearch";
+import { completion, openReferencePicker, Picker, type Draft, type Keys } from "./referencePicker";
+import { Backlinks, references, ReferencePreview, type Target } from "./references";
+import { Icon } from "../ui/icons";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 import type { FileEntry } from "@gunk/shared";
@@ -42,7 +46,7 @@ const theme = EditorView.theme({
   // Inside the shadow root: these stand in for styles.css.
   "&": { fontSize: "var(--doc-size)", backgroundColor: "transparent", color: "var(--text)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--font)", lineHeight: "var(--doc-leading)", overflow: "visible", padding: "0 0 40vh" },
+  ".cm-scroller": { fontFamily: "var(--font)", lineHeight: "var(--doc-leading)", overflow: "visible", padding: "0" },
   ".cm-content": { padding: "0", caretColor: "var(--accent)" },
   ".cm-line": { padding: "0" },
   ".cm-line.cm-gap": { lineHeight: "0.9" },
@@ -102,6 +106,18 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   focusRef?: { current: (() => void) | null };
 }) {
   const [source, setSource] = useState(false);
+  const enabled = useContext(SearchEnabled);
+  const [draft, show] = useState<Draft | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const preview = (t: Target | null, delay = 0) => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setTarget(t?.anchor.isConnected ? t : null), delay);
+  };
+  const keys: Keys = useRef(null);
+  const picker = useRef<ReturnType<typeof completion> | undefined>(undefined);
+  const picking = useRef(false);
+  picking.current = enabled && !source && !readOnly;
   const editor = useRef<EditorView | null>(null);
   const host = useRef<HTMLDivElement>(null);
   // The view lives as long as the session; these change under it.
@@ -120,6 +136,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       onUploaded: () => latest.current.onUploaded(),
       onProgress: (p) => latest.current.onProgress(p),
     });
+    const controller = picker.current = completion(show, keys,
+      () => picking.current && !session.gone && session.cap.state?.role === "write", () => undo.stopCapturing());
     const view = new EditorView({
       parent,
       root,
@@ -128,6 +146,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
         extensions: [
           // Keep CR as a code unit in both initial text and incoming Yjs deltas.
           EditorState.lineSeparator.of("\n"),
+          controller.extension,
           keymap.of([...yUndoManagerKeymap, indentWithTab, ...defaultKeymap]),
           drawSelection(),
           EditorView.lineWrapping,
@@ -156,6 +175,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       };
     return () => {
       if (focusRef) focusRef.current = null;
+      controller.close();
+      clearTimeout(timer.current);
       editor.current = null;
       detach();
       view.destroy();
@@ -164,13 +185,23 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   }, [session]);
 
   useEffect(() => {
-    const refresh = () => editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : liveMarkdown(session.cap.root)) });
+    const refresh = () => {
+      picker.current?.close();
+      clearTimeout(timer.current);
+      setTarget(null);
+      editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : [liveMarkdown(session.cap.root), enabled ? references(preview) : []]) });
+    };
     refresh();
     return session.cap.onChange(refresh);
-  }, [session, source]);
+  }, [session, source, enabled]);
 
   return <>
     <button type="button" class="markdown-mode" aria-pressed={source} onClick={() => setSource(!source)}>Source</button>
+    {picking.current && <button class="insert-ref" type="button" aria-label="Link document" title="Link document ([[)"
+      onMouseDown={e => e.preventDefault()} onClick={() => editor.current && openReferencePicker(editor.current)}><Icon name="link" /></button>}
     <div class="editor" ref={host} />
+    {enabled && <Backlinks key={session.id} id={session.id} />}
+    {draft && picking.current && <Picker draft={draft} keys={keys} id={session.id} close={() => picker.current?.close()} />}
+    {target && enabled && !source && <ReferencePreview key={target.id} target={target} preview={preview} />}
   </>;
 }
