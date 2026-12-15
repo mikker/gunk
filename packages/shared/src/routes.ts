@@ -246,7 +246,7 @@ function getOnly(m: string, route: Route): Route {
 /**
  * /cli/latest.json and /cli/<version>/<file>. Segments are matched raw, never
  * decoded: a version is semver and a file is `manifest.json` or
- * `goop-<os>-<arch>`, so "%2F", "..", "." and empty segments are all 404.
+ * `gunk-<os>-<arch>`, so "%2F", "..", "." and empty segments are all 404.
  */
 function matchCli(m: string, seg: string[]): Route {
   if (seg.length === 1 && seg[0] === "latest.json") return getOnly(m, { kind: "cli", key: CLI_LATEST_KEY });

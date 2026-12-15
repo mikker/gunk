@@ -4,7 +4,7 @@
 //   └────────── ULID ────────┘└tag┘
 //
 // The ULID is Crockford base32, uppercase. The tag is the first 6 base64url chars
-// (36 bits) of HMAC-SHA256(SIGNING_KEY, "goop:id:<ULID>"). The Worker checks the
+// (36 bits) of HMAC-SHA256(SIGNING_KEY, "gunk:id:<ULID>"). The Worker checks the
 // tag before touching a Durable Object, so forged IDs never activate one (D7).
 
 import { randomBytes, timingSafeEqual } from "./encoding";

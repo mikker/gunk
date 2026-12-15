@@ -2,7 +2,7 @@
 //
 // Owner capability:  /c/<cap>/…   cap = b64url(JSON {i, r, v, e, u}) + "." + sig
 // Link token:        /s/<token>/… token = <id> + "." + <secret>
-// API token:         Authorization: Bearer gp_<secret>
+// API token:         Authorization: Bearer gk_<secret>
 
 import { b64urlDecode, b64urlEncode, fromUtf8, randomBytes, sha256b64url, timingSafeEqual, utf8 } from "./encoding";
 import { looksLikeId } from "./id";
@@ -171,10 +171,10 @@ export function parseLinkToken(token: string): { id: string; secret: string } | 
 }
 
 // ---------------------------------------------------------------------------
-// API tokens: gp_<secret>
+// API tokens: gk_<secret>
 
-export const API_TOKEN_PREFIX = "gp_";
-const API_TOKEN_RE = /^gp_[A-Za-z0-9_-]{43}$/;
+export const API_TOKEN_PREFIX = "gk_";
+const API_TOKEN_RE = /^gk_[A-Za-z0-9_-]{43}$/;
 
 export function mintApiToken(): string {
   return API_TOKEN_PREFIX + b64urlEncode(randomBytes(32));
@@ -187,7 +187,7 @@ export function isApiTokenShape(token: string): boolean {
 
 /** What IndexDO stores in `tokens.token_hash`, and what the Worker caches. */
 export function hashApiToken(token: string): Promise<string> {
-  return sha256b64url(`goop:api:${token}`);
+  return sha256b64url(`gunk:api:${token}`);
 }
 
 /** Extracts the token from `Authorization: Bearer <token>`. */

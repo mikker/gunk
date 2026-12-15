@@ -2,7 +2,7 @@
 //
 // The data ops mutate containers in place and return the (possibly new) root, so
 // ItemDO can apply an op to its in-memory document without copying it. Errors are
-// GoopErrors: "conflict" (409) for writing beneath a primitive or a bad array
+// GunkErrors: "conflict" (409) for writing beneath a primitive or a bad array
 // index, "not_found" (404) for deleting what isn't there, "bad_request" (400)
 // for a malformed pointer.
 //
@@ -11,7 +11,7 @@
 // caller rejects afterwards (e.g. over LIMITS.dataBytes) has already mutated it;
 // the caller must restore its previous state.
 
-import { GoopError } from "./errors";
+import { GunkError } from "./errors";
 import { utf8ByteLength } from "./encoding";
 
 export type Json = null | boolean | number | string | Json[] | JsonObject;
@@ -46,12 +46,12 @@ export function jsonByteLength(v: Json): number {
 /** "" -> [], "/a/b~1c" -> ["a", "b/c"]. Throws bad_request for a malformed pointer. */
 export function parsePointer(ptr: string): string[] {
   if (ptr === "") return [];
-  if (ptr[0] !== "/") throw new GoopError("bad_request", `JSON pointer must start with "/": ${JSON.stringify(ptr)}`);
+  if (ptr[0] !== "/") throw new GunkError("bad_request", `JSON pointer must start with "/": ${JSON.stringify(ptr)}`);
   return ptr
     .slice(1)
     .split("/")
     .map((t) => {
-      if (/~[^01]|~$/.test(t)) throw new GoopError("bad_request", `bad escape in JSON pointer: ${JSON.stringify(ptr)}`);
+      if (/~[^01]|~$/.test(t)) throw new GunkError("bad_request", `bad escape in JSON pointer: ${JSON.stringify(ptr)}`);
       return t.replace(/~1/g, "/").replace(/~0/g, "~");
     });
 }
@@ -63,7 +63,7 @@ export function formatPointer(tokens: readonly string[]): string {
 const INDEX_RE = /^(0|[1-9][0-9]*)$/;
 
 function arrayIndex(token: string, ptr: string): number {
-  if (!INDEX_RE.test(token)) throw new GoopError("conflict", `not an array index: ${JSON.stringify(token)} in ${ptr}`);
+  if (!INDEX_RE.test(token)) throw new GunkError("conflict", `not an array index: ${JSON.stringify(token)} in ${ptr}`);
   return Number(token);
 }
 
@@ -106,7 +106,7 @@ function walkToParent(root: Json, tokens: string[], ptr: string): Json[] | JsonO
     const t = tokens[i]!;
     if (Array.isArray(cur)) {
       const idx = arrayIndex(t, ptr);
-      if (idx >= cur.length) throw new GoopError("conflict", `array index out of range at ${formatPointer(tokens.slice(0, i + 1))}`);
+      if (idx >= cur.length) throw new GunkError("conflict", `array index out of range at ${formatPointer(tokens.slice(0, i + 1))}`);
       cur = cur[idx]!;
     } else if (isJsonObject(cur)) {
       let next = getOwn(cur, t);
@@ -123,8 +123,8 @@ function walkToParent(root: Json, tokens: string[], ptr: string): Json[] | JsonO
   throw beneathPrimitive(tokens.slice(0, -1), ptr);
 }
 
-function beneathPrimitive(at: string[], ptr: string): GoopError {
-  return new GoopError("conflict", `cannot write ${ptr}: ${formatPointer(at) || "the root"} is not an object or array`, {
+function beneathPrimitive(at: string[], ptr: string): GunkError {
+  return new GunkError("conflict", `cannot write ${ptr}: ${formatPointer(at) || "the root"} is not an object or array`, {
     path: ptr,
     at: formatPointer(at),
   });
@@ -142,7 +142,7 @@ export function setAt(root: Json, ptr: string, value: Json): Json {
   const last = tokens[tokens.length - 1]!;
   if (Array.isArray(parent)) {
     const idx = last === "-" ? parent.length : arrayIndex(last, ptr);
-    if (idx > parent.length) throw new GoopError("conflict", `array index out of range: ${ptr}`);
+    if (idx > parent.length) throw new GunkError("conflict", `array index out of range: ${ptr}`);
     parent[idx] = value;
   } else {
     setOwn(parent, last, value);
@@ -153,7 +153,7 @@ export function setAt(root: Json, ptr: string, value: Json): Json {
 /** Removes the value at `ptr` (op "del"). Array elements are spliced out. Returns the new root. */
 export function delAt(root: Json, ptr: string): Json {
   const tokens = parsePointer(ptr);
-  if (tokens.length === 0) throw new GoopError("bad_request", "cannot delete the root; set it instead");
+  if (tokens.length === 0) throw new GunkError("bad_request", "cannot delete the root; set it instead");
   const parentPtr = formatPointer(tokens.slice(0, -1));
   const parent = getAt(root, parentPtr);
   const last = tokens[tokens.length - 1]!;
@@ -165,7 +165,7 @@ export function delAt(root: Json, ptr: string): Json {
     delete parent[last];
     return root;
   }
-  throw new GoopError("not_found", `nothing at ${ptr}`, { path: ptr });
+  throw new GunkError("not_found", `nothing at ${ptr}`, { path: ptr });
 }
 
 /**
@@ -179,7 +179,7 @@ export function pushAt(root: Json, ptr: string, value: Json): { root: Json; inde
     target.push(value);
     return { root, index: target.length - 1 };
   }
-  if (target !== undefined) throw new GoopError("conflict", `cannot push to ${ptr || "the root"}: not an array`, { path: ptr });
+  if (target !== undefined) throw new GunkError("conflict", `cannot push to ${ptr || "the root"}: not an array`, { path: ptr });
   return { root: setAt(root, ptr, [value]), index: 0 };
 }
 
@@ -191,7 +191,7 @@ export function mergeAt(root: Json, ptr: string, patch: Json): Json {
   const last = tokens[tokens.length - 1]!;
   if (Array.isArray(parent)) {
     const idx = last === "-" ? parent.length : arrayIndex(last, ptr);
-    if (idx > parent.length) throw new GoopError("conflict", `array index out of range: ${ptr}`);
+    if (idx > parent.length) throw new GunkError("conflict", `array index out of range: ${ptr}`);
     parent[idx] = mergePatch(parent[idx], patch);
   } else {
     setOwn(parent, last, mergePatch(getOwn(parent, last), patch));
