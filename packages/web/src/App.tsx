@@ -2,14 +2,15 @@ import type { ComponentType } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Api, setUnauthorizedHandler } from "./lib/api";
 import { devicePage, invitePage, itemPage, type Loader, reloadForNewBuild, settingsPage } from "./lib/lazy";
-import { checkSession, setMe, useAuth } from "./lib/me";
+import { checkSession, getMe, setMe, toMe, useAuth, useMe } from "./lib/me";
 import { matchPath, navigate, PUBLIC_PAGES, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
-import { Dashboard } from "./pages/Dashboard";
+import { Dashboard, dropPreload, preloadDashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Offline } from "./pages/Offline";
-import { Button, ConfirmHost, ToastHost } from "./ui/kit";
+import { clearSearch, SearchEnabled } from "./lib/documentSearch";
+import { Button, toast, ConfirmHost, ToastHost } from "./ui/kit";
 
 /** A page from its own chunk (lazy.ts). */
 function Lazy<P extends object>({ page, props }: { page: Loader<P>; props: P }) {
@@ -37,13 +38,28 @@ export function App() {
   const { path } = useLocation();
   const route = matchPath(path);
   const auth = useAuth();
+  const me = useMe();
   // The session ran out on a page with edits the server doesn't have yet: stay,
   // and ask for a login in another tab rather than unmounting the page.
   const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => (hasUnsaved() ? setExpired(true) : setMe(null)));
+    // On a direct item URL overlap chunk download with session lookup.
+    if (route.name === "item") void itemPage.load().catch(() => {});
+    setUnauthorizedHandler(() => {
+      clearSearch();
+      if (hasUnsaved()) setExpired(true);
+      else setMe(null);
+    });
+    const blocked = () => toast("Wait for your edits to sync before leaving.");
+    addEventListener("navigationblocked", blocked);
+    addEventListener("blur", clearSearch);
+    if (route.name === "dashboard") preloadDashboard();
     void checkSession();
+    return () => {
+      removeEventListener("navigationblocked", blocked);
+      removeEventListener("blur", clearSearch);
+    };
   }, []);
 
   useEffect(() => {
@@ -53,16 +69,30 @@ export function App() {
     return () => removeEventListener("online", retry);
   }, [auth]);
 
-  // Back from logging in elsewhere: drop the banner once the session is good again.
   useEffect(() => {
-    if (!expired) return;
+    if (auth !== "in") { clearSearch(); setExpired(false); }
+    if (auth === "out" || auth === "offline") dropPreload();
+  }, [auth]);
+
+  // The session cookie may have changed in another tab. Never reuse the
+  // previous account’s dashboard or item session for a new identity.
+  useEffect(() => {
+    if (!me) return;
     const onFocus = () =>
       void Api.session()
-        .then((s) => s.authenticated && setExpired(false))
+        .then((s) => {
+          if (getMe() !== me) return;
+          const next = toMe(s);
+          if (!next || next.uid !== me.uid) {
+            if (hasUnsaved()) return setExpired(true);
+            setMe(next);
+          }
+          setExpired(false);
+        })
         .catch(() => {});
     addEventListener("focus", onFocus);
     return () => removeEventListener("focus", onFocus);
-  }, [expired]);
+  }, [me]);
 
   // Login (and an invite) only sign in; this moves on once the session is read.
   useEffect(() => {
@@ -77,8 +107,8 @@ export function App() {
   else if (route.name === "invite") page = <Lazy page={invitePage} props={{}} />;
   else if (auth === "offline") page = <Offline onRetry={() => void checkSession()} />;
   else if (auth !== "in") page = <div class="loading">Loading…</div>;
-  else if (route.name === "dashboard") page = <Dashboard />;
-  else if (route.name === "item") page = <Lazy key={route.id} page={itemPage} props={{ id: route.id }} />;
+  else if (route.name === "dashboard") page = <Dashboard key={me?.uid} />;
+  else if (route.name === "item") page = <Lazy key={`${me?.uid}:${route.id}`} page={itemPage} props={{ id: route.id }} />;
   else if (route.name === "settings") page = <Lazy page={settingsPage} props={{ section: route.section }} />;
   else if (route.name === "device") page = <Lazy page={devicePage} props={{}} />;
   else page = <Missing />;
@@ -94,7 +124,7 @@ export function App() {
           to save your edits.
         </div>
       )}
-      {page}
+      <SearchEnabled.Provider value={!expired}>{page}</SearchEnabled.Provider>
       <ConfirmHost />
       <ToastHost />
     </>

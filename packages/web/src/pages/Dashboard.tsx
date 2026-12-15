@@ -8,7 +8,9 @@ import { copyText } from "../lib/clipboard";
 import { relativeTime, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { type Me, useMe } from "../lib/me";
-import { linkClick, navigate } from "../lib/router";
+import { Jump } from "../ui/Jump";
+import { forgetDocument, seedSearch } from "../lib/documentSearch";
+import { currentEntry, linkClick, useRestoreScroll, navigate } from "../lib/router";
 import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
 import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
@@ -36,25 +38,51 @@ function scopeOptions(me: Me): { value: ScopeKey; label: string }[] {
   ];
 }
 
+// Overlap the default feed with session lookup on a cold dashboard. The
+// server authorizes both requests; never reuse it after a failed sign-in.
+let firstPage: Promise<Awaited<ReturnType<typeof Api.list>> | null> | undefined;
+export function preloadDashboard() {
+  if (readScope() === "visible") firstPage = Api.list({}).catch(() => null);
+}
+export function dropPreload() {
+  firstPage = undefined;
+}
+
+const filters = new WeakMap<ReturnType<typeof currentEntry>, {
+  me: Me | null; q: string; tag: string; access: AccessFilter; life: Lifecycle; scope: ScopeKey;
+}>();
+
 export function Dashboard() {
+  useRestoreScroll(".dash");
   const me = useMe();
+  const entry = currentEntry();
+  const saved = filters.get(entry);
+  const prior = saved?.me === me ? saved : undefined;
   const [scope, setScopeState] = useState<ScopeKey>(() =>
-    me ? validScope(readScope(), { teams: Object.keys(me.teams), admin: me.admin }) : "visible",
+    me ? validScope(prior?.scope ?? readScope(), { teams: Object.keys(me.teams), admin: me.admin }) : "visible",
   );
   const setScope = (k: ScopeKey) => {
     setScopeState(k);
     writeScope(k);
   };
   const team = scopeTeam(scope);
-  const [q, setQ] = useState("");
-  const [tag, setTag] = useState("");
-  const [access, setAccess] = useState<AccessFilter>("any");
-  const [life, setLife] = useState<Lifecycle>("all");
+  const [q, setQ] = useState(prior?.q ?? "");
+  const [tag, setTag] = useState(prior?.tag ?? "");
+  const [access, setAccess] = useState<AccessFilter>(prior?.access ?? "any");
+  const [life, setLife] = useState<Lifecycle>(prior?.life ?? "all");
+  useEffect(() => {
+    filters.set(entry, { me, q, tag, access, life, scope });
+  }, [entry, me, q, tag, access, life, scope]);
   const [items, setItems] = useState<ListRow[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const seq = useRef(0);
+  const [initial] = useState(() => {
+    const page = firstPage;
+    dropPreload();
+    return page;
+  });
 
   const params = useMemo((): ListParams => {
     const p: ListParams = scopeParams(scope);
@@ -70,8 +98,11 @@ export function Dashboard() {
     async (more?: string) => {
       const n = ++seq.current;
       try {
-        const r = await Api.list(more ? { ...params, cursor: more } : params);
+        const plain = !more && !Object.keys(params).length;
+        const preload = n === 1 && plain ? await initial : null;
+        const r = preload ?? await Api.list(more ? { ...params, cursor: more } : params);
         if (n !== seq.current) return;
+        if (plain) seedSearch(me, r.items);
         setItems((prev) => (more && prev ? [...prev, ...r.items] : r.items));
         setCursor(r.cursor);
         setTags((prev) => [...new Set([...prev, ...r.items.flatMap((i) => i.tags)])].sort());
@@ -79,12 +110,13 @@ export function Dashboard() {
         toastError(e);
       }
     },
-    [params],
+    [params, me],
   );
 
   useEffect(() => {
-    const t = setTimeout(() => void load(), q ? 180 : 0);
-    return () => clearTimeout(t);
+    const t = q ? setTimeout(() => void load(), 180) : undefined;
+    if (!q) void load();
+    return () => { seq.current++; clearTimeout(t); };
   }, [load]);
 
   const visible = useMemo(() => (life === "expiring" ? items?.filter((i) => i.expiresAt) : items) ?? null, [items, life]);
@@ -151,6 +183,7 @@ export function Dashboard() {
           <span>Gunk</span>
         </a>
         <div class="spacer" />
+        <Jump />
         <label class="search">
           <Icon name="search" />
           <input
@@ -242,7 +275,10 @@ export function Dashboard() {
         ) : (
           <ul class="cards">
             {visible.map((it) => (
-              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null)} />
+              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => {
+                forgetDocument(it.id);
+                setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null);
+              }} />
             ))}
           </ul>
         )}

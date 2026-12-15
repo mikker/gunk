@@ -1,23 +1,82 @@
 // A tiny history router for /_/*. The server falls back to /_/ for any app path.
 
-import { useEffect, useState } from "preact/hooks";
+import { hasUnsaved } from "./unsaved";
+import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
 export const BASE = "/_";
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
 
+let entry = 0;
+// A fresh object per history entry, including pushes after Back. Pages may
+// associate transient view state with it without writing queries to disk.
+type Entry = { y: number };
+const positions = new Map<number, Entry>();
+export function currentEntry(): Entry {
+  let state = positions.get(entry);
+  if (!state) positions.set(entry, state = { y: 0 });
+  return state;
+}
+function saveScroll() {
+  currentEntry().y = document.querySelector(".doc-scroll")?.scrollTop ?? scrollY;
+}
+function blocked() {
+  if (!hasUnsaved()) return false;
+  window.dispatchEvent(new Event("navigationblocked"));
+  return true;
+}
+
 export function navigate(path: string, opts: { replace?: boolean } = {}): void {
   const url = path.startsWith(BASE) ? path : BASE + path;
-  if (opts.replace) history.replaceState(null, "", url);
-  else history.pushState(null, "", url);
+  if (blocked()) return;
+  saveScroll();
+  if (opts.replace) history.replaceState({ entry }, "", url);
+  else history.pushState({ entry: ++entry }, "", url);
+  positions.delete(entry);
   for (const l of listeners) l();
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("popstate", () => {
+  history.scrollRestoration = "manual";
+  entry = history.state?.entry ?? 0;
+  history.replaceState({ entry }, "");
+  window.addEventListener("beforeunload", e => {
+    if (hasUnsaved()) { e.preventDefault(); e.returnValue = true; }
+  });
+  window.addEventListener("popstate", e => {
+    const next = e.state?.entry ?? 0;
+    if (next === entry) return;
+    if (blocked()) return history.go(entry - next);
+    saveScroll();
+    entry = next;
     for (const l of listeners) l();
   });
+}
+
+/** The feed and CodeMirror both grow after mount. Stop once reached or on user input. */
+export function useRestoreScroll(selector: string) {
+  useLayoutEffect(() => {
+    const content = document.querySelector(selector);
+    const viewport = document.querySelector(".doc-scroll") ?? document.scrollingElement;
+    if (!content || !viewport) return;
+    const y = currentEntry().y;
+    const observer = new ResizeObserver(restore);
+    function stop() {
+      observer.disconnect();
+      for (const event of events) removeEventListener(event, stop, true);
+    }
+    function restore() {
+      if (!viewport) return;
+      viewport.scrollTop = y;
+      if (viewport.scrollTop >= y - 1) stop();
+    }
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
+    for (const event of events) addEventListener(event, stop, true);
+    observer.observe(content);
+    restore();
+    return stop;
+  }, [entry]);
 }
 
 /** The app path below /_ ("/", "/login", "/items/<id>"), with the query string. */

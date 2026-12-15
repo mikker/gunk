@@ -8,7 +8,10 @@ import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
 import { useMe } from "../lib/me";
-import { linkClick } from "../lib/router";
+import { Jump } from "../ui/Jump";
+import { rememberDocument, clearSearch, forgetDocument, warmSearch } from "../lib/documentSearch";
+import { guardUnsaved } from "../lib/unsaved";
+import { useRestoreScroll, linkClick } from "../lib/router";
 import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
 import { Editor } from "../item/Editor";
@@ -47,10 +50,11 @@ function writeSide(open: boolean): void {
 }
 
 export function ItemPage({ id }: { id: string }) {
+  useRestoreScroll(".doc");
   // Set by New note: start with the title selected.
   const [fresh] = useState(() => {
     const isNew = new URLSearchParams(location.search).has("new");
-    if (isNew) history.replaceState(null, "", location.pathname);
+    if (isNew) history.replaceState(history.state, "", location.pathname);
     return isNew;
   });
   // The item as `GET /api/items/:id` last said, its meta kept up to date by our own edits. Nothing that
@@ -101,11 +105,23 @@ export function ItemPage({ id }: { id: string }) {
         if (isGoneError(e)) setMissing(true);
         else toastError(e);
       });
+    if (me) warmSearch(me);
     return () => {
       live = false;
       s.destroy();
     };
   }, [id]);
+
+  useEffect(() => {
+    if (missing) {
+      session?.destroy();
+      clearSearch();
+    }
+    else if (meta) {
+      if (meta.ownerId !== me?.uid) forgetDocument(id);
+      rememberDocument(id);
+    }
+  }, [missing, session, meta?.id, meta?.ownerId]);
 
   // Meta (title, sharing, files) isn't pushed live; catch up when the tab comes back.
   useEffect(() => {
@@ -156,6 +172,7 @@ export function ItemPage({ id }: { id: string }) {
         <span class={`dot ${status}`} title={statusLabel} aria-label={statusLabel} role="status" />
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
+        <Jump current={id} />
         {session && <Peers session={session} sock={session.json} />}
         {snap && meta && access && (
           <div class="bar-actions">
@@ -315,6 +332,8 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
 }) {
   const [title, setTitle] = useState(meta.title);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const saving = useRef(0);
+  useEffect(() => guardUnsaved(() => saving.current > 0 || title !== meta.title), [title, meta.title]);
   // Escape blurs without saving: the blur handler still sees the edited title.
   const cancelled = useRef(false);
   // Grows with the text: CSSOM, not a style attribute (the trusted CSP forbids those).
@@ -342,10 +361,13 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
     const t = title.trim() || "Untitled";
     if (t === meta.title) return setTitle(t);
     try {
+      saving.current++;
       onChange((await Api.patch(meta.id, { title: t })).item);
     } catch (e) {
       toastError(e);
       setTitle(meta.title);
+    } finally {
+      saving.current--;
     }
   };
   return (

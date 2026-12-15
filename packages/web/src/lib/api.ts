@@ -56,7 +56,7 @@ export function setUnauthorizedHandler(f: () => void): void {
   onUnauthorized = f;
 }
 
-type Init = { method?: string; json?: unknown; body?: BodyInit; headers?: Record<string, string> };
+type Init = { signal?: AbortSignal; method?: string; json?: unknown; body?: BodyInit; headers?: Record<string, string> };
 
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
   const headers: Record<string, string> = { "Gunk-Harness": "web", ...init.headers };
@@ -65,7 +65,7 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(path, { method: init.method ?? "GET", headers, body: body ?? null, credentials: "same-origin" });
+  const res = await fetch(path, { signal: init.signal, method: init.method ?? "GET", headers, body: body ?? null, credentials: "same-origin" });
   const text = await res.text();
   const parsed: unknown = text ? safeJson(text) : null;
   if (!res.ok) {
@@ -167,7 +167,7 @@ export const Api = {
   createToken: (input: TokenInput) => api<{ token: string; record: ApiTokenRecord }>("/api/tokens", { method: "POST", json: input }),
   deleteToken: (id: string) => api<unknown>(`/api/tokens/${seg(id)}`, { method: "DELETE" }),
 
-  list: (p: ListParams) => api<ItemsResponse>(`/api/items?${listQuery(p)}`),
+  list: (p: ListParams, signal?: AbortSignal) => api<ItemsResponse>(`/api/items?${listQuery(p)}`, { signal }),
   create: (input: CreateInput) => api<ShareResponse>("/api/items", { method: "POST", json: input }),
   get: (id: string, opts: { body?: boolean; data?: boolean } = {}) =>
     api<ItemResponse>(`${item(id)}?body=${opts.body ? 1 : 0}&data=${opts.data ? 1 : 0}`),
