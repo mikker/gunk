@@ -1149,7 +1149,7 @@ describe("users and teams", () => {
     sock.ws.close();
   });
 
-  test("a schema 2 item gets the people table on wake, without an index push", async () => {
+  test("a schema 2 item gets the people table and queues reference indexing on wake", async () => {
     const { stub } = await aliceItem();
     await inDO(stub, (_i, state) => {
       state.storage.sql.exec("DROP TABLE people");
@@ -1158,7 +1158,8 @@ describe("users and teams", () => {
     });
     await evictDurableObject(stub);
     expect(value(await stub.openCapability(alice, "read")).role).toBe("view");
-    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(3);
+    expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(SCHEMA_VERSION);
+    await runDurableObjectAlarm(stub);
     expect(await outbox(stub)).toEqual([]);
     expect(await inDO(stub, (i) => i.item.personName("usr_0aaaaaaaaaaaaaaaaaaaaaaaaa"))).toBe("Alice");
   });

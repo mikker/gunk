@@ -33,6 +33,8 @@ import {
   type IdentityRecord,
   type IndexDORpc,
   type IndexRow,
+  type ItemLinks,
+  type LinkedItem,
   type InviteRecord,
   isValidSlug,
   LEGACY_OWNER_ID,
@@ -129,13 +131,22 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   // -------------------------------------------------------------------------
   // Index sync
 
-  async upsert(row: IndexRow): Promise<{ applied: boolean }> {
+  async upsert(row: IndexRow, targets?: string[]): Promise<{ applied: boolean }> {
     return this.tx(() => {
       if (this.tombstoned(row.id)) return { applied: false };
       const cur = this.sql
         .exec<{ meta_version: number }>("SELECT meta_version FROM items WHERE id = ?", row.id)
         .toArray()[0];
       if (cur && cur.meta_version >= row.metaVersion) return { applied: false };
+      if (targets) {
+        this.sql.exec("DELETE FROM item_links WHERE source = ?", row.id);
+        this.sql.exec(
+          `INSERT OR IGNORE INTO item_links(source, target)
+           SELECT ?1, value FROM json_each(?2) WHERE value <> ?1
+             AND NOT EXISTS (SELECT 1 FROM tombstones WHERE id = value)`,
+          row.id, JSON.stringify(targets),
+        );
+      }
       // A row queued before PLAN-AUTH (an old outbox payload) has no access fields: the legacy owner's private item.
       const legacy = row.ownerId === undefined;
       this.sql
@@ -176,6 +187,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
   async tombstone(id: string, deletedAt: string): Promise<void> {
     this.tx(() => {
+      this.sql.exec("DELETE FROM item_links WHERE source = ?1 OR target = ?1", id);
       this.sql.exec("DELETE FROM items WHERE id = ?", id).toArray();
       this.sql.exec("DELETE FROM slugs WHERE id = ?", id).toArray();
       this.sql.exec("INSERT OR IGNORE INTO tombstones(id, deleted_at) VALUES (?, ?)", id, deletedAt).toArray();
@@ -193,17 +205,29 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   // -------------------------------------------------------------------------
   // List and search (PLAN-AUTH §3.5)
 
+  async links(id: string, viewer: Viewer, after: string): Promise<ItemLinks> {
+    const { visible, bound } = visibility(viewer);
+    const read = (side: "source" | "target") => {
+      const other = side === "source" ? "target" : "source";
+      // Drive both reads from the matching covering index, not the catalog.
+      return this.sql.exec<Omit<LinkedItem, "hasIndexHtml"> & { hasApp: number }>(
+        `SELECT id, title, excerpt, has_index_html AS hasApp, file_count AS fileCount, updated_at AS updatedAt
+         FROM item_links CROSS JOIN items ON items.id = item_links.${other}
+         WHERE ${side} = ?4 AND ${other} > ?5 AND (?6 OR ${visible})
+           AND (expires_at IS NULL OR expires_at > ?7)
+         ORDER BY ${other} LIMIT 100`,
+        ...bound, id, after, Number(viewer.admin), now(),
+      ).toArray().map(({ hasApp, ...row }) => ({ ...row, hasIndexHtml: !!hasApp }));
+    };
+    return { outgoing: read("source"), backlinks: read("target") };
+  }
+
   async list(query: ListQuery, viewer: Viewer): Promise<ListPage> {
     const limit = Math.max(1, Math.min(200, Math.floor(query.limit ?? 50) || 50));
     const where: string[] = [];
     const args: (string | number | null)[] = [];
 
-    const memberTeams = Object.keys(viewer.teams);
-    const ownerTeams = memberTeams.filter((t) => viewer.teams[t] === "owner");
-    const visible = `(items.owner_id = ?1
-      OR (?1 IS NOT NULL AND items.org_access <> 'none')
-      OR (items.team_id IN (SELECT value FROM json_each(?2)) AND items.team_access <> 'none')
-      OR (items.team_id IN (SELECT value FROM json_each(?3)) AND items.owner_id IS NULL))`;
+    const { visible, bound: accessArgs } = visibility(viewer);
     // ?1..?3 are bound first, below; the rest are positional after them.
     const scope = query.scope === "all" && !viewer.admin ? "visible" : (query.scope ?? "visible");
     switch (scope) {
@@ -263,7 +287,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
                  FROM items LEFT JOIN users ON users.id = items.owner_id LEFT JOIN teams ON teams.id = items.team_id
                  ${where.length ? "WHERE " + where.join(" AND ") : ""}
                  ORDER BY items.updated_at DESC, items.id DESC LIMIT ?`;
-    const bound = [viewer.uid, JSON.stringify(memberTeams), JSON.stringify(ownerTeams), ...args, limit + 1];
+    const bound = [...accessArgs, ...args, limit + 1];
     const rows = this.sql.exec<ItemSqlRow>(numbered(sql), ...bound).toArray();
     const page = rows.slice(0, limit).map(toListRow);
     const last = page[page.length - 1];
@@ -683,4 +707,14 @@ function decodeCursor(cursor: string): { updatedAt: string; id: string } | null 
     // fall through
   }
   return null;
+}
+
+function visibility(viewer: Viewer) {
+  const memberTeams = Object.keys(viewer.teams);
+  const ownerTeams = memberTeams.filter((t) => viewer.teams[t] === "owner");
+  const visible = `(items.owner_id = ?1
+    OR (?1 IS NOT NULL AND items.org_access <> 'none')
+    OR (items.team_id IN (SELECT value FROM json_each(?2)) AND items.team_access <> 'none')
+    OR (items.team_id IN (SELECT value FROM json_each(?3)) AND items.owner_id IS NULL))`;
+  return { visible, bound: [viewer.uid, JSON.stringify(memberTeams), JSON.stringify(ownerTeams)] };
 }

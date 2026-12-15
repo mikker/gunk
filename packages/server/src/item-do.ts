@@ -548,7 +548,8 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     this.item.indexPushing(Date.now());
     this.scheduleAlarm(); // the retry, at row.nextAt, in case we don't get to finish
     try {
-      await this.index().upsert(JSON.parse(row.payload) as IndexRow);
+      const { targets, ...entry } = JSON.parse(row.payload) as IndexRow & { targets?: string[] };
+      await this.index().upsert(entry, targets);
       if (this.item.meta()) {
         store.ackOutbox(this.ctx.storage.sql, "index", row.payload);
         this.scheduleAlarm(); // drop the retry alarm if nothing else is pending

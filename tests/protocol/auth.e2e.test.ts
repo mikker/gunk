@@ -106,6 +106,32 @@ beforeAll(async () => {
 
 // ---------------------------------------------------------------------------
 
+test.skipIf(!LANDED)("links respect both endpoints and converge after removal, restore and deletion", async () => {
+  const target = await create(alice.api, { title: "private destination", linkAccess: "read", body: "excerpt" });
+  const body = `See [here](gunk:${target.id}) ![again](gunk:${target.id}#app)`;
+  const source = await create(alice.api, { body, orgAccess: "read" });
+  const hidden = await create(alice.api, { body });
+  const links = (api: Api, id: string) => api.json<import("@gunk/shared").ItemLinks>("GET", `${item(id)}/links`);
+  expect(await links(bob.api, source.id)).toEqual({ outgoing: [], backlinks: [] });
+  expect(await status(bob.api, "GET", `${item(target.id)}/links`)).toBe(404);
+  await alice.api.json("POST", `${item(target.id)}/share`, { orgAccess: "read" });
+  expect((await links(bob.api, source.id)).outgoing).toMatchObject([{ id: target.id, title: target.title, excerpt: "excerpt" }]);
+  expect((await links(bob.api, target.id)).backlinks.map(x => x.id)).toEqual([source.id]);
+  expect((await links(alice.api, target.id)).backlinks.map(x => x.id)).toContain(hidden.id);
+  const path = `${item(source.id)}/text`;
+  const etag = (await alice.api.fetch(path)).headers.get("etag")!;
+  expect((await alice.api.fetch(path, { method: "PUT", body: "removed", headers: { "If-Match": etag, "Content-Type": "text/markdown" } })).ok).toBe(true);
+  await until(async () => !(await links(bob.api, target.id)).backlinks.length, 12000);
+  expect((await links(bob.api, source.id)).outgoing).toEqual([]);
+  const history = await alice.api.json<{ id: string }[]>("GET", `${item(source.id)}/history`);
+  await alice.api.json("POST", `${item(source.id)}/restore`, { historyId: history[0]!.id });
+  await until(async () => (await links(bob.api, target.id)).backlinks.length === 1, 12000);
+  await alice.api.json("POST", `${item(target.id)}/share`, { orgAccess: "none" });
+  expect((await links(bob.api, source.id)).outgoing).toEqual([]);
+  await alice.api.json("DELETE", item(target.id));
+  expect((await links(alice.api, source.id)).outgoing).toEqual([]);
+}, 35000);
+
 describe.skipIf(!LANDED)("invite, register, log in", () => {
   test("an invite previews, locks its email, works once, and adds the team", async () => {
     const email = `dave-${R}@e2e.test`;

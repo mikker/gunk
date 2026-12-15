@@ -161,6 +161,24 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return shareItem(c, item, caller, a);
     case "item.open":
       return openItem(c, id, caller, a);
+    case "item.links": {
+      unwrap(await item.authorize(caller.grant));
+      const after = c.url.searchParams.get("after") ?? "";
+      if (after && !looksLikeId(after)) throw new GunkError("bad_request", "invalid after ID");
+      const links = await indexStub(c.env).links(id, viewerOf(p), after);
+      // A revoke or delete can outrun its outbox. Never disclose a candidate
+      // based on the asynchronous catalog alone, even for backlinks.
+      const key = await c.key();
+      const allowed = new Set<string>();
+      const ids = [...new Set([...links.outgoing, ...links.backlinks].map(row => row.id))];
+      for (let i = 0; i < ids.length; i += 8) {
+        await Promise.all(ids.slice(i, i + 8).map(async other => {
+          if (!await verifyId(key, other)) return;
+          if ((await itemStub(c.env, other).authorize(caller.grant)).ok) allowed.add(other);
+        }));
+      }
+      return json({ outgoing: links.outgoing.filter(row => allowed.has(row.id)), backlinks: links.backlinks.filter(row => allowed.has(row.id)) });
+    }
     case "item.history":
       return json(unwrap(await item.listHistory(caller)));
     case "item.restore": {

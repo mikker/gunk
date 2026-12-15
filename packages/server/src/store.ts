@@ -17,7 +17,7 @@ import { chunkBytes, concatBytes } from "./data";
  * 2: index rows carry the body excerpt; migrate() queues a re-push for items made before.
  * 3: the `people` table (PLAN-AUTH §1.3): display names of users seen here. No data to move.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 type Sql = SqlStorage;
 type Value = ArrayBuffer | string | number | null;
@@ -79,13 +79,13 @@ export function createSchema(sql: Sql): void {
 
 /**
  * Brings an existing item's schema up to SCHEMA_VERSION. Only for items that
- * exist (version > 0, D7). From 1: queue an index push due now, so the index
- * gets this item's excerpt. True when it queued an outbox row.
+ * exist (version > 0, D7). From earlier versions: queue an index push due now, so the index
+ * gets this item's excerpt and references. True when it queued an outbox row.
  */
 export function migrate(sql: Sql, live: boolean, now: number): boolean {
   const v = schemaVersion(sql);
   if (v === 0 || v >= SCHEMA_VERSION) return false;
-  const queue = v < 2 && live;
+  const queue = live; // v4: rebuild references on first wake.
   if (queue) markOutbox(sql, "index_body", now);
   if (v < 3) createPeople(sql);
   run(sql, "UPDATE schema_info SET version = ?", SCHEMA_VERSION);

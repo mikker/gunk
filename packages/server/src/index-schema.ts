@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS items(
   meta_version INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS items_by_updated ON items(updated_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS item_links(source TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(source, target));
+CREATE INDEX IF NOT EXISTS links_by_target ON item_links(target, source);
 CREATE TABLE IF NOT EXISTS tombstones(id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tokens(
   id TEXT PRIMARY KEY,

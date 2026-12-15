@@ -11,6 +11,7 @@ import {
   INDEXED_FIELDS,
   isJson,
   ok,
+  scanReferences,
   toIndexRow,
   ulid,
   utf8,
@@ -84,7 +85,7 @@ export class Item {
   private lastHistory: number | null | undefined;
   /** Who the Yjs transaction in progress is for (updatedBy, text_delta actor). */
   private by: Attribution | null = null;
-  private excerptCache: { textRev: number; excerpt: string } | null = null;
+  private bodyIndexCache: ReturnType<typeof bodyIndex> | null = null;
   /** When ItemDO last tried an index push (ms); 0 when not since this instance woke. */
   private indexPushedAt = 0;
   /** INDEX_EDIT_PUSH_MS, per instance so tests can shorten it. */
@@ -110,7 +111,7 @@ export class Item {
     this.ydoc = null;
     this.dataCache = null;
     this.lastHistory = undefined;
-    this.excerptCache = null;
+    this.bodyIndexCache = null;
   }
 
   // -------------------------------------------------------------------------
@@ -147,15 +148,14 @@ export class Item {
     return next;
   }
 
-  /** The excerpt of the body at `textRev` (the current body), cached per revision. */
-  private excerpt(textRev: number): string {
-    if (this.excerptCache?.textRev !== textRev) this.excerptCache = { textRev, excerpt: excerpt(this.text()) };
-    return this.excerptCache.excerpt;
-  }
-
-  /** Queues `meta` (already persisted, or about to be) as the row to push; it has everything a dirty mark would add. */
-  private queueIndexRow(meta: ItemMeta, now: number): void {
-    store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta, this.excerpt(meta.textRev))), now + INDEX_RETRY_MS);
+  /** Only build on a push, never from the per-edit dirty marker. */
+  private queueIndexRow(meta: ItemMeta, now: number, initialBody?: string): void {
+    if (initialBody !== undefined || this.bodyIndexCache?.textRev !== meta.textRev) {
+      this.bodyIndexCache = bodyIndex(meta.textRev, initialBody ?? this.text());
+    }
+    const { opening, targets } = this.bodyIndexCache;
+    const row = { ...toIndexRow(meta, opening), targets };
+    store.putOutbox(this.sql, "index", JSON.stringify(row), now + INDEX_RETRY_MS);
     store.deleteOutbox(this.sql, "index_body");
   }
 
@@ -247,14 +247,13 @@ export class Item {
       store.writeMeta(this.sql, meta);
       store.writeChunks(this.sql, "yjs_snapshot_chunks", snapshot, this.limits.chunkBytes);
       store.writeChunks(this.sql, "data_chunks", utf8(dataJson), this.limits.chunkBytes);
-      store.putOutbox(this.sql, "index", JSON.stringify(toIndexRow(meta, excerpt(body))), now + INDEX_RETRY_MS);
+      this.queueIndexRow(meta, now, body);
     });
     this.metaCache = meta;
     this.ydoc?.destroy();
     this.ydoc = null;
     this.dataCache = null;
     this.lastHistory = null;
-    this.excerptCache = null;
     return ok(meta);
   }
 
@@ -605,4 +604,14 @@ export class Item {
     this.saveMeta(meta, this.touched({ ...meta, ...s }, by, now), now);
     return s;
   }
+}
+
+function bodyIndex(textRev: number, body: string) {
+  const ids = new Set<string>();
+  for (const { id } of scanReferences(body)) {
+    ids.add(id);
+    // Bound the single SQLite outbox row and the graph write even for custom body limits.
+    if (ids.size === 4096) break;
+  }
+  return { textRev, opening: excerpt(body), targets: [...ids] };
 }

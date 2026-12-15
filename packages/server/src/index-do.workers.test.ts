@@ -402,3 +402,18 @@ describe("listing (PLAN-AUTH §3.5)", () => {
     expect((await ix.list({ limit: 1 }, await viewer(b.id))).cursor).not.toBeNull();
   });
 });
+
+it("stale pushes cannot revive removed edges or tombstones", async () => {
+  const ix = fresh();
+  const viewer = { uid: LEGACY_OWNER_ID, admin: true, teams: {} };
+  await ix.upsert(row("a", 1), ["b", "missing"]);
+  await ix.upsert(row("b", 1));
+  expect((await ix.links("a", viewer, "")).outgoing.map(r => r.id)).toEqual(["b"]);
+  await ix.upsert(row("a", 3), []);
+  await ix.upsert(row("a", 2), ["b"]);
+  expect((await ix.links("b", viewer, "")).backlinks).toEqual([]);
+  await ix.upsert(row("a", 4), ["b"]);
+  await ix.tombstone("a", new Date().toISOString());
+  await ix.upsert(row("a", 5), ["b"]);
+  expect((await ix.links("b", viewer, "")).backlinks).toEqual([]);
+});
