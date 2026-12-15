@@ -140,12 +140,19 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
         .toArray()[0];
       if (cur && cur.meta_version >= row.metaVersion) return { applied: false };
       if (targets) {
-        this.sql.exec("DELETE FROM item_links WHERE source = ?", row.id);
+        // Outbox entries are complete snapshots, not deltas: even a metadata
+        // push can supersede a failed body push. Reconcile only changed edges.
+        const snapshot = JSON.stringify(targets);
+        this.sql.exec(
+          `DELETE FROM item_links WHERE source = ?1
+           AND target NOT IN (SELECT value FROM json_each(?2))`,
+          row.id, snapshot,
+        );
         this.sql.exec(
           `INSERT OR IGNORE INTO item_links(source, target)
            SELECT ?1, value FROM json_each(?2) WHERE value <> ?1
              AND NOT EXISTS (SELECT 1 FROM tombstones WHERE id = value)`,
-          row.id, JSON.stringify(targets),
+          row.id, snapshot,
         );
       }
       // A row queued before PLAN-AUTH (an old outbox payload) has no access fields: the legacy owner's private item.
@@ -280,23 +287,38 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
       where.push("items.pinned = ?");
       args.push(query.pinned ? 1 : 0);
     }
-    if (query.cursor) {
-      const c = decodeCursor(query.cursor);
-      if (c) {
-        where.push("(items.updated_at < ? OR (items.updated_at = ? AND items.id < ?))");
-        args.push(c.updatedAt, c.updatedAt, c.id);
+    // Match the document picker before cutting a page. SQLite allows a
+    // SELECT alias in WHERE; the seek tuple mirrors the descending order.
+    // Finish a pre-ranking search in recency order: switching midway would
+    // reintroduce newer rows on the next ranked page.
+    const c = query.cursor ? decodeCursor(query.cursor) : null;
+    const term = c && c.rank === undefined ? undefined : query.q?.toLowerCase();
+    const rank = term ? `CASE instr(lower(items.title), ?)
+      WHEN 0 THEN 0 WHEN 1 THEN CASE WHEN lower(items.title) = ? THEN 3 ELSE 2 END
+      ELSE 1 END` : "0";
+    if (term) args.unshift(term, term);
+    if (c) {
+      if (term && c.rank !== undefined) {
+        where.push("(search_rank, items.updated_at, items.id) < (?, ?, ?)");
+        args.push(c.rank, c.updatedAt, c.id);
+      } else {
+        where.push("(items.updated_at, items.id) < (?, ?)");
+        args.push(c.updatedAt, c.id);
       }
     }
 
-    const sql = `SELECT items.*, users.name AS owner_name, teams.slug AS team_slug
+    const sql = `SELECT items.*, ${rank} AS search_rank, users.name AS owner_name, teams.slug AS team_slug
                  FROM items LEFT JOIN users ON users.id = items.owner_id LEFT JOIN teams ON teams.id = items.team_id
                  ${where.length ? "WHERE " + where.join(" AND ") : ""}
-                 ORDER BY items.updated_at DESC, items.id DESC LIMIT ?`;
+                 ORDER BY ${term ? "search_rank DESC, " : ""}items.updated_at DESC, items.id DESC LIMIT ?`;
     const bound = [...accessArgs, ...args, limit + 1];
-    const rows = this.sql.exec<ItemSqlRow>(numbered(sql), ...bound).toArray();
+    const rows = this.sql.exec<ItemSqlRow & { search_rank: number }>(numbered(sql), ...bound).toArray();
     const page = rows.slice(0, limit).map(toListRow);
-    const last = page[page.length - 1];
-    return { items: page, cursor: rows.length > limit && last ? encodeCursor(last.updatedAt, last.id) : null };
+    const last = rows[limit - 1];
+    const cursor = rows.length > limit && last
+      ? encodeCursor(last.updated_at, last.id, term ? last.search_rank : undefined)
+      : null;
+    return { items: page, cursor };
   }
 
   // -------------------------------------------------------------------------
@@ -696,17 +718,18 @@ function toTokenRecord(r: TokenSqlRow): ApiTokenRecord {
   };
 }
 
-function encodeCursor(updatedAt: string, id: string): string {
-  return b64urlEncode(utf8(JSON.stringify([updatedAt, id])));
+function encodeCursor(updatedAt: string, id: string, rank?: number): string {
+  return b64urlEncode(utf8(JSON.stringify(rank === undefined ? [updatedAt, id] : [updatedAt, id, rank])));
 }
 
-function decodeCursor(cursor: string): { updatedAt: string; id: string } | null {
+function decodeCursor(cursor: string): { updatedAt: string; id: string; rank?: number } | null {
   const bytes = b64urlDecode(cursor);
   if (!bytes) return null;
   try {
     const v: unknown = JSON.parse(fromUtf8(bytes));
-    if (Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string") {
-      return { updatedAt: v[0], id: v[1] };
+    if (Array.isArray(v) && typeof v[0] === "string" && typeof v[1] === "string" &&
+        (v.length === 2 || (v.length === 3 && typeof v[2] === "number"))) {
+      return { updatedAt: v[0], id: v[1], rank: v[2] };
     }
   } catch {
     // fall through

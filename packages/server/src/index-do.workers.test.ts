@@ -417,3 +417,46 @@ it("stale pushes cannot revive removed edges or tombstones", async () => {
   await ix.upsert(row("a", 5), ["b"]);
   expect((await ix.links("b", viewer, "")).backlinks).toEqual([]);
 });
+
+it("ranks visible titles before limiting and seeks across ranks and ties", async () => {
+  const ix = fresh();
+  const viewer = { uid: LEGACY_OWNER_ID, admin: false, teams: {} };
+  const q = "needle";
+  await ix.upsert(row("exact", 1, { title: "Needle" }));
+  await ix.upsert(row("prefix", 2, { title: "Needles" }));
+  await ix.upsert(row("partial", 3, { title: "a needle" }));
+  await ix.upsert(row("hidden", 5, { title: q, ownerId: "other" }));
+  const newer = Array.from({ length: 55 }, (_, i) => `excerpt-${i}`);
+  for (const id of newer) await ix.upsert(row(id, 4, { excerpt: q }));
+  const recent = await ix.list({}, viewer);
+  expect(recent.items[0]?.id).toBe("excerpt-9");
+  // Old search cursors had the same shape and order as a non-search list.
+  const legacy = await ix.list({ q, cursor: recent.cursor!, limit: 5 }, viewer);
+  expect(legacy.items.map(r => r.id)).toEqual([...newer].sort().reverse().slice(50));
+  expect((await ix.list({ q, cursor: legacy.cursor! }, viewer)).items.map(r => r.id))
+    .toEqual(["partial", "prefix", "exact"]);
+  expect((await ix.list({ q }, viewer)).items[0]?.id).toBe("exact");
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await ix.list({ q, cursor, limit: ids.length < 3 ? 1 : 11 }, viewer);
+    ids.push(...page.items.map(r => r.id));
+    cursor = page.cursor ?? undefined;
+  } while (cursor && ids.length < 60);
+  expect(ids).toEqual(["exact", "prefix", "partial", ...newer.sort().reverse()]);
+});
+
+it("retains unchanged edge rows on full snapshots and writes only differences", async () => {
+  const ix = fresh();
+  const targets = Array.from({ length: 4096 }, (_, i) => String(i).padStart(32, "0"));
+  await ix.upsert(row("source", 1), targets);
+  // Keep a higher rowid allocated so a delete/reinsert cannot reuse old ids.
+  await ix.upsert(row("sentinel", 1), ["other"]);
+  const retained = () => runInDurableObject(ix, (_i: IndexDO, state) =>
+    state.storage.sql.exec(`SELECT count(*) AS n FROM item_links WHERE source = 'source'
+      AND rowid < (SELECT rowid FROM item_links WHERE source = 'sentinel')`).one().n);
+  await ix.upsert(row("source", 2), targets);
+  expect(await retained()).toBe(4096);
+  await ix.upsert(row("source", 3), [...targets.slice(1), "new"]);
+  expect(await retained()).toBe(4095);
+});
