@@ -18,6 +18,7 @@ import type { FileEntry } from "@gunk/shared";
 import { liveMarkdown, liveTheme } from "./liveMarkdown";
 import "./editor.css";
 import { formatting, FormatTools, type Tools } from "./FormatTools";
+import { listReturn } from "./listReturn";
 import { remoteCursors } from "./cursors";
 import type { ItemSession } from "./session";
 import { mediaUploads, type UploadProgress } from "./uploads";
@@ -162,6 +163,22 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       () => picking.current && !session.gone && session.cap.state?.role === "write", () => undo.stopCapturing());
     const writable = () => !readOnly && !session.gone && session.cap.state?.role === "write";
     const controls = formatter.current = formatting(setTools, writable, () => picking.current, () => undo.stopCapturing());
+    const enterList = (view: EditorView) => {
+      if (!writable() || view.compositionStarted || enter?.isComposing || enter?.keyCode === 229) return false;
+      const edit = listReturn(view.state);
+      if (!edit) return false;
+      undo.stopCapturing();
+      view.dispatch({ ...edit, userEvent: "input.type", scrollIntoView: true });
+      undo.stopCapturing();
+      return true;
+    };
+    // CodeMirror queues some native Enter keys on iOS and Android before
+    // extension handlers see them. Only supply a missing key for IMEs that
+    // send insertParagraph alone (or after an unidentified keyCode 229).
+    let enter: KeyboardEvent | undefined;
+    const trackEnter = (e: KeyboardEvent) => {
+      enter = e.type === "keydown" && (e.key === "Enter" || e.keyCode === 13) ? e : undefined;
+    };
     const view = new EditorView({
       parent,
       root,
@@ -172,7 +189,16 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
           EditorState.lineSeparator.of("\n"),
           multilineTyping,
           controller.extension,
-          keymap.of([...yUndoManagerKeymap, indentWithTab, ...defaultKeymap]),
+          EditorView.domEventHandlers({ beforeinput(e, view) {
+            if (e.inputType !== "insertParagraph" || !e.cancelable || e.isComposing || view.compositionStarted) return false;
+            const key = enter;
+            enter = undefined;
+            if (key && key.keyCode !== 229) return key.defaultPrevented;
+            if (!writable()) return false;
+            if (keys.current) return keys.current(new KeyboardEvent("keydown", { key: "Enter" }));
+            return controls.accept() || enterList(view);
+          } }),
+          keymap.of([...yUndoManagerKeymap, indentWithTab, { key: "Enter", run: enterList }, ...defaultKeymap]),
           drawSelection(),
           EditorView.lineWrapping,
           markdown,
@@ -191,6 +217,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
         ],
       }),
     });
+    view.contentDOM.addEventListener("keydown", trackEnter, true);
+    view.contentDOM.addEventListener("keyup", trackEnter, true);
     editor.current = view;
     const detach = uploads.attach(view, host.current);
     if (focusRef)
@@ -205,6 +233,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       clearTimeout(timer.current);
       editor.current = null;
       detach();
+      view.contentDOM.removeEventListener("keydown", trackEnter, true);
+      view.contentDOM.removeEventListener("keyup", trackEnter, true);
       view.destroy();
       undo.destroy();
     };

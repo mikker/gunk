@@ -70,3 +70,34 @@ test.describe("typing over multiple lines", () => {
     });
   }
 });
+
+test.describe("list Return", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 375, height: 740 } });
+
+  test("keyboard and insertParagraph stage one task, exit and undo", async ({ page, context }) => {
+    await logIn(context);
+    const body = "- [x] Coffee\r\n- [x] Tea";
+    const { item } = await api().create({ body });
+    await page.goto(`${base()}/_/items/${item.id}`);
+    const editor = page.locator(".cm-content");
+    await editor.locator(".cm-line").last().tap();
+    await page.keyboard.press("End");
+    const paragraph = (isComposing = false) => editor.evaluate((el, isComposing) =>
+      !el.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true, isComposing })), isComposing);
+    expect(await paragraph(true)).toBe(false);
+    await page.keyboard.down("Enter");
+    expect(await paragraph()).toBe(true);
+    await page.keyboard.up("Enter");
+    const staged = body + "\r\n- [ ] ";
+    await expect.poll(() => api().text(item.id)).toBe(staged);
+    expect(await paragraph()).toBe(true);
+    await expect.poll(() => api().text(item.id)).toBe(body + "\r\n");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(staged);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(body);
+    expect(await paragraph()).toBe(true);
+    await page.keyboard.type("Milk");
+    await expect.poll(() => api().text(item.id)).toBe(staged + "Milk");
+  });
+});

@@ -29,7 +29,13 @@ export function formatting(show: (tools: Tools | null) => void, writable: () => 
     } };
     show(current = tools);
   }
-  return { reset() { show(current = null); }, extension: [
+  function accept() {
+    const menu = current?.menu;
+    if (!menu) return false;
+    current!.run(menu.rows[menu.index]!);
+    return true;
+  }
+  return { accept, reset() { show(current = null); }, extension: [
     EditorView.updateListener.of(u => {
       if (!u.focusChanged && !u.docChanged && !u.selectionSet && !u.transactions.some(t => t.reconfigured)) return;
       const typed = u.docChanged && !u.view.compositionStarted && u.transactions.some(t => t.isUserEvent("input.type") || t.isUserEvent("delete"));
@@ -43,7 +49,7 @@ export function formatting(show: (tools: Tools | null) => void, writable: () => 
         if (!menu || view.compositionStarted || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return false;
         const { rows, index } = menu;
         if (e.key === "Escape") update(view);
-        else if (e.key === "Enter" || e.key === "Tab") current!.run(rows[index]!);
+        else if (e.key === "Enter" || e.key === "Tab") return accept();
         else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           update(view, { ...menu, index: (index + rows.length + (e.key === "ArrowUp" ? -1 : 1)) % rows.length });
         } else return false;
