@@ -1,13 +1,22 @@
 import { looksLikeId } from "./id";
 
 export type ReferenceMode = "inline" | "preview" | "embed" | "app";
-export type GunkReference = { id: string; label: string; mode: ReferenceMode; from: number; to: number };
+export type GunkReference = { id: string; label: string; mode: ReferenceMode; height?: number; from: number; to: number };
+
+export const EMBED_HEIGHT = { min: 160, max: 1200 } as const;
+
+function validHeight(mode: string, height: number) {
+  return (mode === "app" || mode === "embed") && Number.isInteger(height) &&
+    height >= EMBED_HEIGHT.min && height <= EMBED_HEIGHT.max;
+}
 
 /** Plain text in, Markdown out. Never interpolate a title as raw link syntax. */
-export function formatReference(id: string, label: string, mode: ReferenceMode = "inline"): string {
+export function formatReference(id: string, label: string, mode: ReferenceMode = "inline", height?: number): string {
   if (!looksLikeId(id) || !["inline", "preview", "embed", "app"].includes(mode)) throw new RangeError("Invalid reference");
+  if (height !== undefined && !validHeight(mode, height)) throw new RangeError("Invalid embed height");
+  const size = height === undefined ? "" : `:${height}`;
   const safe = label.replace(/[\x00-\x1f\x7f]/g, " ").replace(/[\\[\]`*_~<>&!]/g, "\\$&");
-  return mode === "inline" ? `[${safe}](gunk:${id})` : `![${safe}](gunk:${id}#${mode})`;
+  return mode === "inline" ? `[${safe}](gunk:${id})` : `![${safe}](gunk:${id}#${mode}${size})`;
 }
 
 /** Canonical subset, not a Markdown renderer. Offsets are UTF-16, end exclusive.
@@ -128,7 +137,7 @@ function* scanBlock(s: string, start: number): Generator<GunkReference> {
   }
   let ticks = 0;
   const tokens = /\\.|`+|!?\[/g;
-  const link = /\[((?:\\.|[^\\[\]`\r\n])*)\]\(gunk:([\w-]{32})(?:#(preview|embed|app))?\)/y;
+  const link = /\[((?:\\.|[^\\[\]`\r\n])*)\]\(gunk:([\w-]{32})(?:#(preview|embed|app)(?::([1-9]\d{2,3}))?)?\)/y;
   for (let token; (token = tokens.exec(s));) {
     const t = token[0];
     if (t.startsWith("`")) {
@@ -141,9 +150,12 @@ function* scanBlock(s: string, start: number): Generator<GunkReference> {
     link.lastIndex = token.index + Number(image);
     const match = link.exec(s);
     if (!match || image !== !!match[3] || !looksLikeId(match[2]!)) continue;
+    const height = match[4] ? Number(match[4]) : undefined;
+    if (height !== undefined && !validHeight(match[3]!, height)) continue;
     tokens.lastIndex = link.lastIndex;
     yield {
       id: match[2]!, label: match[1]!.replace(/\\([!-/:-@[-`{-~])/g, "$1"),
+      ...(height === undefined ? {} : {height}),
       mode: (match[3] ?? "inline") as ReferenceMode,
       from: start + token.index, to: start + link.lastIndex,
     };

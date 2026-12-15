@@ -64,3 +64,19 @@ test("quoted fences consume only code in the same list and quote containers", ()
     expect(parseReferences(body)).toMatchObject([{ from: body.lastIndexOf(ref), to: body.length }]);
   }
 });
+
+test("only apps and document embeds take a bounded pixel height", () => {
+  for (const mode of ["app", "embed"] as const) {
+    for (const height of [160, 450, 1200]) {
+      const md = formatReference(id, "Notes", mode, height);
+      expect(md).toBe(`![Notes](gunk:${id}#${mode}:${height})`);
+      expect(parseReferences(md)).toEqual([{id, label:"Notes", mode, height, from:0, to:md.length}]);
+    }
+    for (const height of [159, 1201, 200.5, NaN]) {
+      expect(() => formatReference(id, "", mode, height)).toThrow();
+      expect(parseReferences(`![](gunk:${id}#${mode}:${height})`)).toEqual([]);
+    }
+  }
+  expect(() => formatReference(id, "", "inline", 320)).toThrow();
+  expect(parseReferences(`![](gunk:${id}#preview:320)`)).toEqual([]);
+});

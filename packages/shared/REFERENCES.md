@@ -10,7 +10,10 @@ signed item ID, never a slug, share token or capability.
 | embed | `![label](gunk:ID#embed)` |
 | app | `![label](gunk:ID#app)` |
 
-From `@gunk/shared`, `formatReference(id, label, mode = "inline")` escapes a
+Apps and document embeds accept an optional `height` in whole CSS pixels
+(160–1200), e.g. `#app:480` or `#embed:320`. Omit it for responsive sizing.
+
+From `@gunk/shared`, `formatReference(id, label, mode = "inline", height?)` escapes a
 plain-text label, replacing control characters with spaces. `parseReferences(body)`
 returns `GunkReference[]` in source order; `scanReferences(body)` iterates them.
 Each has `id`, `label` (plain text, not HTML), `mode`, and UTF-16 offsets
