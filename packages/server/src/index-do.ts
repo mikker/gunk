@@ -34,6 +34,7 @@ import {
   type IndexDORpc,
   type IndexRow,
   type ItemLinks,
+  type LinkBounds,
   type LinkedItem,
   type InviteRecord,
   isValidSlug,
@@ -205,9 +206,13 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   // -------------------------------------------------------------------------
   // List and search (PLAN-AUTH §3.5)
 
-  async links(id: string, viewer: Viewer, after: string): Promise<ItemLinks> {
+  async links(id: string, viewer: Viewer, after: string | LinkBounds): Promise<ItemLinks> {
+    const { outgoing, backlinks, limit } = typeof after === "string"
+      ? { outgoing: after, backlinks: after, limit: 10 }
+      : after;
     const { visible, bound } = visibility(viewer);
-    const read = (side: "source" | "target") => {
+    const read = (side: "source" | "target", start: string | null) => {
+      if (start === null) return [];
       const other = side === "source" ? "target" : "source";
       // Drive both reads from the matching covering index, not the catalog.
       return this.sql.exec<Omit<LinkedItem, "hasIndexHtml"> & { hasApp: number }>(
@@ -215,11 +220,11 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
          FROM item_links CROSS JOIN items ON items.id = item_links.${other}
          WHERE ${side} = ?4 AND ${other} > ?5 AND (?6 OR ${visible})
            AND (expires_at IS NULL OR expires_at > ?7)
-         ORDER BY ${other} LIMIT 100`,
-        ...bound, id, after, Number(viewer.admin), now(),
+         ORDER BY ${other} LIMIT ?8`,
+        ...bound, id, start, Number(viewer.admin), now(), limit,
       ).toArray().map(({ hasApp, ...row }) => ({ ...row, hasIndexHtml: !!hasApp }));
     };
-    return { outgoing: read("source"), backlinks: read("target") };
+    return { outgoing: read("source", outgoing), backlinks: read("target", backlinks) };
   }
 
   async list(query: ListQuery, viewer: Viewer): Promise<ListPage> {

@@ -20,15 +20,21 @@ backtick spans, top-level backtick/tilde fences or four-space indentation
 for code. The scanner checks ID shape only. A reference never conveys access.
 
 Authenticated `GET /api/items/:id/links` returns `ItemLinks`:
-`{ outgoing: LinkedItem[], backlinks: LinkedItem[] }`. Each neighbor includes
+`{ outgoing: LinkedItem[], backlinks: LinkedItem[], outgoingCursor?: string, backlinksCursor?: string }`. Each neighbor includes
 `id`, `title`, `excerpt` (opening Markdown), `hasIndexHtml`, `fileCount` and
 `updatedAt`. Both ends must be readable. Missing, inaccessible and deleted
 neighbors are omitted without placeholders or counts. Modes and labels stay
 in the body. Resolve content through normal authenticated endpoints.
 
 Edges are distinct, exclude self, and index the first 4096 distinct target IDs
-per body. Each direction selects up to 100 catalog-visible neighbors in ascending
-ID order before live checks. `?after=ID` advances both lists exclusively;
-page each direction independently using its last ID. Results are eventually
-consistent like excerpts (normally within five seconds of an edit); old
-items reindex on first wake, not via a store-wide scan.
+per body. Results are eventually consistent like excerpts (normally within
+five seconds of an edit); old items reindex on first wake, not via a store-wide scan.
+
+`?limit=10` (default 10, integer 1–20) bounds catalog candidates per direction,
+in ascending ID order. Live permission checks can shorten or empty either list.
+Follow the corresponding opaque cursor **even on an empty page** until absent:
+`?limit=5&backlinksCursor=...` advances backlinks only, returning empty outgoing.
+Pass both cursors to advance both directions. Each resumes after its last
+candidate, not the last returned item. Cursors are bound to item and direction;
+invalid cursors or limits return 400. The legacy `?after=ID` exclusive lower
+bound for both lists cannot be combined with cursors.

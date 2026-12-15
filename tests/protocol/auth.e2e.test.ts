@@ -106,6 +106,33 @@ beforeAll(async () => {
 
 // ---------------------------------------------------------------------------
 
+test.skipIf(!LANDED)("links bound live reads and page directions independently", async () => {
+  const targets: string[] = [];
+  for (let i = 0; i < 11; i++) targets.push((await create(alice.api, {})).id);
+  targets.sort();
+  const root = await create(alice.api, { body: targets.map(id => `[x](gunk:${id})`).join(" ") });
+  const sources: string[] = [];
+  for (let i = 0; i < 2; i++) sources.push((await create(alice.api, { body: `[x](gunk:${root.id})` })).id);
+  sources.sort();
+  const url = `${item(root.id)}/links`;
+  const get = (q = "") => alice.api.json<import("@gunk/shared").ItemLinks>("GET", url + q);
+  expect((await get()).outgoing.map(x => x.id)).toEqual(targets.slice(0, 10));
+  expect((await get("?limit=20")).outgoing).toHaveLength(11);
+  const first = await get("?limit=1");
+  expect(first.outgoing.map(x => x.id)).toEqual(targets.slice(0, 1));
+  expect(first.backlinks.map(x => x.id)).toEqual(sources.slice(0, 1));
+  const forwards = await get(`?outgoingCursor=${first.outgoingCursor}`);
+  expect(forwards.outgoing.map(x => x.id)).toEqual(targets.slice(1));
+  expect(forwards.backlinks).toEqual([]);
+  expect(forwards.outgoingCursor).toBeUndefined();
+  const backwards = await get(`?backlinksCursor=${first.backlinksCursor}`);
+  expect(backwards.outgoing).toEqual([]);
+  expect(backwards.backlinks.map(x => x.id)).toEqual(sources.slice(1));
+  for (const invalid of ["limit=", "limit=0", "limit=1.5", "limit=21", "outgoingCursor=bad", `backlinksCursor=${first.outgoingCursor}`]) {
+    expect(await status(alice.api, "GET", `${url}?${invalid}`)).toBe(400);
+  }
+}, 15000);
+
 test.skipIf(!LANDED)("links respect both endpoints and converge after removal, restore and deletion", async () => {
   const target = await create(alice.api, { title: "private destination", linkAccess: "read", body: "excerpt" });
   const body = `See [here](gunk:${target.id}) ![again](gunk:${target.id}#app)`;
