@@ -6,6 +6,7 @@ import { actorUserId } from "@gunk/shared";
 import { useEffect, useState } from "preact/hooks";
 import type { JsonSocket } from "../lib/jsonws";
 import { actorName } from "../lib/format";
+import { Icon } from "../ui/icons";
 import { Avatar } from "../ui/Avatar";
 import type { ItemSession } from "./session";
 import { useSocket } from "./useSocket";
@@ -44,6 +45,7 @@ export function Peers({ session, sock }: { session: ItemSession; sock: JsonSocke
   const shown = faces.slice(0, 5);
   return (
     <div class="peers" aria-label={`${faces.length} here`}>
+      <span class="peer-count"><Icon name="users" size={15} />{faces.length}</span>
       {shown.map((f) => (
         <Avatar key={f.key} size="stack" name={f.name} id={f.id} title={f.you ? `${f.name}, you` : f.name} />
       ))}

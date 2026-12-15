@@ -476,6 +476,7 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
 .item-bar > .dot { margin: 0 4px; }
 .bar-actions { display: flex; align-items: center; gap: 2px; position: relative; }
 
+.peer-count, .btn.bar-overflow { display: none; }
 .peers { display: flex; padding-right: 6px; }
 .avatar {
   width: 24px;
@@ -541,16 +542,26 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
   .item-body, .item-body.with-drawer { grid-template-columns: minmax(0, 1fr); }
   .item-body.with-side, .item-body.with-side.with-drawer { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
   .drawer { position: fixed; inset: 54px 0 0 auto; width: min(360px, 100vw); border-left: 1px solid var(--border); z-index: 5; }
-  .peers { display: none; }
+  .peers .avatar { display: none; }
+  .peer-count { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 12px; }
   .pane-side { border-left: 0; border-top: 1px solid var(--card-border); }
 }
 @media (max-width: 640px) {
-  .item-bar { padding: 0 4px 0 6px; gap: 2px; }
-  .crumb-home, .crumb-here .icon, .open-app .label { display: none; }
-  .bar-actions .btn-ghost:not(.btn-icon) { padding: 0 6px; }
+  .item-bar { --control: 36px; padding: 0 4px 0 6px; gap: 2px; }
+  .crumb-home, .crumb-here .icon, .open-app .label, .expiry-label, .btn.bar-secondary { display: none; }
+  .btn.bar-overflow { display: inline-flex; }
+  .item-bar .peers { padding-right: 2px; }
+  .upload-status { position: absolute; top: 52px; left: 0; width: 100%; font-size: 0; gap: 0; }
+  .upload-bar { width: 100%; height: 2px; }
+  .bar-actions .btn { height: 44px; }
+  .bar-actions .btn-ghost:not(.btn-icon) { padding: 0; width: var(--control); justify-content: center; }
   .doc { padding: 32px 20px 0; }
   .doc-title { font-size: 24px; }
   .doc-stamp { margin-bottom: 24px; }
+}
+
+@media (max-width: 360px) {
+  .crumbs > .icon, .crumb-here { display: none; }
 }
 
 /* Preview: reads like the editor, headings keep their # marks. */

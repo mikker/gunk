@@ -86,3 +86,42 @@ test("Jump warms only the capability and reads fresh metadata on selection", asy
   expect(reads).toBe(1);
   expect(opens).toBe(1);
 });
+
+test("phone toolbar keeps six peers and app actions in view", async ({ page, context }) => {
+  await logIn(context);
+  const { item } = await api().create({
+    title: "Orchard field guide and planting calendar",
+    body: "# Spring notes\n\nThe pear trees are in bloom.\n\n- Check the irrigation\n- Mark the new rows",
+  });
+  await api().putFile(item.id, "index.html", "<title>Orchard</title>", "text/html");
+  await page.goto(`${base()}/_/items/${item.id}`);
+  const app = page.getByRole("link", { name: "Open app" });
+  await app.evaluate((link) => {
+    const url = new URL("_ws?subscribe=presence", link.getAttribute("href")!);
+    url.protocol = "ws:";
+    for (let i = 0; i < 5; i++) {
+      const ws = new WebSocket(url);
+      ws.onopen = () => ws.send(JSON.stringify({ type: "presence", state: { name: `Guest ${i}` } }));
+      ws.onmessage = () => {}; // Keep the peer connected for this page's lifetime.
+    }
+  });
+  await expect(page.locator(".peers")).toHaveAttribute("aria-label", "6 here");
+  await expect(page.locator(".avatar.more")).toBeVisible();
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(page.locator(".peer-count")).toHaveText("6");
+    await expect(page.locator(".peer-count")).toBeVisible();
+    const bar = page.locator(".item-bar");
+    expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(app).toBeInViewport({ ratio: 1 });
+    const shots = process.env.GUNK_E2E_SHOTS;
+    if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png` });
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Files (1)", "History", "Show preview"]);
+    if (shots) await page.screenshot({ path: `${shots}/toolbar-menu-${width}.png` });
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Files (1)" }).click();
+  await expect(page.locator(".drawer")).toContainText("index.html");
+});

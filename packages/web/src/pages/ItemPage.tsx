@@ -24,7 +24,7 @@ import { type BodyStatus, ItemSession } from "../item/session";
 import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
 import { Icon, Logo } from "../ui/icons";
-import { Button, toastError } from "../ui/kit";
+import { Button, Menu, toastError } from "../ui/kit";
 import { Popover } from "../ui/Popover";
 import { Missing } from "./Missing";
 
@@ -154,6 +154,14 @@ export function ItemPage({ id }: { id: string }) {
   const write = access?.write ?? false;
   const editMeta = access ? canEditMeta(access) : false;
 
+  const secondary = [
+    { icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files",
+      onSelect: () => setDrawer(drawer === "files" ? null : "files") },
+    { icon: "history" as const, label: "History", active: drawer === "history",
+      onSelect: () => setDrawer(drawer === "history" ? null : "history") },
+    { icon: "panel" as const, label: sideOpen ? "Hide preview" : "Show preview", active: sideOpen,
+      onSelect: () => setSide(!sideOpen) },
+  ];
   const title = meta ? meta.title || "Untitled" : "…";
   const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
 
@@ -161,7 +169,7 @@ export function ItemPage({ id }: { id: string }) {
     <div class="item-page">
       <header class="item-bar">
         <nav class="crumbs" aria-label="Breadcrumbs">
-          <a class="crumb" href="/_/" onClick={(e) => linkClick(e, "/")}>
+          <a class="crumb" aria-label="Gunk" href="/_/" onClick={(e) => linkClick(e, "/")}>
             <Logo size={15} />
             <span class="crumb-home">Gunk</span>
           </a>
@@ -191,7 +199,7 @@ export function ItemPage({ id }: { id: string }) {
                     title="Expiry and tags"
                     aria-label="Expiry and tags"
                   >
-                    {meta.pinned ? null : meta.expiresAt ? shortUntil(meta.expiresAt) : null}
+                    {meta.pinned ? null : meta.expiresAt ? <span class="expiry-label">{shortUntil(meta.expiresAt)}</span> : null}
                   </Button>
                 }
               >
@@ -214,35 +222,16 @@ export function ItemPage({ id }: { id: string }) {
             >
               <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
-            <Button
-              variant="ghost"
-              icon="files"
-              class={drawer === "files" ? "is-on" : ""}
-              onClick={() => setDrawer(drawer === "files" ? null : "files")}
-              title="Files"
-              aria-label={files.length ? `Files (${files.length})` : "Files"}
-            >
-              {files.length ? String(files.length) : null}
-            </Button>
-            <Button
-              variant="ghost"
-              icon="history"
-              class={drawer === "history" ? "is-on" : ""}
-              title="History"
-              aria-label="History"
-              onClick={() => setDrawer(drawer === "history" ? null : "history")}
-            />
-            <Button
-              variant="ghost"
-              icon="panel"
-              class={sideOpen ? "is-on" : ""}
-              title={sideOpen ? "Hide preview" : "Show preview"}
-              aria-label="Preview"
-              aria-pressed={sideOpen}
-              onClick={() => setSide(!sideOpen)}
-            />
+            {secondary.map(({ icon, label, active, onSelect }) => (
+              <Button key={icon} variant="ghost" icon={icon} class={`bar-secondary${active ? " is-on" : ""}`}
+                onClick={onSelect} title={icon === "files" ? "Files" : label} aria-label={icon === "panel" ? "Preview" : label}
+                aria-pressed={icon === "panel" ? active : undefined}>
+                {icon === "files" && files.length ? String(files.length) : null}
+              </Button>
+            ))}
+            <Menu label="More actions" triggerClass="bar-overflow" items={secondary} />
             {meta.hasIndexHtml && root && (
-              <a class="btn btn-ghost is-on open-app" href={root} target="_blank" rel="noopener" title="Open app">
+              <a class="btn btn-ghost is-on open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app">
                 <Icon name="app" />
                 <span class="label">Open app</span>
               </a>
