@@ -34,6 +34,12 @@ type Drawer = "files" | "history" | null;
 type Pop = "share" | "details" | null;
 type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
+// Any file can be an app dependency. The manifest comes in path order;
+// re-uploading identical bytes with the same MIME type needn't restart the app.
+function appKey(files: FileEntry[]) {
+  return JSON.stringify(files.map(({ path, etag, contentType }) => [path, etag, contentType]));
+}
+
 // The side pane (Preview, Data) starts hidden; showing it sticks, per browser.
 const SIDE_KEY = "gunk.sidePane";
 function readSide(): boolean {
@@ -281,7 +287,7 @@ export function ItemPage({ id }: { id: string }) {
         </section>
         {mode !== "Document" && entry && root && (
           <section class="item-app">
-            <ArtifactFrame key={entry.etag} root={root} title={`${title} app`} />
+            <ArtifactFrame key={appKey(files)} root={root} title={`${title} app`} />
           </section>
         )}
         {showSide && (

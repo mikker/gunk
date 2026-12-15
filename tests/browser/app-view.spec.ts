@@ -1,3 +1,4 @@
+import { formatReference } from "@gunk/shared";
 import { expect, test } from "@playwright/test";
 import { api, base, logIn } from "./env";
 
@@ -54,4 +55,65 @@ test("app runs only on demand, keeps its frame across Split and leaves the selec
   await editor.focus();
   await page.keyboard.type("Replaced");
   await expect(editor).toHaveText("Replaced");
+});
+
+test("focus refresh restarts the app only for a changed manifest", async ({ page, context }) => {
+  await logIn(context);
+  const a = api();
+  const { item } = await a.create({ title: "Garden rota" });
+  const schedule = (day: string) => a.putFile(item.id, "schedule.js", `document.body.textContent = "${day}"`, "text/javascript");
+  await schedule("Monday");
+  await a.putFile(item.id, "index.html", '<body><script src="schedule.js"></script>', "text/html");
+  await page.goto(`${base()}/_/items/${item.id}`);
+  const switchTo = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const refresh = async () => {
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === `/api/items/${item.id}`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await (await response).finished();
+  };
+  await switchTo("App");
+  const body = page.frameLocator(".artifact-frame").locator("body");
+  await expect(body).toHaveText("Monday");
+  await schedule("Tuesday");
+  await refresh();
+  await expect(body).toHaveText("Tuesday");
+  await body.evaluate(el => el.textContent += " afternoon");
+  await switchTo("Split");
+  await refresh();
+  await switchTo("App");
+  await expect(body).toHaveText("Tuesday afternoon");
+});
+
+test.describe("touch Split", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+  test("editing an embed leaves the bottom app button tappable", async ({ page, context }) => {
+    await logIn(context);
+    const a = api();
+    const { item: target } = await a.create({ title: "Schedule", body: "Tuesday · Plant sweet peas" });
+    const ref = formatReference(target.id, "Schedule", "embed");
+    const { item } = await a.create({ title: "Kitchen garden", body: `Planting notes\n\n${ref}\n\nBring gloves.` });
+    await a.putFile(item.id, "index.html", `${app}
+      <button style="position:fixed;bottom:0;left:0;width:100%;height:44px;background:#286548;color:white;border:none;font:inherit"
+        onclick="this.textContent='Saved'">Save checklist</button>`, "text/html");
+    await page.goto(`${base()}/_/items/${item.id}`);
+    await page.getByRole("button", { name: "Split", exact: true }).tap();
+    await page.locator(".md-embed").getByRole("button").tap();
+    await expect(page.locator(".cm-content")).toContainText(ref);
+    const bar = page.getByRole("toolbar", { name: "Markdown" });
+    const bottom = () => bar.evaluate(el => el.getBoundingClientRect().bottom);
+    const docBottom = await page.locator(".doc-scroll").evaluate(el => el.getBoundingClientRect().bottom);
+    await expect.poll(bottom).toBe(docBottom);
+    const save = page.frameLocator(".artifact-frame").getByRole("button");
+    await expect(save).toHaveText("Save checklist");
+    const shots = process.env.GUNK_E2E_SHOTS;
+    if (shots) await page.screenshot({ path: `${shots}/split-edit.png` });
+    await save.tap();
+    await expect(save).toHaveText("Saved");
+    await page.locator(".cm-line").last().tap();
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport, "height", { value: 340 });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(bottom).toBe(340);
+  });
 });

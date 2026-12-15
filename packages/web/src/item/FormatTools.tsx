@@ -85,9 +85,15 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
     const reveal = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const bottom = viewport.offsetTop + viewport.height;
-        const inset = Math.max(0, window.innerHeight - bottom);
-        if (bar.current) bar.current.style.bottom = `${inset}px`;
+        // The keyboard can obscure the document, or just the app below it.
+        const doc = scroll.getBoundingClientRect();
+        const bottom = Math.min(doc.bottom, viewport.offsetTop + viewport.height);
+        const inset = doc.bottom - bottom;
+        if (bar.current) {
+          bar.current.style.bottom = `${window.innerHeight - bottom}px`;
+          bar.current.style.left = `${doc.left}px`;
+          bar.current.style.right = `${window.innerWidth - doc.right}px`;
+        }
         const height = bar.current?.offsetHeight ?? 0;
         if (!height && !inset && !menu && !picking) {
           scroll.style.removeProperty("--keyboard-space");
@@ -96,11 +102,13 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
         scroll.style.setProperty("--keyboard-space", `${inset + height + 12}px`);
         const r = view.coordsAtPos(view.state.selection.main.head);
         if (!r) return;
-        const top = Math.max(viewport.offsetTop, scroll.getBoundingClientRect().top);
+        const top = Math.max(viewport.offsetTop, doc.top);
         if (r.bottom > bottom - height - 12) scroll.scrollTop += r.bottom - bottom + height + 12;
         else if (r.top < top) scroll.scrollTop += r.top - top - 8;
       });
     };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(scroll);
     reveal();
     viewport.addEventListener("resize", reveal);
     viewport.addEventListener("scroll", reveal);
@@ -108,6 +116,7 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
     view.contentDOM.addEventListener("keyup", reveal);
     return () => {
       cancelAnimationFrame(frame);
+      observer.disconnect();
       viewport.removeEventListener("resize", reveal);
       viewport.removeEventListener("scroll", reveal);
       view.contentDOM.removeEventListener("input", reveal);
