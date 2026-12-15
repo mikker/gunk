@@ -125,3 +125,40 @@ test("phone toolbar keeps six peers and app actions in view", async ({ page, con
   await page.getByRole("menuitem", { name: "Files (1)" }).click();
   await expect(page.locator(".drawer")).toContainText("index.html");
 });
+
+test("Back reloads just the dashboard pages visited and restores scroll", async ({ page, context }) => {
+  await logIn(context);
+  await page.setViewportSize({ width: 375, height: 600 });
+  const prefix = crypto.randomUUID().slice(0, 8);
+  for (let i = 0; i < 12; i++) await api().create({ title: `${prefix} note ${i}`, body: "Field notes" });
+  // Exercise real cursors with smaller pages.
+  const requests: boolean[] = [];
+  await page.route("**/api/items?*", route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("q") !== prefix) return route.continue();
+    requests.push(url.searchParams.has("cursor"));
+    url.searchParams.set("limit", "5");
+    return route.continue({ url: url.href });
+  });
+  await page.goto(base() + "/_/");
+  await page.getByRole("searchbox").fill(prefix);
+  const cards = page.locator(".card-link").filter({ hasText: prefix });
+  await expect.poll(() => requests.length).toBe(1);
+  await expect(cards).toHaveCount(5);
+  expect(requests).toEqual([false]);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(cards).toHaveCount(10);
+  await cards.last().scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  expect(y).toBeGreaterThan(0);
+  await cards.last().click();
+  await expect(page.locator(".cm-content")).toContainText("Field notes");
+  await api().create({ title: `${prefix} new note`, body: "Field notes" });
+  await page.goBack();
+  await expect(cards.first()).toContainText("new note");
+  await expect(cards).toHaveCount(10);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
+  expect(requests).toEqual([false, true, false, true]);
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(cards).toHaveCount(13);
+});

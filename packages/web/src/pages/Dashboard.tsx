@@ -39,7 +39,7 @@ function scopeOptions(me: Me): { value: ScopeKey; label: string }[] {
 }
 
 const filters = new WeakMap<ReturnType<typeof currentEntry>, {
-  me: Me | null; q: string; tag: string; access: AccessFilter; life: Lifecycle; scope: ScopeKey;
+  pages: number; me: Me | null; q: string; tag: string; access: AccessFilter; life: Lifecycle; scope: ScopeKey;
 }>();
 
 export function Dashboard() {
@@ -60,9 +60,9 @@ export function Dashboard() {
   const [tag, setTag] = useState(prior?.tag ?? "");
   const [access, setAccess] = useState<AccessFilter>(prior?.access ?? "any");
   const [life, setLife] = useState<Lifecycle>(prior?.life ?? "all");
-  useEffect(() => {
-    filters.set(entry, { me, q, tag, access, life, scope });
-  }, [entry, me, q, tag, access, life, scope]);
+  // Save depth, never rows or cursors. Replay only on return to this entry,
+  // not when changing filters, accounts or opening a new dashboard.
+  const restorePages = useRef(prior?.pages ?? 1);
   const [items, setItems] = useState<ListRow[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
@@ -79,26 +79,39 @@ export function Dashboard() {
   }, [q, tag, access, life, scope]);
 
   const load = useCallback(
-    async (more?: string) => {
+    async (more?: string, pages = 1) => {
       const n = ++seq.current;
+      const view = filters.get(entry)!;
+      let next = more ?? null;
       try {
-        const plain = !more && !Object.keys(params).length;
-        const r = await Api.list(more ? { ...params, cursor: more } : params);
-        if (n !== seq.current) return;
-        if (plain) seedSearch(me, r.items);
-        setItems((prev) => (more && prev ? [...prev, ...r.items] : r.items));
-        setCursor(r.cursor);
-        setTags((prev) => [...new Set([...prev, ...r.items.flatMap((i) => i.tags)])].sort());
+        for (let i = 0; i < pages; i++) {
+          const append = !!next;
+          const r = await Api.list(next ? { ...params, cursor: next } : params);
+          if (n !== seq.current) return;
+          if (!append && !Object.keys(params).length) seedSearch(me, r.items);
+          setItems((prev) => (append && prev ? [...prev, ...r.items] : r.items));
+          setTags((prev) => [...new Set([...prev, ...r.items.flatMap((i) => i.tags)])].sort());
+          view.pages = append ? view.pages + 1 : 1;
+          next = r.cursor;
+          if (!next) break;
+        }
       } catch (e) {
-        toastError(e);
+        if (n === seq.current) toastError(e);
+      } finally {
+        if (n === seq.current) setCursor(next);
       }
     },
-    [params, me],
+    [params, me, entry],
   );
 
   useEffect(() => {
-    const t = q ? setTimeout(() => void load(), 180) : undefined;
-    if (!q) void load();
+    const pages = restorePages.current;
+    restorePages.current = 1;
+    filters.set(entry, { me, q, tag, access, life, scope, pages });
+    setCursor(null);
+    const start = () => void load(undefined, pages);
+    const t = q ? setTimeout(start, 180) : undefined;
+    if (!q) start();
     return () => { seq.current++; clearTimeout(t); };
   }, [load]);
 
