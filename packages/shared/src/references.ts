@@ -14,22 +14,57 @@ export function formatReference(id: string, label: string, mode: ReferenceMode =
  * Shape only: consumers must still resolve through the authenticated API. */
 export function* scanReferences(body: string): Generator<GunkReference> {
   if (!body.includes("](gunk:")) return;
+  // Indentation is relative to the innermost list item's content column.
+  // A blank ends a paragraph, but does not by itself end a list.
+  const columns = [0];
+  const listMark = /(?:[-+*]|\d{1,9}[.)])(?=[ \t\r\n]|$)/y;
+  let paragraph = false;
   let fence = "";
   let start = 0;
   for (const line of body.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
     const s = line[0];
     if (!s) break;
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(s)?.[1];
-    if (fence) {
-      if (marker?.startsWith(fence) && s.trim() === marker) fence = "";
+    let offset = 0, column = 0;
+    function indent() {
+      while (s[offset] === " " || s[offset] === "\t") {
+        column += s[offset++] === " " ? 1 : 4 - column % 4;
+      }
+    }
+    indent();
+    const blank = !s[offset] || s[offset] === "\r" || s[offset] === "\n";
+    if (fence && (blank || column >= columns.at(-1)!)) {
+      const close = s.slice(offset).trimEnd();
+      if (column < columns.at(-1)! + 4 && close.startsWith(fence) && /^(`+|~+)$/.test(close)) fence = "";
       start = line.index + s.length;
       continue;
     }
-    if (marker || /^\s*$/.test(s) || /^(?:    | {0,3}\t)/.test(s)) {
-      fence = marker ?? "";
-      yield* scanBlock(body.slice(start, line.index), start);
-      start = line.index + s.length;
+    fence = "";
+    if (!blank) while (column < columns.at(-1)!) columns.pop();
+    let item = false;
+    while (column < columns.at(-1)! + 4) {
+      listMark.lastIndex = offset;
+      const mark = listMark.exec(s);
+      if (!mark) break;
+      item = true;
+      offset += mark[0].length;
+      column += mark[0].length;
+      const minimum = column + 1;
+      indent();
+      // Five spaces after a marker start indented code in the item.
+      columns.push(column >= minimum + 4 ? minimum : Math.max(minimum, column));
     }
+    const deep = column >= columns.at(-1)! + 4;
+    const text = s.slice(offset);
+    const marker = !deep && /^(`{3,}|~{3,})/.exec(text)?.[1];
+    // Indented code cannot interrupt an open paragraph.
+    const skip: boolean = blank || !!marker || (deep && (item || !paragraph));
+    const heading = !deep && /^(?:#{1,6}(?:\s|$)|(?:=+|-+|_{3,}|\*{3,})\s*$)/.test(text);
+    if (skip || item || heading) {
+      yield* scanBlock(body.slice(start, line.index), start);
+      start = line.index + (skip ? s.length : 0);
+    }
+    fence = marker || "";
+    paragraph = !skip && !heading && !!text && !/^[\r\n]/.test(text);
   }
   if (!fence) yield* scanBlock(body.slice(start), start);
 }

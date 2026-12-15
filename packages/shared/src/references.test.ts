@@ -16,7 +16,7 @@ test("safe labels and exact ranges in all modes", () => {
 test("ignore code, escapes, malformed destinations and mismatched modes", () => {
   const bad = [`\\${ref}`, `!${ref}`, `    ${ref}`, `\`\`${ref}\`\``, `~~~md\n${ref}\n~~~`,
     `\`\`\`\n${ref}\n\`\`\``, `[x](gunk:${id}#embed)`, `![x](gunk:${id}#bad)`, `[x](gunk:${id}/)`, `[x](gunk:${"I".repeat(32)})`];
-  expect(parseReferences(bad.join("\n"))).toEqual([]);
+  expect(parseReferences(bad.join("\n\n"))).toEqual([]);
   expect(parseReferences("[".repeat(100000) + "a".repeat(3000000) + ref)).toHaveLength(1);
 });
 
@@ -27,4 +27,16 @@ test("inline code can cross soft breaks but not block boundaries", () => {
   }
   expect(parseReferences("`open\n" + ref + "`\n\n" + ref)).toHaveLength(1);
   expect(parseReferences("unmatched ` " + ref)).toHaveLength(1);
+});
+
+// Link vs CodeBlock/FencedCode in @lezer/markdown.
+test("indentation continues paragraphs and is relative to list content", () => {
+  for (const prefix of ["- A\n    ", "paragraph\n    ", "paragraph\n\t", "- A\n      ",
+    "- A\n\n    ", "- A\n  - B\n\n       ", "1. A\n   + B\r\n     ", "- A\n\n\t"]) {
+    expect(parseReferences(prefix + ref)).toMatchObject([{ from: prefix.length, to: prefix.length + ref.length, id }]);
+  }
+  for (const prefix of ["paragraph\n\n    ", "# Heading\n    ", "- A\n\n      ", "-     ",
+    "- A\n  - B\n\n        ", "- A\n    ```\n    ", "- A\n  - ~~~\n    "]) {
+    expect(parseReferences(prefix + ref)).toEqual([]);
+  }
 });
