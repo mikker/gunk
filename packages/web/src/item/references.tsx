@@ -6,7 +6,7 @@ import { parseReferences, type ItemLinks, type ItemResponse, type LinkedItem } f
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../lib/api";
 import { BASE, linkClick } from "../lib/router";
-import { Icon } from "../ui/icons";
+import { DocumentIconView } from "../ui/DocumentIcon";
 import { PreviewCard, previewReads } from "./previewCard";
 import { AppEmbed } from "./appEmbed";
 import { DocumentEmbed, embedHtml, mapEmbedOffsets } from "./documentEmbed";
@@ -97,7 +97,7 @@ export function ReferencePreview({ target, preview }: { target: Target; preview:
     <Popover.Portal><Popover.Positioner className="floating" anchor={target.anchor} sideOffset={6} collisionPadding={10}>
       <Popover.Popup className="ref-panel" initialFocus={false} finalFocus={false} onPointerEnter={() => preview(target)} onPointerLeave={e => { if (e.pointerType === "mouse") preview(null, 180); }}>
         {meta ? <a href={target.anchor.pathname} onClick={e => linkClick(e, target.anchor.pathname)}>
-          <Icon name={meta.hasIndexHtml ? "app" : "doc"} /><span>{meta.title || "Untitled"}<small>{meta.tags.join(" · ")} Updated {new Date(meta.updatedAt).toLocaleDateString()}</small></span>Open
+          <DocumentIconView icon={meta.icon} hasIndexHtml={meta.hasIndexHtml} /><span>{meta.title || "Untitled"}<small>{meta.tags.join(" · ")} Updated {new Date(meta.updatedAt).toLocaleDateString()}</small></span>Open
         </a> : <div role="status">{meta === null ? "Document unavailable" : "Loading…"}</div>}
       </Popover.Popup>
     </Popover.Positioner></Popover.Portal>
@@ -185,7 +185,7 @@ export function Backlinks({ id }: { id: string }) {
   return <footer ref={host} class="backlinks">
     {items.length > 0 && <h2>Linked from</h2>}
     {items.map(item => <a key={item.id} href={`${BASE}/items/${item.id}`} onClick={e => linkClick(e, e.currentTarget.pathname)}>
-      <Icon name={item.hasIndexHtml ? "app" : "doc"} /><span>{item.title || "Untitled"}</span>
+      <DocumentIconView icon={item.icon} hasIndexHtml={item.hasIndexHtml} /><span>{item.title || "Untitled"}</span>
     </a>)}
     {failed ? <button class="btn btn-ghost" onClick={() => load({...page})}>Retry backlinks</button> : cursor && <button class="btn btn-ghost" onClick={() => load({cursor})}>Show more</button>}
   </footer>;

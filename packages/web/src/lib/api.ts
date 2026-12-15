@@ -7,6 +7,7 @@ import type {
   AuthProviders,
   CapabilityRole,
   DevicePeek,
+  DocumentIcon,
   FileEntry,
   HistoryEntry,
   InviteRecord,
@@ -96,7 +97,7 @@ export type InvitePreview = {
 };
 export type ListScope = NonNullable<ListQuery["scope"]>;
 export type ListParams = ListQuery;
-export type MetaPatch = { title?: string; tags?: string[]; pinned?: boolean; ttl?: string | null; slug?: string | null };
+export type MetaPatch = { icon?: DocumentIcon | null; title?: string; tags?: string[]; pinned?: boolean; ttl?: string | null; slug?: string | null };
 export type CreateInput = {
   title: string;
   body?: string;

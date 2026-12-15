@@ -1,3 +1,4 @@
+import { DocumentIconView } from "../ui/DocumentIcon";
 import { MapMode } from "@codemirror/state";
 import { WidgetType, type EditorView, type ViewUpdate } from "@codemirror/view";
 import DOMPurify from "dompurify";
@@ -72,7 +73,7 @@ export class DocumentEmbed extends WidgetType {
       render(<>
         <span class="embed-header">
           <a href={ready ? path : undefined} onClick={e => ready && linkClick(e, path)}>
-            <Icon name="doc" /><strong>{this.label || "Document"}</strong>{ready && "Open ↗"}
+            <DocumentIconView icon={ready ? snapshot.icon : undefined} /><strong>{this.label || "Document"}</strong>{ready && "Open ↗"}
           </a>
           {!view.state.readOnly && <button type="button" aria-label="Edit reference" onClick={edit}><Icon name="pencil" /></button>}
         </span>

@@ -1,0 +1,4 @@
+.doc-picture { object-fit: cover; border-radius: 20%; }
+.doc-glyph { font-style: normal; display: inline-grid; place-items: center; width: 1em; height: 1em; line-height: 1; }
+.doc-glyph.phosphor, .doc-options .phosphor { font-family: DocumentPhosphor; font-weight: normal; }
+.doc-picture, .doc-glyph { flex: none; }

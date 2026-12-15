@@ -1,3 +1,4 @@
+import { DocumentIconView } from "../ui/DocumentIcon";
 import { Popover } from "@base-ui/react/popover";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { Facet, Prec } from "@codemirror/state";
@@ -125,8 +126,8 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
   const apps = mode === "app";
   const { hits, loading, failed } = useDocumentSearch(query, id, 8, apps);
   const title = query.trim();
-  const rows = hits.map(h => ({ id: h.id, title: h.title || "Untitled", app: h.hasIndexHtml }));
-  if (!apps && title && !loading && !failed && !hits.some(h => h.title.toLowerCase() === title.toLowerCase())) rows.push({id:"", title, app:false});
+  const rows = hits.map(h => ({ id: h.id, title: h.title || "Untitled", app: h.hasIndexHtml, icon: h.icon }));
+  if (!apps && title && !loading && !failed && !hits.some(h => h.title.toLowerCase() === title.toLowerCase())) rows.push({id:"", title, app:false, icon:undefined});
   const [active, select] = useState<string>();
   useLayoutEffect(() => select(undefined), [query, mode]);
   const index = Math.max(0, rows.findIndex(r => r.id === active));
@@ -210,7 +211,7 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
         </div>}
         <div ref={list} role="listbox" aria-label="Link document">
           {rows.map((row,i) => <div key={row.id} role="option" aria-selected={i === index} onClick={() => pick(i)}>
-            <Icon name={!row.id ? "plus" : row.app ? "app" : "doc"} />
+            {row.id ? <DocumentIconView icon={row.icon} hasIndexHtml={row.app} /> : <Icon name="plus" />}
             <span>{row.id ? row.title : `Create “${title}”`}</span>{!row.id && <small>Private</small>}
           </div>)}
         </div>

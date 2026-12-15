@@ -1,3 +1,4 @@
+import { DocumentIconView } from "./DocumentIcon";
 import { Dialog } from "@base-ui/react/dialog";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { SearchEnabled, useDocumentSearch } from "../lib/documentSearch";
@@ -80,7 +81,7 @@ function Results({current, input, q, setQ, close}: {
     <div id="jump-list" role="listbox" aria-label="Documents" aria-busy={loading}>
       {hits.map((r,i) => <div key={r.id} id={`jump-${i}`} role="option" aria-selected={index === i}
         onMouseDown={e => e.preventDefault()} onClick={() => pick(r.id)}>
-        <Icon name={r.hasIndexHtml ? "app" : "doc"} /><span>{r.title || "Untitled"}</span>
+        <DocumentIconView icon={r.icon} hasIndexHtml={r.hasIndexHtml} /><span>{r.title || "Untitled"}</span>
         {r.slug && <small>{r.slug}</small>}
       </div>)}
     </div>

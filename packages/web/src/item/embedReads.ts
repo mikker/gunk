@@ -1,8 +1,8 @@
-import { CLOSE, type ItemResponse, type OpenResponse, type ServerMessage, type TextDelta } from "@gunk/shared";
+import { CLOSE, type ItemResponse, type PublicItemMeta, type OpenResponse, type ServerMessage, type TextDelta } from "@gunk/shared";
 import { api, ApiError } from "../lib/api";
 import { wsUrl } from "../lib/cap";
 
-export type Snapshot = { html: string } | "waiting" | "loading" | "retrying" | "unavailable";
+export type Snapshot = { html: string; icon?: PublicItemMeta["icon"] } | "waiting" | "loading" | "retrying" | "unavailable";
 type Paint = (snapshot: Snapshot) => void;
 type Read = {
   id: string;
@@ -31,6 +31,7 @@ function connect(id: string, render: (text: string) => string, paint: Paint, fai
   const controller = new AbortController();
   const {signal} = controller;
   let socket: WebSocket | undefined;
+  let icon: PublicItemMeta["icon"];
   let body = "", rev = -1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = setTimeout(() => failed(true), 15000);
@@ -42,7 +43,7 @@ function connect(id: string, render: (text: string) => string, paint: Paint, fai
     clearTimeout(timeout);
     timer ??= setTimeout(() => {
       timer = undefined;
-      try { paint({html: render(body)}); } catch { failed(false); }
+      try { paint({icon, html: render(body)}); } catch { failed(false); }
     }, 100);
   }
   async function open() {
@@ -70,12 +71,21 @@ function connect(id: string, render: (text: string) => string, paint: Paint, fai
         if (rev < 0) pending.push(msg); else edit(msg);
       } else if (msg.type === "hello") {
         if (msg.text !== null) {
+          // Hello carries text only. Never delay or fail the live body for an icon.
+          void fetch(`${cap.url}_meta`, {signal, credentials:"omit"}).then(async response => {
+            if (!response.ok) return;
+            const meta: PublicItemMeta = await response.json();
+            if (signal.aborted || !meta.icon) return;
+            icon = meta.icon;
+            update();
+          }).catch(() => {});
           body = msg.text;
           rev = msg.textRev;
           update();
         } else {
           void api<ItemResponse>(`${path}?data=0`, {signal}).then(result => {
             if (signal.aborted) return;
+            icon = result.item.icon;
             body = result.body ?? "";
             rev = result.textRev;
             pending.forEach(edit);

@@ -1,11 +1,9 @@
+@import "./documentGlyph.css";
 @font-face {
   font-family: DocumentPhosphor;
   src: url("@phosphor-icons/web/regular/Phosphor.woff2") format("woff2");
   font-display: block;
 }
-.doc-picture { object-fit: cover; border-radius: 20%; }
-.doc-glyph { display: inline-grid; place-items: center; width: 1em; height: 1em; line-height: 1; }
-.doc-glyph.phosphor, .doc-options .phosphor { font-family: DocumentPhosphor; font-weight: normal; }
 .btn.doc-trigger { padding: 0; width: 24px; height: 24px; justify-content: center; flex: none; }
 .popover.doc-picker { width: 314px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .doc-picker > * { flex: none; }

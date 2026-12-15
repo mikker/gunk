@@ -1,3 +1,4 @@
+import { DocumentIconView, DocumentIconPicker } from "../ui/DocumentIcon";
 // The item page (PLAN §6.3): a document (title, stamp, editor) under a thin bar
 // of breadcrumbs and actions; the preview and data pane, files, share, history.
 
@@ -193,7 +194,7 @@ export function ItemPage({ id }: { id: string }) {
           </a>
           <Icon name="crumb" size={14} />
           <span class="crumb crumb-here" aria-current="page">
-            <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={15} />
+            <DocumentIconView icon={meta?.icon} hasIndexHtml={meta?.hasIndexHtml} size={15} />
             <span class="crumb-title">{title}</span>
           </span>
         </nav>
@@ -262,7 +263,10 @@ export function ItemPage({ id }: { id: string }) {
         <section class="doc-scroll" hidden={mode === "App"}>
           <article class="doc">
             <div class="doc-icon">
-              <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={24} />
+              {meta && editMeta ? (
+                <DocumentIconPicker icon={meta.icon} hasIndexHtml={meta.hasIndexHtml}
+                  onChange={async icon => setMeta((await Api.patch(meta.id, { icon })).item)} />
+              ) : <DocumentIconView icon={meta?.icon} hasIndexHtml={meta?.hasIndexHtml} size={24} />}
             </div>
             {meta ? (
               <TitleInput meta={meta} onChange={setMeta} fresh={fresh} readOnly={!editMeta} onDone={() => focusBody.current?.()} />

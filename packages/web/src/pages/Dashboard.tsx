@@ -1,3 +1,4 @@
+import { DocumentIconView } from "../ui/DocumentIcon";
 // Dashboard feed: notes open the item; apps open live, with details beside the menu.
 
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
@@ -398,7 +399,7 @@ function Card({ item, me, onChange, onDeleted }: {
         />
       </div>
       <h2 class="card-title">
-        <Icon name={app ? "app" : "doc"} size={20} />
+        <DocumentIconView icon={item.icon} hasIndexHtml={app} size={20} />
         {app ? (
           // The app, in a new tab. A button: where it goes is minted on click.
           <button type="button" class="card-link" title="Open app" onClick={() => void open()}>

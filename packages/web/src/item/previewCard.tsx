@@ -1,3 +1,4 @@
+import { DocumentIconView } from "../ui/DocumentIcon";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import type { ItemResponse } from "@gunk/shared";
 import { render } from "preact";
@@ -72,7 +73,7 @@ export class PreviewCard extends WidgetType {
       const title = item?.title || this.label || "Untitled";
       render(<>
         <a href={item ? path : undefined} onClick={e => item && linkClick(e, path)}>
-          <Icon name={item?.hasIndexHtml ? "app" : "doc"} />
+          <DocumentIconView icon={item?.icon} hasIndexHtml={item?.hasIndexHtml} size={22} />
           <span><strong>{title}</strong><small>{item ? [
             ...item.tags, `Updated ${new Date(item.updatedAt).toLocaleDateString()}`,
           ].join(" · ") : item === null ? "Document unavailable" : "Loading…"}</small></span>

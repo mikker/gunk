@@ -6,7 +6,7 @@ import { getMe, useMe, type Me } from "./me";
 
 export const SearchEnabled = createContext(true);
 
-export type DocumentHit = Pick<ListRow, "id" | "title" | "excerpt" | "slug" | "tags" | "hasIndexHtml" | "expiresAt">;
+export type DocumentHit = Pick<ListRow, "id" | "title" | "icon" | "excerpt" | "slug" | "tags" | "hasIndexHtml" | "expiresAt">;
 
 // Never persist titles or excerpts. Only seed from the default visible scope,
 // not Everything (admin), and never carry results through a session change.
@@ -30,8 +30,8 @@ export function seedSearch(owner: Me | null, rows: ListRow[]) {
   cache = { owner, until: Date.now() + 30000, rows: rows
     // Re-check team and shared grants on the server before showing those titles.
     .filter(row => owner.uid && row.ownerId === owner.uid)
-    .map(({ id, title, excerpt, slug, tags, hasIndexHtml, expiresAt }) =>
-      ({ id, title, excerpt, slug, tags, hasIndexHtml, expiresAt })) };
+    .map(({ id, title, icon, excerpt, slug, tags, hasIndexHtml, expiresAt }) =>
+      ({ id, title, icon, excerpt, slug, tags, hasIndexHtml, expiresAt })) };
 }
 
 export function isCachedOwnerHit(id: string): boolean {

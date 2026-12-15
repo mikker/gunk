@@ -5,7 +5,7 @@ import { Popover } from "./Popover";
 import { iconImage, isIconImage, singleEmoji } from "./documentIconData";
 import "./DocumentIcon.css";
 
-export type DocumentIcon = { kind: "phosphor" | "emoji" | "image"; value: string };
+import type { DocumentIcon } from "@gunk/shared";
 type Props = { icon?: DocumentIcon | null; hasIndexHtml?: boolean };
 type Glyphs = Map<string, string>;
 let cached: Glyphs | undefined;
@@ -24,7 +24,7 @@ function useGlyphs(enabled: boolean) {
   return glyphs;
 }
 
-export function DocumentIconView({ icon, size, hasIndexHtml }: Props & { size: number }) {
+export function DocumentIconView({ icon, size = 16, hasIndexHtml }: Props & { size?: number }) {
   const glyphs = useGlyphs(icon?.kind === "phosphor");
   const [broken, setBroken] = useState<string>();
   if (icon?.kind === "image" && isIconImage(icon.value) && broken !== icon.value) {
@@ -33,7 +33,7 @@ export function DocumentIconView({ icon, size, hasIndexHtml }: Props & { size: n
   const glyph = icon?.kind === "phosphor" ? glyphs?.get(icon.value) :
     icon?.kind === "emoji" && singleEmoji(icon.value) ? icon.value : null;
   if (!glyph) return <Icon name={hasIndexHtml ? "app" : "doc"} size={size} />;
-  return <span class={`icon doc-glyph ${icon?.kind}`} style={{ fontSize: size }} aria-hidden="true">{glyph}</span>;
+  return <i class={`icon doc-glyph ${icon?.kind}`} style={{ fontSize: size }} aria-hidden="true">{glyph}</i>;
 }
 
 const emoji = `⭐️ 💡 🔥 ❤️ ✅ 📌 🚀 🎯

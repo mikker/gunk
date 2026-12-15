@@ -1,3 +1,4 @@
+import { DocumentIconView } from "../ui/DocumentIcon";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import type { ItemResponse, OpenResponse, ServerMessage } from "@gunk/shared";
 import { render } from "preact";
@@ -32,11 +33,11 @@ export class AppEmbed extends WidgetType {
       view.focus();
       view.dispatch({selection:{anchor}, scrollIntoView:true});
     };
-    const paint = (state: "idle" | "loading" | "unavailable" | "running", root?: string) => {
+    const paint = (state: "idle" | "loading" | "unavailable" | "running", root?: string, icon?: ItemResponse["item"]["icon"]) => {
       render(<>
         <span class="app-bar">
           <a href={state === "unavailable" ? undefined : path} onClick={e => state !== "unavailable" && linkClick(e, path)}>
-            <Icon name="app" /><strong>{title}</strong>{state !== "unavailable" && "Open ↗"}
+            <DocumentIconView icon={icon} hasIndexHtml /><strong>{title}</strong>{state !== "unavailable" && "Open ↗"}
           </a>
           {!self && <button class="app-toggle" type="button" onClick={() => release ? stop() : run()}>{release ? "Stop" : "Run app"}</button>}
           {!view.state.readOnly && <button type="button" aria-label="Edit reference" onClick={edit}><Icon name="pencil" /></button>}
@@ -84,7 +85,7 @@ export class AppEmbed extends WidgetType {
           if (msg.type !== "hello" || msg.role !== "view") return fail();
           socket!.onmessage = null;
           clearTimeout(timeout);
-          paint("running", cap.url);
+          paint("running", cap.url, item.icon);
         };
       } catch { fail(); }
     };
