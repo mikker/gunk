@@ -1,4 +1,4 @@
-import type { ItemMetaResponse, ItemsResponse, JsonObject, ShareResponse } from "@gunk/shared";
+import type { ItemLinks, ItemMetaResponse, ItemsResponse, JsonObject, ShareResponse } from "@gunk/shared";
 import { createInput, findTemplate, loadTemplate, TEMPLATES, type Template } from "@gunk/templates";
 import { ACCESS_FLAGS, ACCESS_HELP, audience, createAccessInput, ownerLabel } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
@@ -149,6 +149,37 @@ export function urlLines(r: { viewUrl: string | null; editUrl: string | null }):
   if (r.viewUrl) lines.push(`view: ${r.viewUrl}`);
   if (r.editUrl) lines.push(`edit: ${r.editUrl}`);
   return lines;
+}
+
+export const links = linkCommand("outgoing");
+export const backlinks = linkCommand("backlinks");
+
+function linkCommand(direction: "outgoing" | "backlinks"): Command {
+  const cursorKey = `${direction}Cursor` as const;
+  return {
+    name: direction === "outgoing" ? "links" : "backlinks",
+    usage: "<item> [--limit n] [--cursor c]",
+    summary: direction === "outgoing" ? "List items this item references" : "List items that reference this item",
+    help: "Checks 1–20 candidates per page (default 10). Follow the cursor even on an empty page.",
+    flags: { limit: { type: "string" }, cursor: { type: "string" } },
+    args: [1, 1],
+    async run(ctx) {
+      const item = itemRef(ctx.args.positionals[0]!);
+      const limit = int(ctx.args, "limit");
+      if (limit !== undefined && (limit < 1 || limit > 20)) throw new UsageError("--limit must be 1–20");
+      const client = await ctx.client();
+      const page = await client.json<ItemLinks>("GET", itemPath(item, "/links"), {
+        query: { limit, [cursorKey]: str(ctx.args, "cursor") },
+      });
+      const items = page[direction];
+      const cursor = page[cursorKey] ?? null;
+      ctx.result({ items, cursor }, () => {
+        const out = items.length ? table(items.map(i => [i.id, i.title, relTime(i.updatedAt)]), ["ID", "TITLE", "UPDATED"])
+          : "No items on this page.";
+        return cursor ? `${out}\n(more: --cursor ${cursor})` : out;
+      });
+    },
+  };
 }
 
 export const ls: Command = {

@@ -64,6 +64,18 @@ afterEach(() => api.stop());
 
 const last = (method: string, path: string) => [...api.calls].reverse().find((c) => c.method === method && c.path === path);
 
+test("links and backlinks preserve independent cursors even on empty pages", async () => {
+  const path = "/api/items/notes/links";
+  const row = { id: "target", title: "Plan", updatedAt: new Date().toISOString() };
+  api.on(`GET ${path}`, () => ({ outgoing: [row], backlinks: [], outgoingCursor: "out", backlinksCursor: "in" }));
+  expect((await run(["links", "notes", "--json", "--cursor", "a", "--limit", "2"], env)).json)
+    .toEqual({ items: [row], cursor: "out" });
+  expect(Object.fromEntries(last("GET", path)!.query)).toEqual({ outgoingCursor: "a", limit: "2" });
+  expect((await run(["backlinks", "notes", "--cursor", "b"], env)).out).toContain("--cursor in");
+  expect(Object.fromEntries(last("GET", path)!.query)).toEqual({ backlinksCursor: "b" });
+  expect((await run(["links", "notes", "--limit", "21"], env)).code).toBe(2);
+});
+
 describe("whoami", () => {
   test("prints the user, admin bit, teams and scope", async () => {
     const r = await run(["whoami"], env);

@@ -1,4 +1,4 @@
-// The seven MCP tools (PLAN §5.4). Each one is a thin translation onto the
+// The MCP tools (PLAN §5.4). Each one is a thin translation onto the
 // control API: it builds an /api request with the caller's own bearer token and
 // dispatches it in-process to handleApi, so auth, scopes, validation and
 // conflicts are decided in exactly one place. Results are concise JSON text;
@@ -45,6 +45,7 @@ export type ToolDef = {
 export const INSTRUCTIONS = `Gunk keeps items. An item has a title, a Markdown body, a JSON "data" document, and optional files (an index.html makes it a small web app). Humans may be editing an item's body live while you work on it.
 
 - Address an item by its ID (32 characters, returned by item_create and item_list; stable) or by its slug (an optional short name such as "weekly-notes" that the owner may rename). Once you have an ID, prefer it.
+- Reference another item in Markdown with [Notes](gunk:ID) or ![Notes](gunk:ID#preview). Substitute its full ID, not a slug. References grant no access. Use item_links for direct neighbors.
 - Every write bumps a revision: textRev for the body, dataRev for data. ifRev makes a write conditional on the revision you read, in exactly two places: item_update_data (any op; it's the dataRev) and a whole-body replacement { body, ifRev } in item_update_text (the textRev, required there). A { oldText, newText } patch takes no ifRev: it already fails unless oldText occurs exactly once. A conflict error means the item changed since you read it: re-read it with item_get and retry.
 - Edit a body with targeted { oldText, newText } patches (item_update_text). Don't replace the whole body unless you must: it can erase a human's concurrent edits.
 - In data, address values with RFC 6901 JSON pointers ("/todos/t1/done"; "" is the whole document). Keep collections as objects keyed by your own IDs, not arrays: array indices shift.
@@ -119,6 +120,26 @@ With a pointer, returns only that part of data (e.g. "/todos/t1") and its dataRe
         },
         body: { type: "boolean", description: "Include the Markdown body. Default: true, or false when a pointer is given." },
         data: { type: "boolean", description: "Include the data document (without a pointer). Default: true." },
+      },
+      required: ["item"],
+      additionalProperties: false,
+    },
+    write: false,
+    annotations: READ,
+  },
+  {
+    name: "item_links",
+    title: "List references and backlinks",
+    description: `Return one page of readable summaries: outgoing (items this item references) and backlinks (items referencing it). No recursive expansion. Recent edits may take a few seconds to appear.
+
+Pass outgoingCursor and/or backlinksCursor from the result to continue only those directions, even after an empty page. Stop each direction when its cursor is absent. Use item_get to read a selected item.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: ITEM,
+        limit: { type: "integer", minimum: 1, maximum: 20, default: 10, description: "Candidates per direction." },
+        outgoingCursor: { type: "string" },
+        backlinksCursor: { type: "string" },
       },
       required: ["item"],
       additionalProperties: false,
@@ -327,6 +348,18 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
       return out;
     }
 
+    case "item_links": {
+      const item = str(a, "item", true);
+      const query: Record<string, string> = {};
+      for (const key of ["outgoingCursor", "backlinksCursor"]) {
+        const cursor = str(a, key);
+        if (cursor !== undefined) query[key] = cursor;
+      }
+      const limit = int(a, "limit");
+      if (limit !== undefined) query.limit = String(limit);
+      return api(c, { name: "item.links", item }, "GET", { query });
+    }
+
     case "item_list": {
       const query: Record<string, string> = {};
       for (const k of ["q", "tag", "linkAccess", "scope", "team", "cursor"] as const) {
@@ -490,7 +523,7 @@ function toolError(tool: string, args: Record<string, unknown>, body: ErrorBody)
 
 /** The next step for errors an agent can recover from. */
 export function hint(tool: string, args: Record<string, unknown>, code: ErrorCode): string | undefined {
-  if (code === "read_only") return "This token is read-only: it can use item_get and item_list. Ask the owner for a read-write token.";
+  if (code === "read_only") return "This token is read-only: it can use item_get, item_links and item_list. Ask the owner for a read-write token.";
   if (tool === "item_update_text" && (code === "conflict" || code === "precondition_required")) {
     return args.body !== undefined
       ? "The body changed since you read it (or you gave no ifRev). Re-read it with item_get, then apply your change as a targeted { oldText, newText } patch instead of replacing the whole body."

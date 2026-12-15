@@ -91,6 +91,22 @@ gunk text <item> --set file.md                             # whole-body replace,
 text isn't found exactly once it fails (409): re-read and include more context. `--set` replaces the whole body only if
 nobody wrote since the revision it read (or `--if-rev`); on 409 it refuses, so use `--replace` rather than clobber.
 
+## References
+
+In a Markdown body, write `[Notes](gunk:ID)` or `![Notes](gunk:ID#preview)`
+(also `#embed` or `#app`). Replace ID with the full 32-character item ID, never a
+slug or share token. References don't grant access.
+
+```sh
+gunk links <item> --json                       # items it references
+gunk backlinks <item> --limit 5 --json         # items that reference it
+gunk backlinks <item> --cursor <cursor> --json # next page in that direction
+```
+
+Each call returns one hop of readable summaries as `{items, cursor}`. Follow the
+cursor even if items is empty; stop at null. Limit counts candidates (1–20,
+default 10). Edits can take a few seconds to appear. Use `gunk get` for a chosen item.
+
 ## JSON data
 
 ```sh

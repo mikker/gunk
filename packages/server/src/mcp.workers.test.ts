@@ -99,7 +99,7 @@ async function makeToken(scope: "ro" | "rw"): Promise<string> {
   return ((await r.json()) as { token: string }).token;
 }
 
-const ALL_TOOLS = ["item_create", "item_get", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share"];
+const ALL_TOOLS = ["item_create", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share"];
 
 describe("transport", () => {
   it("is POST only", async () => {
@@ -211,7 +211,7 @@ describe("legacy era (initialize handshake)", () => {
     expect((body.error!.data as { supported: string[] }).supported).toContain(MODERN_VERSION);
   });
 
-  it("lists the seven tools, each with a schema and a description", async () => {
+  it("lists all tools, each with a schema and a description", async () => {
     const r = await rpc("tools/list");
     const tools = r.result!.tools as { name: string; description: string; inputSchema: { type: string }; annotations: object }[];
     expect(tools.map((t) => t.name)).toEqual(ALL_TOOLS);
@@ -320,6 +320,23 @@ describe("tools", () => {
     const e = await fails("item_get", { item: uid("missing") }, "not_found");
     expect(e.hint).toContain("item_list");
     await fails("item_get", {}, "bad_request");
+  });
+
+  it("pages item_links with read-only access and direction-bound cursors", async () => {
+    const ro = await makeToken("ro");
+    const ids = [(await ok("item_create", {})).id, (await ok("item_create", {})).id].sort();
+    const { id: item } = await ok("item_create", { body: ids.map(id => `[x](gunk:${id})`).join(" ") });
+    const source = await ok("item_create", { body: `[root](gunk:${item})` });
+    const page = await ok("item_links", { item, limit: 1 }, ro);
+    expect(page.outgoing).toEqual([expect.objectContaining({ id: ids[0] })]);
+    expect(page.backlinks).toEqual([expect.objectContaining({ id: source.id })]);
+    expect(page.outgoingCursor).toBeTruthy();
+    const next = await ok("item_links", { item, outgoingCursor: page.outgoingCursor }, ro);
+    expect(next.outgoing).toEqual([expect.objectContaining({ id: ids[1] })]);
+    expect(next.backlinks).toEqual([]);
+    expect(next.outgoingCursor).toBeUndefined();
+    await fails("item_links", { item, backlinksCursor: page.outgoingCursor }, "bad_request", ro);
+    await fails("item_links", { item, limit: 21 }, "bad_request", ro);
   });
 
   it("item_list", async () => {
@@ -468,7 +485,7 @@ describe("token scopes", () => {
   it("gives ro tokens only the read tools", async () => {
     const ro = await makeToken("ro");
     const tools = (await rpc("tools/list", undefined, ro)).result!.tools as { name: string }[];
-    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_list"]);
+    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_links", "item_list"]);
 
     const { id } = await ok("item_create", { body: "readable" });
     expect((await ok("item_get", { item: id }, ro)).body).toBe("readable");
