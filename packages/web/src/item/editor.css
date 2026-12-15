@@ -1,0 +1,14 @@
+.doc-stamp:has(+ .markdown-mode) { padding-right: 72px; }
+.markdown-mode {
+  float: right;
+  position: relative;
+  margin-top: -55px;
+  height: 36px;
+  width: 66px;
+  font-size: 13px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+.markdown-mode:hover, .markdown-mode[aria-pressed=true] { background: var(--hover); color: var(--text); }

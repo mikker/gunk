@@ -3,14 +3,16 @@
 
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { defineLanguageFacet, HighlightStyle, Language, syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { Decoration, type DecorationSet, drawSelection, EditorView, keymap, placeholder, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { GFM, parser } from "@lezer/markdown";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 import type { FileEntry } from "@gunk/shared";
+import { liveMarkdown, liveTheme } from "./liveMarkdown";
+import "./editor.css";
 import { remoteCursors } from "./cursors";
 import type { ItemSession } from "./session";
 import { mediaUploads, type UploadProgress } from "./uploads";
@@ -87,6 +89,8 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   return { parent, root };
 }
 
+const mode = new Compartment();
+
 export function Editor({ session, files, readOnly = false, onUploaded, onProgress, focusRef }: {
   session: ItemSession;
   files: readonly FileEntry[];
@@ -97,6 +101,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   /** Set to a function that puts the caret at the start of the body (Enter in the title). */
   focusRef?: { current: (() => void) | null };
 }) {
+  const [source, setSource] = useState(false);
+  const editor = useRef<EditorView | null>(null);
   const host = useRef<HTMLDivElement>(null);
   // The view lives as long as the session; these change under it.
   const latest = useRef({ files, onUploaded, onProgress });
@@ -130,6 +136,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
           EditorState.readOnly.of(readOnly),
           EditorView.editable.of(!readOnly),
           theme,
+          liveTheme,
+          mode.of([]),
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),
           uploads.extension,
@@ -137,6 +145,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
         ],
       }),
     });
+    editor.current = view;
     const detach = uploads.attach(view, host.current);
     if (focusRef)
       focusRef.current = () => {
@@ -145,11 +154,21 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       };
     return () => {
       if (focusRef) focusRef.current = null;
+      editor.current = null;
       detach();
       view.destroy();
       undo.destroy();
     };
   }, [session]);
 
-  return <div class="editor" ref={host} />;
+  useEffect(() => {
+    const refresh = () => editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : liveMarkdown(session.cap.root)) });
+    refresh();
+    return session.cap.onChange(refresh);
+  }, [session, source]);
+
+  return <>
+    <button type="button" class="markdown-mode" aria-pressed={source} onClick={() => setSource(!source)}>Source</button>
+    <div class="editor" ref={host} />
+  </>;
 }
