@@ -8,6 +8,8 @@ import { api } from "../lib/api";
 import { BASE, linkClick } from "../lib/router";
 import { Icon } from "../ui/icons";
 import { PreviewCard, previewReads } from "./previewCard";
+import { DocumentEmbed, embedHtml } from "./documentEmbed";
+import { embedReads } from "./embedReads";
 import "./references.css";
 
 export type Target = { anchor: HTMLAnchorElement; id: string };
@@ -37,6 +39,7 @@ class Reference extends WidgetType {
 
 export function references(preview: Preview) {
   const subscribe = previewReads();
+  const documents = embedReads(embedHtml);
   function render(view: EditorView) {
     const {state} = view;
     const marks: Range<Decoration>[] = [];
@@ -45,10 +48,16 @@ export function references(preview: Preview) {
         if ((name !== "Link" && name !== "Image") || from < range.from || to > range.to || to > state.doc.lineAt(from).to) return;
         if (!state.readOnly && view.hasFocus && state.selection.ranges.some(r => r.from < to && r.to > from)) return;
         const [ref] = parseReferences(state.sliceDoc(from, to));
-        if (name === "Image" && ref?.mode === "preview" && !ref.from && ref.to === to - from)
-          marks.push(Decoration.replace({widget: new PreviewCard(ref.id, ref.label, subscribe)}).range(from, to));
-        if (ref?.mode === "inline" && !ref.from && ref.to === to - from)
-          marks.push(Decoration.replace({widget: new Reference(ref.id, ref.label, preview)}).range(from, to));
+        if (!ref || ref.from || ref.to !== to - from) return false;
+        let widget: WidgetType | undefined;
+        if (ref.mode === "inline") widget = new Reference(ref.id, ref.label, preview);
+        else if (name === "Image") {
+          switch (ref.mode) {
+            case "preview": widget = new PreviewCard(ref.id, ref.label, subscribe); break;
+            case "embed": widget = new DocumentEmbed(ref.id, ref.label, documents); break;
+          }
+        }
+        if (widget) marks.push(Decoration.replace({widget}).range(from, to));
         return false;
       }});
     }

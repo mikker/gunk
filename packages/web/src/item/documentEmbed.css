@@ -1,0 +1,33 @@
+.md-embed {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  width: 100%;
+  height: clamp(180px, 36svh, 320px);
+  margin: 4px 0;
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  font: 15px/1.5 var(--font);
+  color: var(--text);
+  white-space: normal;
+}
+.embed-header, .embed-header a, .embed-header button {
+  display: flex;
+  align-items: center;
+  border-radius: inherit;
+  color: var(--muted);
+}
+.embed-header a { flex: 1; min-width: 0; padding: 0 14px; gap: 9px; height: 46px; text-decoration: none; font-size: 13px; white-space: nowrap; }
+.embed-header strong { flex: 1; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--text); }
+.embed-header svg { flex: none; }
+.embed-header button { width: 44px; height: 44px; border: none; background: none; justify-content: center; }
+.embed-header a[href], .embed-header button { cursor: pointer; }
+.embed-header a[href]:hover, .embed-header button:hover { background: var(--hover); color: var(--accent); }
+.embed-header a[href] svg { color: var(--accent); }
+.embed-body { overflow: auto; overflow-wrap: anywhere; padding: 6px 16px 16px; }
+.embed-body[role=status] { color: var(--muted); }
+.embed-body > :first-child { margin-top: 0; }
+.embed-body :is(h1,h2,h3,h4,h5,h6) { font-size: 1.15em; margin: 1em 0 .4em; }
+.embed-body :is(p,ul,ol) { margin: 0 0 .8em; }
+.embed-body :is(ul,ol) { padding-left: 1.4em; }
+.embed-body pre { white-space: pre-wrap; }
