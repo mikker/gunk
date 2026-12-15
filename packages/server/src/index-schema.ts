@@ -13,13 +13,15 @@
 //      verified (oauth.ts auto-links by email only to those). Backfilled from
 //      used email-locked invites and GitHub identities with the same email.
 //
+//   4  Unicode search keys for fields SQLite cannot lowercase.
+//
 // Every step sniffs before it acts, so migrate() is idempotent and cheap to run
 // on every wake. The version is kept in `schema_info` (workerd refuses
 // `PRAGMA user_version`).
 
 import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
-export const INDEX_SCHEMA_VERSION = 3;
+export const INDEX_SCHEMA_VERSION = 4;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
@@ -147,6 +149,14 @@ export function indexSchemaVersion(sql: SqlStorage): number {
   return sql.exec<{ version: number }>("SELECT version FROM schema_info").toArray()[0]?.version ?? 0;
 }
 
+// SQLite lower() handles ASCII. Store an override only when it would
+// disagree with the picker, rather than duplicating every catalog field.
+export function searchKey(text: string): string | null {
+  if (!/[^\x00-\x7f]/.test(text)) return null;
+  const lower = text.toLowerCase();
+  return lower === text.replace(/[A-Z]/g, c => c.toLowerCase()) ? null : lower;
+}
+
 /**
  * Brings the database to INDEX_SCHEMA_VERSION. `atomically` wraps the steps in
  * one transaction (ctx.storage.transactionSync). Run SCHEMA first.
@@ -220,6 +230,31 @@ export function migrate(sql: SqlStorage, atomically: (fn: () => void) => void): 
            EXISTS (SELECT 1 FROM invites i WHERE i.kind = 'join' AND i.used_by = users.id AND i.email = users.email)
            OR EXISTS (SELECT 1 FROM identities d WHERE d.provider = 'github' AND d.user_id = users.id AND lower(d.email) = users.email))`,
       );
+    }
+
+    // One pass on upgrade, not on search or wake. Only bring non-ASCII
+    // candidates into JS, in bounded batches, without changing item versions.
+    if (!/\bsearch_title\b/.test(items)) {
+      run(sql, "ALTER TABLE items ADD COLUMN search_title TEXT");
+      run(sql, "ALTER TABLE items ADD COLUMN search_excerpt TEXT");
+      run(sql, "ALTER TABLE items ADD COLUMN search_tags TEXT");
+      let after = 0;
+      for (;;) {
+        const rows = sql.exec<{ rowid: number; title: string; excerpt: string; tags_json: string }>(
+          `SELECT rowid, title, excerpt, tags_json FROM items WHERE rowid > ? AND
+           (length(CAST(title AS BLOB)) <> length(title)
+            OR length(CAST(excerpt AS BLOB)) <> length(excerpt)
+            OR length(CAST(tags_json AS BLOB)) <> length(tags_json)) ORDER BY rowid LIMIT 128`, after,
+        ).toArray();
+        for (const row of rows) {
+          after = row.rowid;
+          const keys = [searchKey(row.title), searchKey(row.excerpt), searchKey(row.tags_json)];
+          if (keys.some(key => key !== null)) {
+            run(sql, "UPDATE items SET search_title = ?, search_excerpt = ?, search_tags = ? WHERE rowid = ?", ...keys, after);
+          }
+        }
+        if (rows.length < 128) break;
+      }
     }
 
     if (indexSchemaVersion(sql) !== INDEX_SCHEMA_VERSION) {

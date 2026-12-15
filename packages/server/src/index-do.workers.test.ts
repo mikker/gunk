@@ -54,7 +54,7 @@ describe("migration from a v1 database", () => {
       sql.exec(
         `INSERT INTO items(id, slug, title, tags_json, link_access, pinned, expires_at, has_index_html, file_count,
            total_bytes, created_by, created_at, updated_at, meta_version, excerpt)
-         VALUES ('old', 'old-notes', 'Old', '[]', 'read', 0, NULL, 0, 0, 0, 'owner', 't', 't', 1, 'hi')`,
+         VALUES ('old', 'old-notes', 'Øresund', '["Åland"]', 'read', 0, NULL, 0, 0, 0, 'owner', 't', 't', 1, 'Été')`,
       );
       sql.exec("INSERT INTO tokens VALUES ('tok_old', 'laptop', ?, 'token:laptop', 'admin', '2025-01-01T00:00:00.000Z', NULL)", hash);
     });
@@ -63,7 +63,7 @@ describe("migration from a v1 database", () => {
       const ix = new IndexDO(state, env); // what the next wake runs
       new IndexDO(state, env); // and again: a no-op
 
-      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(3);
+      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(4);
       // The token is now the legacy owner's, with its actor unchanged.
       expect(await ix.verifyToken(hash)).toMatchObject({
         id: "tok_old",
@@ -81,8 +81,11 @@ describe("migration from a v1 database", () => {
       expect(owner.sessionVersion).toBe(0);
       // The old row reads as the owner's private item; only the owner (and admins via scope=all) list it.
       const ownerView: Viewer = { uid: LEGACY_OWNER_ID, admin: true, teams: {} };
+      for (const q of ["øresund", "åland", "été"]) {
+        expect((await ix.list({ q }, ownerView)).items.map(r => r.id)).toEqual(["old"]);
+      }
       expect((await ix.list({}, ownerView)).items).toMatchObject([
-        { id: "old", ownerId: LEGACY_OWNER_ID, teamId: null, teamAccess: "none", orgAccess: "none", ownerName: "Owner", teamSlug: null, excerpt: "hi" },
+        { id: "old", ownerId: LEGACY_OWNER_ID, teamId: null, teamAccess: "none", orgAccess: "none", ownerName: "Owner", teamSlug: null, excerpt: "Été" },
       ]);
       expect((await ix.list({}, { uid: "usr_0zzzzzzzzzzzzzzzzzzzzzzzzz", admin: false, teams: {} })).items).toEqual([]);
       // Settings defaults.
@@ -133,7 +136,7 @@ describe("migration from a v2 database: verified emails", () => {
       const ix = new IndexDO(state, env);
       new IndexDO(state, env); // idempotent
       const sql = state.storage.sql;
-      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(3);
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(4);
       const flag = (id: string) => sql.exec<{ v: number }>("SELECT email_verified AS v FROM users WHERE id = ?", id).one().v;
       expect([flag(ids.locked), flag(ids.gh), flag(ids.typed)]).toEqual([1, 1, 0]);
       expect((await ix.verifiedEmailUser("locked@x.io"))?.uid).toBe(ids.locked);
@@ -459,4 +462,19 @@ it("retains unchanged edge rows on full snapshots and writes only differences", 
   expect(await retained()).toBe(4096);
   await ix.upsert(row("source", 3), [...targets.slice(1), "new"]);
   expect(await retained()).toBe(4095);
+});
+
+it("folds Unicode before visibility-filtered ranking and cursor seeks", async () => {
+  const ix = fresh();
+  const viewer = { uid: LEGACY_OWNER_ID, admin: false, teams: {} };
+  await ix.upsert(row("exact", 1, { title: "Øresund" }));
+  await ix.upsert(row("prefix", 2, { title: "Øresund bridge" }));
+  await ix.upsert(row("partial", 3, { title: "Cross ØRESUND" }));
+  await ix.upsert(row("other", 4, { tags: ["Åland"], excerpt: "Øresund" }));
+  await ix.upsert(row("hidden", 5, { title: "Øresund", ownerId: "other" }));
+  const first = await ix.list({ q: "øresund", limit: 2 }, viewer);
+  expect(first.items.map(r => r.id)).toEqual(["exact", "prefix"]);
+  const next = await ix.list({ q: "ØRESUND", cursor: first.cursor! }, viewer);
+  expect(next.items.map(r => r.id)).toEqual(["partial", "other"]);
+  expect((await ix.list({ q: "åland" }, viewer)).items.map(r => r.id)).toEqual(["other"]);
 });

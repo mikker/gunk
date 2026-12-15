@@ -65,7 +65,7 @@ import {
 } from "@gunk/shared";
 import * as dir from "./directory";
 import type { Env } from "./env";
-import { migrate, SCHEMA } from "./index-schema";
+import { migrate, SCHEMA, searchKey } from "./index-schema";
 
 /** A claim whose item never appeared (create failed mid-way) can be taken over after this long. */
 const STALE_CLAIM_MS = 10 * 60 * 1000;
@@ -156,19 +156,20 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
         );
       }
       // A row queued before PLAN-AUTH (an old outbox payload) has no access fields: the legacy owner's private item.
+      const excerpt = typeof row.excerpt === "string" ? row.excerpt : "";
+      const tags = JSON.stringify(row.tags);
       const legacy = row.ownerId === undefined;
       this.sql
         .exec(
           `INSERT OR REPLACE INTO items(id, slug, title, excerpt, tags_json, link_access, owner_id, team_id, team_access,
              org_access, pinned, expires_at, has_index_html, file_count, total_bytes, created_by, created_at, updated_at,
-             meta_version)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             meta_version, search_title, search_excerpt, search_tags)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           row.id,
           row.slug,
           row.title,
-          // A row queued before excerpts existed has none.
-          typeof row.excerpt === "string" ? row.excerpt : "",
-          JSON.stringify(row.tags),
+          excerpt,
+          tags,
           row.linkAccess,
           legacy ? LEGACY_OWNER_ID : row.ownerId,
           legacy ? null : (row.teamId ?? null),
@@ -183,6 +184,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
           row.createdAt,
           row.updatedAt,
           row.metaVersion,
+          searchKey(row.title), searchKey(excerpt), searchKey(tags),
         )
         .toArray();
       // Keep the claim in place (a no-op when the Worker claimed it already).
@@ -267,13 +269,14 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
         where.push(visible);
       }
     }
-    if (query.q) {
-      const like = `%${query.q.toLowerCase().replace(/[\\%_]/g, (c) => "\\" + c)}%`;
-      where.push(
-        "(lower(items.title) LIKE ? ESCAPE '\\' OR lower(coalesce(items.slug, '')) LIKE ? ESCAPE '\\'" +
-          " OR lower(items.tags_json) LIKE ? ESCAPE '\\' OR lower(items.excerpt) LIKE ? ESCAPE '\\')",
-      );
-      args.push(like, like, like, like);
+    const title = "coalesce(items.search_title, lower(items.title))";
+    const needle = query.q?.toLowerCase();
+    if (needle) {
+      // Slugs are lowercase ASCII. instr matches literal substrings like JS includes.
+      where.push(`(instr(${title}, ?) OR instr(items.slug, ?)
+        OR instr(coalesce(items.search_tags, lower(items.tags_json)), ?)
+        OR instr(coalesce(items.search_excerpt, lower(items.excerpt)), ?))`);
+      args.push(needle, needle, needle, needle);
     }
     if (query.tag) {
       where.push("EXISTS (SELECT 1 FROM json_each(items.tags_json) WHERE json_each.value = ?)");
@@ -292,9 +295,9 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     // Finish a pre-ranking search in recency order: switching midway would
     // reintroduce newer rows on the next ranked page.
     const c = query.cursor ? decodeCursor(query.cursor) : null;
-    const term = c && c.rank === undefined ? undefined : query.q?.toLowerCase();
-    const rank = term ? `CASE instr(lower(items.title), ?)
-      WHEN 0 THEN 0 WHEN 1 THEN CASE WHEN lower(items.title) = ? THEN 3 ELSE 2 END
+    const term = c && c.rank === undefined ? undefined : needle;
+    const rank = term ? `CASE instr(${title}, ?)
+      WHEN 0 THEN 0 WHEN 1 THEN CASE WHEN ${title} = ? THEN 3 ELSE 2 END
       ELSE 1 END` : "0";
     if (term) args.unshift(term, term);
     if (c) {
