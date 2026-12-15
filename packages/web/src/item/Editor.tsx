@@ -94,6 +94,25 @@ function shadowHost(el: HTMLElement): { parent: HTMLElement; root: ShadowRoot } 
   return { parent, root };
 }
 
+// Chromium's native line merge can leave a phantom line break in the DOM
+// diff. Only handle plain typing over the selected lines.
+const multilineTyping = EditorView.domEventHandlers({
+  beforeinput(event, view) {
+    const { state } = view;
+    if (event.inputType !== "insertText" || !event.data || !event.cancelable || event.isComposing ||
+        view.composing || state.readOnly || state.selection.ranges.length !== 1) return false;
+    const { from, to } = state.selection.main;
+    if (from === to || state.doc.lineAt(from).to >= to) return false;
+    // Chromium may supply no target ranges in the shadow root.
+    const [target, extra] = event.getTargetRanges();
+    if (extra) return false;
+    if (target && (view.posAtDOM(target.startContainer, target.startOffset) !== from ||
+                   view.posAtDOM(target.endContainer, target.endOffset) !== to)) return false;
+    view.dispatch({ ...state.replaceSelection(event.data), userEvent: "input.type", scrollIntoView: true });
+    return true;
+  },
+});
+
 const mode = new Compartment();
 
 export function Editor({ session, files, readOnly = false, onUploaded, onProgress, focusRef }: {
@@ -151,6 +170,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
         extensions: [
           // Keep CR as a code unit in both initial text and incoming Yjs deltas.
           EditorState.lineSeparator.of("\n"),
+          multilineTyping,
           controller.extension,
           keymap.of([...yUndoManagerKeymap, indentWithTab, ...defaultKeymap]),
           drawSelection(),

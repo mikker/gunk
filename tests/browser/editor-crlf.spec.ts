@@ -40,3 +40,33 @@ test("CRLF offsets survive task undo, typing and remote multiline paste", async 
   await expect(remote).toContainText("Ending!");
   await expect.poll(() => api().text(item.id)).toBe(prefix + body + "ing!");
 });
+
+test.describe("typing over multiple lines", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 740 } });
+
+  for (const eol of ["\r\n", "\n"]) {
+    test(`preserves the unselected suffix and undoes exactly (${eol === "\n" ? "LF" : "CRLF"})`, async ({ page, context }) => {
+      await logIn(context);
+      const body = `Ferry${eol}next`;
+      const { item } = await api().create({ body });
+      await page.goto(`${base()}/_/items/${item.id}`);
+      const lines = page.locator(".cm-line");
+      await expect(lines.last()).toHaveText("next");
+      await lines.first().click();
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Shift+ArrowDown");
+      await page.keyboard.press("Shift+ArrowRight");
+      await page.keyboard.type("X");
+      await expect.poll(() => api().text(item.id)).toBe("Xext");
+      await expect(lines).toHaveCount(1);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(() => api().text(item.id)).toBe(body);
+
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("Y");
+      await expect.poll(() => api().text(item.id)).toBe("Y");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(() => api().text(item.id)).toBe(body);
+    });
+  }
+});
