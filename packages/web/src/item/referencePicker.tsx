@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { Facet, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { formatReference, LIMITS } from "@gunk/shared";
@@ -7,64 +7,96 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { useDocumentSearch } from "../lib/documentSearch";
 import { Icon } from "../ui/icons";
+import { toast } from "../ui/kit";
 
-const referenceEnabled = Facet.define<() => boolean>();
+type Range = { from: number; to: number };
+const opener = Facet.define<(view: EditorView, range?: Range) => boolean>();
 
 /** Toolbar command. Pass the slash command range to replace it. */
-export function openReferencePicker(view: EditorView, range = { from: view.state.selection.main.from, to: view.state.selection.main.to }) {
-  if (!view.state.facet(referenceEnabled)[0]?.() || view.composing) return false;
-  view.focus();
-  view.dispatch({ changes: { ...range, insert: "[[" }, selection: { anchor: range.from + 2 }, scrollIntoView: true, userEvent: "input.reference" });
-  return true;
+export function openReferencePicker(view: EditorView, range?: Range) {
+  return view.state.facet(opener)[0]?.(view, range) ?? false;
 }
 
-export type Draft = { from: number; query: string; view: EditorView; accept: (id: string, title: string) => void };
+export type Draft = Range & {
+  view: EditorView;
+  query: string;
+  search?: (query: string) => void;
+  accept: (id: string, title: string) => boolean;
+};
 export type Keys = { current: ((event: KeyboardEvent) => boolean) | null };
+
+function canLink(view: EditorView, from: number, accepting = false) {
+  const { state } = view;
+  if (/[!\\]/.test(state.sliceDoc(Math.max(0, from - 1), from))) return false;
+  // Don't force a parse per keystroke. At commit, a remote edit may have
+  // invalidated the tree all the way back to an opening fence.
+  const tree = accepting ? ensureSyntaxTree(state, Math.min(from + 1, state.doc.length), 100) : syntaxTree(state);
+  if (!tree) return false;
+  for (let n = tree.resolveInner(from, 1); ; ) {
+    if (/^(InlineCode|FencedCode|CodeBlock|URL|Image|Link)$/.test(n.name)) return false;
+    if (!n.parent) return true;
+    n = n.parent;
+  }
+}
 
 export function completion(show: (draft: Draft | null) => void, keys: Keys, enabled: () => boolean, boundary: () => void) {
   let current: Draft | null = null;
   function close() {
     if (current) show(current = null);
   }
+  // Each query owns its acceptance callback, including while create is in flight.
+  function begin(view: EditorView, { from, to }: Range, query: string, label?: string) {
+    const original = view.state.sliceDoc(from, to);
+    const draft: Draft = {
+      from, to, view, query,
+      search: label === undefined ? undefined : value => {
+        if (current === draft) begin(view, draft, value, label);
+      },
+      accept(id, title) {
+        if (current !== draft) return false;
+        const { from, to } = draft;
+        close();
+        if (!enabled() || (!draft.search && !view.hasFocus) || view.composing ||
+            view.state.sliceDoc(from, to) !== original || !canLink(view, from, true)) return false;
+        const insert = formatReference(id, label || title || "Untitled");
+        boundary();
+        view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete", scrollIntoView: true });
+        boundary();
+        view.focus();
+        return true;
+      },
+    };
+    show(current = draft);
+  }
   function refresh(view: EditorView) {
     const { selection, doc } = view.state;
     const end = selection.main.head;
-    if (!enabled() || !view.hasFocus || !selection.main.empty || selection.ranges.length !== 1) return close();
-    // Only inspect the maximum possible trigger suffix, even on very long lines.
+    if (!selection.main.empty || selection.ranges.length !== 1) return close();
     const match = /\[\[([^\[\]\r\n]*)$/.exec(doc.sliceString(Math.max(0, end - LIMITS.titleMaxLength - 2), end));
     if (!match) return close();
     const from = end - match[0].length;
-    if (/[!\\]/.test(doc.sliceString(Math.max(0, from - 1), from))) return close();
-    for (let n = syntaxTree(view.state).resolveInner(from, 1); ; ) {
-      if (/^(InlineCode|FencedCode|CodeBlock|URL|Image|Link)$/.test(n.name)) return close();
-      if (!n.parent) break;
-      n = n.parent;
-    }
-    const draft: Draft = { from, view, query: match[1]!, accept(id, title) {
-      if (current !== draft || !enabled() || !view.hasFocus || view.composing) return;
-      const to = draft.from + match[0].length;
-      if (view.state.sliceDoc(draft.from, to) !== match[0]) return close();
-      const insert = formatReference(id, title || "Untitled");
-      close();
-      boundary();
-      view.dispatch({ changes: { from: draft.from, to, insert }, selection: { anchor: draft.from + insert.length }, userEvent: "input.complete", scrollIntoView: true });
-      boundary();
-      view.focus();
-    } };
-    show(current = draft);
+    if (!canLink(view, from)) return close();
+    begin(view, { from, to: end }, match[1]!);
   }
   return { close, extension: [
-    referenceEnabled.of(enabled),
+    opener.of((view, range) => {
+      if (!enabled() || view.composing) return false;
+      const { from, to } = range ?? view.state.selection.main;
+      if (!canLink(view, from)) return false;
+      view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
+      begin(view, { from, to }, "", range ? "" : view.state.sliceDoc(from, to));
+      return true;
+    }),
     EditorView.updateListener.of(u => {
-      if (!enabled() || !u.view.hasFocus) return close();
+      if (!enabled() || (!current?.search && !u.view.hasFocus)) return close();
       if (u.docChanged && u.transactions.some(t => t.isUserEvent("input") || t.isUserEvent("delete"))) refresh(u.view);
       else if (current && u.docChanged) {
-        // Preserve the exact pending choice across unrelated peer changes only.
-        const start = current.from, end = start + 2 + current.query.length;
+        const { from, to } = current;
         let changed = false;
-        u.changes.iterChangedRanges((a,b) => { if (a < end && b > start) changed = true; });
-        current.from = u.changes.mapPos(start, 1);
-        if (changed || u.state.selection.main.head !== current.from + end - start) close();
+        u.changes.iterChangedRanges((a,b) => { if (a < to && b > from) changed = true; });
+        current.from = u.changes.mapPos(from, 1);
+        current.to = u.changes.mapPos(to, from === to ? 1 : -1);
+        if (changed || (!current.search && u.state.selection.main.head !== current.to)) close();
       } else if (u.selectionSet) close();
     }),
     Prec.highest(EditorView.domEventHandlers({ keydown(event, view) {
@@ -94,14 +126,20 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
     status("Creating…");
     try {
       const { item } = await Api.create({ title, teamAccess: "none", orgAccess: "none" });
-      draft.accept(item.id, item.title);
+      if (!draft.accept(item.id, item.title)) toast(`Created “${item.title}” but didn’t insert the link.`, "error");
       status("");
     } catch { status("Couldn’t create document"); }
     finally { busy.current = false; }
   }
+  const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    list.current?.children[index]?.scrollIntoView({block:"nearest"});
+    const option = list.current?.children[index];
+    const revealOption = () => option?.scrollIntoView({block:"nearest"});
+    revealOption();
+    const panel = list.current?.parentElement;
+    const resize = new ResizeObserver(revealOption);
+    if (panel) resize.observe(panel);
     keys.current = e => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
       if (e.key === "Enter") { void pick(index); return true; }
@@ -109,23 +147,32 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
       select(rows[(index + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]!.id);
       return true;
     };
-    return () => { keys.current = null; };
+    return () => { resize.disconnect(); keys.current = null; };
   });
   // A mobile keyboard shrinks the visual viewport, not necessarily the page.
   // Keep the caret in that viewport; Base UI flips/clamps the panel around it.
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
-    const scroll = view.dom.closest(".doc-scroll");
+    const scroll = (view.root instanceof ShadowRoot ? view.root.host : view.dom).closest<HTMLElement>(".doc-scroll");
     if (!viewport || !scroll) return;
+    const padding = scroll.style.paddingBottom;
     const reveal = () => {
+      const edge = viewport.offsetTop + viewport.height;
+      const bottom = edge - 12;
+      scroll.style.paddingBottom = `${Math.max(0, scroll.getBoundingClientRect().bottom - edge)}px`;
       const r = view.coordsAtPos(view.state.selection.main.head);
       if (!r) return;
-      const bottom = viewport.offsetTop + viewport.height - 12;
-      if (r.bottom > bottom) scroll.scrollTop += r.bottom - bottom;
+      if (r.top < viewport.offsetTop) scroll.scrollTop += r.top - viewport.offsetTop;
+      else if (r.bottom > bottom) scroll.scrollTop += r.bottom - bottom;
     };
     reveal();
     viewport.addEventListener("resize", reveal);
-    return () => viewport.removeEventListener("resize", reveal);
+    viewport.addEventListener("scroll", reveal);
+    return () => {
+      viewport.removeEventListener("resize", reveal);
+      viewport.removeEventListener("scroll", reveal);
+      scroll.style.paddingBottom = padding;
+    };
   }, [view]);
   const anchor = {contextElement: view.contentDOM, getBoundingClientRect() {
     const r = view.coordsAtPos(view.state.selection.main.head);
@@ -133,7 +180,14 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
   }};
   return <Popover.Root open onOpenChange={open => { if (!open) close(); }}>
     <Popover.Portal><Popover.Positioner className="floating" anchor={anchor} align="start" sideOffset={5} collisionPadding={8}>
-      <Popover.Popup className="ref-panel" initialFocus={false} finalFocus={false} onMouseDown={e => e.preventDefault()}>
+      <Popover.Popup className="ref-panel" initialFocus={draft.search ? input : false} finalFocus={false} onMouseDown={e => { if (e.target !== input.current) e.preventDefault(); }}>
+        {draft.search && <input ref={input} aria-label="Search documents" placeholder="Search documents" value={query}
+          maxLength={LIMITS.titleMaxLength} onInput={e => draft.search?.(e.currentTarget.value)}
+          onKeyDown={e => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === "Escape") { close(); view.focus(); }
+            else if (keys.current?.(e)) e.preventDefault();
+          }} />}
         <div ref={list} role="listbox" aria-label="Link document">
           {rows.map((row,i) => <div key={row.id} role="option" aria-selected={i === index} onClick={() => pick(i)}>
             <Icon name={!row.id ? "plus" : row.app ? "app" : "doc"} />

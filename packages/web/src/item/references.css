@@ -21,3 +21,5 @@
   .ref-panel [role=option], .backlinks a { min-height: 44px; }
   .ref-panel { max-height: min(200px, var(--available-height)); }
 }
+.ref-panel input { width: 100%; position: sticky; top: 0; background: var(--card); padding: 10px; }
+.ref-panel:has(input) { scroll-padding-top: 44px; }

@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { formatReference } from "@gunk/shared";
 import { api, base, logIn } from "./env";
 
+const endKey = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+
 for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", () => {
   test.use({ isMobile: mobile, hasTouch: mobile, viewport: { width: mobile ? 390 : 1100, height: 844 } });
   test("link documents in place, undo, inspect and follow", async ({ page, context }) => {
@@ -26,6 +28,14 @@ for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", 
     await page.keyboard.type(walk.title);
     const option = page.getByRole("option", {name: walk.title, exact:true}).first();
     await expect(option).toBeVisible();
+    // Enter confirming an IME candidate must not choose a document.
+    const field = page.locator(mobile ? ".ref-panel input" : ".cm-content");
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", {text:" ", selectionStart:1, selectionEnd:1});
+    await field.dispatchEvent("keydown", {key: "Enter", keyCode: 229, isComposing: true});
+    await cdp.send("Input.imeSetComposition", {text:"", selectionStart:0, selectionEnd:0});
+    await cdp.detach();
+    await expect(option).toBeVisible();
     const shots = process.env.GUNK_REF_SHOTS;
     const name = mobile ? "mobile" : "desktop";
     if (shots) await page.screenshot({path:`${shots}/${name}.png`});
@@ -37,7 +47,7 @@ for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", 
     } else await page.keyboard.press("Enter");
     await expect.poll(() => api().text(item.id)).toBe(body + ref);
     await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(() => api().text(item.id)).toBe(body + "[[" + walk.title);
+    await expect.poll(() => api().text(item.id)).toBe(mobile ? body : body + "[[" + walk.title);
     await page.getByRole("button",{name:"Source"}).click();
     await expect(link).toHaveCount(0);
     await page.getByRole("button",{name:"Source"}).click();
@@ -56,7 +66,8 @@ test("private creation keeps peer edits while the request is outstanding", async
   const {item} = await api().create({body:"Before\n\n", orgAccess:"read"});
   await page.goto(`${base()}/_/items/${item.id}`);
   await expect(page.locator(".cm-content")).toContainText("Before");
-  await page.locator(".cm-line").last().click();
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press(endKey);
   await page.keyboard.type("[[Tide tables");
   const create = page.getByRole("option", {name:/Create .*Tide tables/});
   await expect(create).toBeVisible();
@@ -122,4 +133,103 @@ test("empty filtered backlink pages advance; more pages wait for a click", async
   await footer.getByRole("button").click();
   await expect(footer).toContainText("From two");
   await expect(footer.getByRole("button")).toHaveCount(0);
+});
+
+test("Link keeps the selected label local until accepted", async ({page, context}) => {
+  await logIn(context);
+  const body = "the pier";
+  const {item} = await api().create({body});
+  const {item: target} = await api().create({title:"Wooden jetty"});
+  const peer = await context.newPage();
+  for (const p of [peer,page]) {
+    await p.goto(`${base()}/_/items/${item.id}`);
+    await expect(p.locator(".cm-content")).toHaveText(body);
+  }
+  for (const action of ["Escape", "outside", "Enter"]) {
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await page.locator(".insert-ref").click();
+    const input = page.getByRole("textbox", {name:"Search documents"});
+    await expect(input).toBeFocused();
+    await input.fill(target.title);
+    await expect(page.getByRole("option", {name:target.title}).first()).toBeVisible();
+    await expect(page.locator(".cm-content")).toHaveText(body);
+    if (action === "outside") await page.mouse.click(5, 200);
+    else await page.keyboard.press(action);
+    await expect(input).toHaveCount(0);
+    const expected = action === "Enter" ? formatReference(target.id, body) : body;
+    await expect.poll(() => api().text(item.id)).toBe(expected);
+    if (action !== "Enter") {
+      await expect(peer.locator(".cm-content")).toContainText(body);
+      await expect(peer.locator(".cm-content")).not.toContainText("[[");
+    }
+  }
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => api().text(item.id)).toBe(body);
+});
+
+test.describe("visual keyboard", () => {
+  test.use({isMobile:true, hasTouch:true, viewport:{width:390,height:844}});
+  test("caret and last option remain above a visual-only keyboard", async ({page, context}) => {
+    await logIn(context);
+    const {item} = await api().create({body:"Along the coast\n\n".repeat(300)});
+    for (let i=1; i<=8; i++) await api().create({title:`Coastal route ${i}`});
+    await page.goto(`${base()}/_/items/${item.id}`);
+    await expect(page.locator(".cm-content")).toContainText("Along the coast");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.press(endKey);
+    await page.keyboard.type("[[Coastal route");
+    await expect(page.getByRole("option")).toHaveCount(9);
+    const caret = page.locator(".cm-cursor").first();
+    await expect.poll(async () => (await caret.boundingBox())?.y).toBeGreaterThan(350);
+    await page.keyboard.press("ArrowUp");
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport!, "height", {value:340});
+      visualViewport!.dispatchEvent(new Event("resize"));
+    });
+    const active = page.locator('[role=option][aria-selected=true]');
+    await expect(active).toContainText("Create");
+    for (const locator of [caret, active]) await expect.poll(async () => {
+      const box = await locator.boundingBox();
+      return box && box.y >= 0 && box.y + box.height <= 340;
+    }).toBe(true);
+    expect(await page.evaluate(() => innerHeight)).toBe(844);
+    if (process.env.GUNK_REF_SHOTS) await page.screenshot({path:`${process.env.GUNK_REF_SHOTS}/keyboard.png`,clip:{x:0,y:0,width:390,height:340}});
+    await page.keyboard.press("ArrowUp");
+    await expect(active).toContainText("Coastal route");
+    await active.tap();
+    await expect.poll(() => api().text(item.id)).toContain("](gunk:");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+  });
+});
+
+for (const change of ["!", "fence", "overlap", "query"]) test(`pending create rejects ${change}`, async ({page, context}) => {
+  await logIn(context);
+  const title = `Pending ${change}`;
+  const {item} = await api().create({body:"Before\n\n"});
+  await page.goto(`${base()}/_/items/${item.id}`);
+  await expect(page.locator(".cm-content")).toContainText("Before");
+  await page.locator(".cm-content").focus();
+  await page.keyboard.press(endKey);
+  await page.keyboard.type(`[[${title}`);
+  let body = `Before\n\n[[${title}`;
+  await expect.poll(() => api().text(item.id)).toBe(body);
+  await page.route("**/api/items", async route => {
+    const response = await route.fetch();
+    if (change === "query") {
+      await page.keyboard.type("s");
+      body += "s";
+    } else {
+      const [oldText, newText]: [string, string] = change === "!" ? ["Before\n\n", "Before\n\n!"] : change === "fence" ? ["Before", "```"] : ["Pending", "Revised"];
+      body = body.replace(oldText, newText);
+      await api().json("POST", `/api/items/${item.id}/text/patch`, {oldText, newText});
+      if (change === "fence") await expect(page.locator(".cm-content")).not.toContainText("Before");
+      else await expect(page.locator(".cm-content")).toContainText(change === "!" ? "![[" : newText);
+    }
+    await route.fulfill({response});
+  });
+  await page.getByRole("option", {name:/Create/}).click();
+  await expect(page.getByText(`Created “${title}” but didn’t insert the link.`)).toBeVisible();
+  await expect.poll(() => api().text(item.id)).toBe(body);
 });
