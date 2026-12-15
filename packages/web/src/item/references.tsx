@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../lib/api";
 import { BASE, linkClick } from "../lib/router";
 import { Icon } from "../ui/icons";
+import { PreviewCard, previewReads } from "./previewCard";
 import "./references.css";
 
 export type Target = { anchor: HTMLAnchorElement; id: string };
@@ -35,14 +36,17 @@ class Reference extends WidgetType {
 }
 
 export function references(preview: Preview) {
+  const subscribe = previewReads();
   function render(view: EditorView) {
     const {state} = view;
     const marks: Range<Decoration>[] = [];
     for (const range of view.visibleRanges) {
       syntaxTree(state).iterate({...range, enter({name, from, to}) {
-        if (name !== "Link" || from < range.from || to > range.to || to > state.doc.lineAt(from).to) return;
+        if ((name !== "Link" && name !== "Image") || from < range.from || to > range.to || to > state.doc.lineAt(from).to) return;
         if (!state.readOnly && view.hasFocus && state.selection.ranges.some(r => r.from < to && r.to > from)) return;
         const [ref] = parseReferences(state.sliceDoc(from, to));
+        if (name === "Image" && ref?.mode === "preview" && !ref.from && ref.to === to - from)
+          marks.push(Decoration.replace({widget: new PreviewCard(ref.id, ref.label, subscribe)}).range(from, to));
         if (ref?.mode === "inline" && !ref.from && ref.to === to - from)
           marks.push(Decoration.replace({widget: new Reference(ref.id, ref.label, preview)}).range(from, to));
         return false;
@@ -94,23 +98,55 @@ export function Backlinks({ id }: { id: string }) {
   const [cursor, next] = useState<string>();
   const [failed, fail] = useState(false);
   const [page, load] = useState<{cursor?: string}>();
+  const [due, setDue] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const depth = useRef(0);
   useEffect(() => {
+    // One second look after the index alarm, deferred while offscreen.
+    let visible = false, started = false, elapsed = false;
+    let timer: number;
+    const check = () => {
+      if (!visible || document.hidden) return;
+      if (!started) {
+        started = true;
+        load({});
+        timer = window.setTimeout(() => { elapsed = true; check(); }, 6000);
+      } else if (elapsed) {
+        setDue(true);
+        observer.disconnect();
+        document.removeEventListener("visibilitychange", check);
+      }
+    };
     const observer = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return;
-      observer.disconnect();
-      load({});
+      visible = !!entries.at(-1)?.isIntersecting;
+      check();
     }, {rootMargin:"120px"});
     observer.observe(host.current!);
-    return () => observer.disconnect();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", check);
+    };
   }, []);
+  useEffect(() => {
+    if (due && !busy) {
+      setDue(false);
+      load({});
+    }
+  }, [due, busy]);
   useEffect(() => {
     if (!page) return;
     const controller = new AbortController();
     const {signal} = controller;
+    const append = !!page.cursor;
     async function fetchPage() {
       let after = page?.cursor;
-      fail(false);
-      next(undefined);
+      const rows: LinkedItem[] = [];
+      // Refresh as one replacement, replaying as many nonempty pages as
+      // the reader has opened. Never mix old cursors with fresh results.
+      const wanted = append ? 1 : Math.max(1, depth.current);
+      let pages = 0;
       do {
         const params = new URLSearchParams({limit:"6"});
         if (after) params.set("backlinksCursor", after);
@@ -118,13 +154,20 @@ export function Backlinks({ id }: { id: string }) {
         if (signal.aborted) return;
         after = result.backlinksCursor;
         if (result.backlinks.length) {
-          set(old => old.concat(result.backlinks));
-          next(after);
-          return;
+          rows.push(...result.backlinks);
+          pages++;
         }
-      } while (after);
+      } while (after && pages < wanted);
+      depth.current = append ? depth.current + pages : pages;
+      set(old => append ? old.concat(rows) : rows);
+      next(after);
     }
-    void fetchPage().catch(() => { if (!signal.aborted) fail(true); });
+    setBusy(true);
+    fail(false);
+    next(undefined);
+    void fetchPage().catch(() => {
+      if (!signal.aborted) fail(true);
+    }).finally(() => { if (!signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [page, id]);
   return <footer ref={host} class="backlinks">
