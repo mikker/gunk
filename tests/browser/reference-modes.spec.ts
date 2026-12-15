@@ -7,7 +7,7 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
     await logIn(context);
     const body = "Saturday\n\nFerry tickets";
     const {item} = await api().create({title:"Island weekend", body});
-    const query = `Harbour ${item.id.slice(-5)}`;
+    const query = `Harbour ${item.id.slice(18, 26)}`;
     const {item: target} = await api().create({title:`${query} timetable`});
     if (mode === "app") {
       await api().putFile(target.id, "index.html", "<p>Timetable</p>", "text/html");

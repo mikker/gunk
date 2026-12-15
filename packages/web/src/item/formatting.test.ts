@@ -34,7 +34,7 @@ test("slash is a bounded line prefix, never a path or a disabled link", () => {
 });
 
 test("reference commands require link search", () => {
-  for (const command of ["link", "preview", "embed", "app"]) {
+  for (const command of ["link", "preview", "embed", "app"] as const) {
     const state = body(`/${command}`);
     expect(slashAt(state, true)?.rows).toEqual([command]);
     expect(slashAt(state, false)).toBeUndefined();
