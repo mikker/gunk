@@ -53,6 +53,7 @@ import {
   type Principal,
   type ShareInput,
 } from "@gunk/shared";
+import { parseIcon } from "./document-icon";
 import { itemLinks } from "./api-links";
 import { handleAdmin, liveTeam } from "./api-admin";
 import {
@@ -350,6 +351,7 @@ async function patchItem(c: Ctx, id: string, caller: Caller): Promise<Response> 
   const patch: MetaPatch = {};
   const title = parseTitle(b.title);
   if (title !== undefined) patch.title = title;
+  if (b.icon !== undefined) patch.icon = parseIcon(b.icon);
   const tags = parseTags(b.tags);
   if (tags !== undefined) patch.tags = tags;
   if (b.pinned !== undefined) {

@@ -78,6 +78,7 @@ type ItemSqlRow = {
   id: string;
   slug: string | null;
   title: string;
+  icon_json: string | null;
   excerpt: string;
   tags_json: string;
   link_access: string;
@@ -163,8 +164,8 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
         .exec(
           `INSERT OR REPLACE INTO items(id, slug, title, excerpt, tags_json, link_access, owner_id, team_id, team_access,
              org_access, pinned, expires_at, has_index_html, file_count, total_bytes, created_by, created_at, updated_at,
-             meta_version, search_title, search_excerpt, search_tags)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             meta_version, search_title, search_excerpt, search_tags, icon_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           row.id,
           row.slug,
           row.title,
@@ -185,6 +186,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
           row.updatedAt,
           row.metaVersion,
           searchKey(row.title), searchKey(excerpt), searchKey(tags),
+          row.icon ? JSON.stringify(row.icon) : null,
         )
         .toArray();
       // Keep the claim in place (a no-op when the Worker claimed it already).
@@ -224,14 +226,16 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
       if (start === null) return [];
       const other = side === "source" ? "target" : "source";
       // Drive both reads from the matching covering index, not the catalog.
-      return this.sql.exec<Omit<LinkedItem, "hasIndexHtml"> & { hasApp: number }>(
-        `SELECT id, title, excerpt, has_index_html AS hasApp, file_count AS fileCount, updated_at AS updatedAt
+      return this.sql.exec<Omit<LinkedItem, "hasIndexHtml" | "icon"> & { hasApp: number; icon_json: string | null }>(
+        `SELECT id, title, icon_json, excerpt, has_index_html AS hasApp, file_count AS fileCount, updated_at AS updatedAt
          FROM item_links CROSS JOIN items ON items.id = item_links.${other}
          WHERE ${side} = ?4 AND ${other} > ?5 AND (?6 OR ${visible})
            AND (expires_at IS NULL OR expires_at > ?7)
          ORDER BY ${other} LIMIT ?8`,
         ...bound, id, start, Number(viewer.admin), now(), limit,
-      ).toArray().map(({ hasApp, ...row }) => ({ ...row, hasIndexHtml: !!hasApp }));
+      ).toArray().map(({ hasApp, icon_json, ...row }) => ({
+        ...row, ...iconFields(icon_json), hasIndexHtml: !!hasApp,
+      }));
     };
     return { outgoing: read("source", outgoing), backlinks: read("target", backlinks) };
   }
@@ -689,6 +693,7 @@ function toListRow(r: ItemSqlRow): ListRow {
     id: r.id,
     slug: r.slug,
     title: r.title,
+    ...iconFields(r.icon_json),
     excerpt: r.excerpt,
     tags: JSON.parse(r.tags_json) as string[],
     linkAccess: r.link_access as LinkAccess,
@@ -752,4 +757,8 @@ function visibility(viewer: Viewer) {
     OR (items.team_id IN (SELECT value FROM json_each(?2)) AND items.team_access <> 'none')
     OR (items.team_id IN (SELECT value FROM json_each(?3)) AND items.owner_id IS NULL))`;
   return { visible, bound: [viewer.uid, JSON.stringify(memberTeams), JSON.stringify(ownerTeams)] };
+}
+
+function iconFields(json: string | null): Pick<IndexRow, "icon"> {
+  return json ? { icon: JSON.parse(json) } : {};
 }

@@ -14,6 +14,7 @@
 //      used email-locked invites and GitHub identities with the same email.
 //
 //   4  Unicode search keys for fields SQLite cannot lowercase.
+//   5  Optional document icon, stored as JSON.
 //
 // Every step sniffs before it acts, so migrate() is idempotent and cheap to run
 // on every wake. The version is kept in `schema_info` (workerd refuses
@@ -21,7 +22,7 @@
 
 import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
-export const INDEX_SCHEMA_VERSION = 4;
+export const INDEX_SCHEMA_VERSION = 5;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
@@ -256,6 +257,8 @@ export function migrate(sql: SqlStorage, atomically: (fn: () => void) => void): 
         if (rows.length < 128) break;
       }
     }
+
+    if (!/\bicon_json\b/.test(items)) run(sql, "ALTER TABLE items ADD COLUMN icon_json TEXT");
 
     if (indexSchemaVersion(sql) !== INDEX_SCHEMA_VERSION) {
       run(sql, "DELETE FROM schema_info");

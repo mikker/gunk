@@ -277,6 +277,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return {
       id: m.id,
       title: m.title,
+      ...(m.icon && { icon: m.icon }),
       tags: m.tags,
       linkAccess: m.linkAccess,
       textRev: m.textRev,

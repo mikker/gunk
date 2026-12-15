@@ -154,6 +154,7 @@ describe("the access matrix over HTTP", () => {
     expect(got.access).toMatchObject({ role: "view", write: false, member: true });
     expect(got.item.viewToken).toBeNull();
     expect(await status(`/api/items/${item.id}`, { method: "PATCH", headers: bo.cookie, body: '{"title":"x"}' })).toBe(403);
+    expect(await status(`/api/items/${item.id}`, { method: "PATCH", headers: bo.cookie, body: JSON.stringify({ icon: { kind: "emoji", value: "😀" } }) })).toBe(403);
     expect((await share(bo.cookie, { orgAccess: "read" })).status).toBe(403);
     expect(await status(`/api/items/${item.id}`, { headers: cy.cookie })).toBe(404);
     // The team owner manages it now (U3).
@@ -343,4 +344,31 @@ describe("providers", () => {
   it("says what the login page offers", async () => {
     expect(await body(await call("/api/auth/providers"))).toEqual({ github: true, password: true, legacyPassword: true, orgName: expect.any(String) });
   });
+});
+
+it("validates document icons and mirrors icon-only changes and clears", async () => {
+  const tag = `icon-${next()}`;
+  const item = await createItem(admin, { tags: [tag] });
+  const path = `/api/items/${item.id}`;
+  const patch = (icon: unknown) => call(path, { method: "PATCH", headers: admin, body: JSON.stringify({ icon }) });
+  const listed = async () => (await body<{ items: ListRow[] }>(await call(`/api/items?tag=${tag}`, { headers: admin }))).items[0]!;
+  for (const icon of [false, {}, { kind: "url", value: "x" }, { kind: "phosphor", value: "Book--Open" },
+    { kind: "emoji", value: "a" }, { kind: "emoji", value: "😀😀" }, { kind: "image", value: "https://example.org/icon.webp" },
+    { kind: "image", value: "data:image/webp;base64,YWJj" }, { kind: "image", value: "data:image/webp;base64,UklGRiIAAABXRUJQVlA4" + "A".repeat(8192) }]) {
+    expect((await patch(icon)).status).toBe(400);
+  }
+  let version = item.metaVersion;
+  for (const icon of [
+    { kind: "phosphor", value: "book-open" },
+    { kind: "emoji", value: "👩🏽‍💻" },
+    { kind: "emoji", value: "🇩🇰" },
+    { kind: "image", value: "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA" },
+    null,
+  ]) {
+    const changed = (await body<{ item: OwnerItemMeta }>(await patch(icon))).item;
+    expect(changed.metaVersion).toBe(++version);
+    expect(changed.icon).toEqual(icon ?? undefined);
+    expect((await listed()).icon).toEqual(icon ?? undefined);
+    expect((await body<{ item: OwnerItemMeta }>(await call(path, { headers: admin }))).item.icon).toEqual(icon ?? undefined);
+  }
 });

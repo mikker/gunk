@@ -63,7 +63,7 @@ describe("migration from a v1 database", () => {
       const ix = new IndexDO(state, env); // what the next wake runs
       new IndexDO(state, env); // and again: a no-op
 
-      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(4);
+      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(5);
       // The token is now the legacy owner's, with its actor unchanged.
       expect(await ix.verifyToken(hash)).toMatchObject({
         id: "tok_old",
@@ -136,7 +136,7 @@ describe("migration from a v2 database: verified emails", () => {
       const ix = new IndexDO(state, env);
       new IndexDO(state, env); // idempotent
       const sql = state.storage.sql;
-      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(4);
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(5);
       const flag = (id: string) => sql.exec<{ v: number }>("SELECT email_verified AS v FROM users WHERE id = ?", id).one().v;
       expect([flag(ids.locked), flag(ids.gh), flag(ids.typed)]).toEqual([1, 1, 0]);
       expect((await ix.verifiedEmailUser("locked@x.io"))?.uid).toBe(ids.locked);
@@ -477,4 +477,17 @@ it("folds Unicode before visibility-filtered ranking and cursor seeks", async ()
   const next = await ix.list({ q: "ØRESUND", cursor: first.cursor! }, viewer);
   expect(next.items.map(r => r.id)).toEqual(["partial", "other"]);
   expect((await ix.list({ q: "åland" }, viewer)).items.map(r => r.id)).toEqual(["other"]);
+});
+
+it("projects icons in both link directions and ignores stale icons after clearing", async () => {
+  const ix = fresh();
+  const viewer = { uid: LEGACY_OWNER_ID, admin: true, teams: {} };
+  const icon = { kind: "emoji", value: "⭐" } as const;
+  await ix.upsert({ ...row("a", 1), icon }, ["b"]);
+  await ix.upsert({ ...row("b", 1), icon });
+  expect((await ix.links("b", viewer, "")).backlinks[0]?.icon).toEqual(icon);
+  expect((await ix.links("a", viewer, "")).outgoing[0]?.icon).toEqual(icon);
+  await ix.upsert(row("b", 2));
+  await ix.upsert({ ...row("b", 1), icon });
+  expect((await ix.links("a", viewer, "")).outgoing[0]).not.toHaveProperty("icon");
 });

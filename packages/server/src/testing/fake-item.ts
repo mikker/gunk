@@ -175,6 +175,7 @@ export class FakeItem implements ItemDORpc {
     const r = await this.need(caller, { owner: true, write: true });
     if (!r.ok) return r;
     Object.assign(this.meta!, patch);
+    if (patch.icon === null) delete this.meta!.icon;
     this.meta!.metaVersion++;
     return ok(await this.ownerMeta());
   }
@@ -201,6 +202,7 @@ export class FakeItem implements ItemDORpc {
     return ok({
       id: m.id,
       title: m.title,
+      ...(m.icon && { icon: m.icon }),
       tags: m.tags,
       linkAccess: m.linkAccess,
       textRev: m.textRev,

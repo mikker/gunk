@@ -264,6 +264,8 @@ export class Item {
     const meta = this.meta()!;
     let next: ItemMeta = { ...meta };
     if (patch.title !== undefined) next.title = patch.title;
+    if (patch.icon === null) delete next.icon;
+    else if (patch.icon !== undefined) next.icon = patch.icon;
     if (patch.slug !== undefined) next.slug = patch.slug;
     if (patch.tags !== undefined) next.tags = patch.tags;
     if (patch.expiresAt !== undefined) {
