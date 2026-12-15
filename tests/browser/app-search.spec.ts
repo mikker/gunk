@@ -1,11 +1,16 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { api, base, logIn } from "./env";
+import { invitePerson } from "../lib/auth";
+import { api, base } from "./env";
 
 for (const touch of [true, false]) test.describe(touch ? "touch" : "desktop", () => {
   test.use({ isMobile: touch, hasTouch: touch, viewport: { width: touch ? 390 : 1140, height: 844 } });
   test("/app finds and runs an app behind 55 newer notes", async ({ page, context }) => {
-    await logIn(context);
-    const a = api();
+    // The empty picker shows only eight apps. Parallel specs share the owner catalog.
+    const { api: a, session } = await invitePerson(api(), { name: "Atlas" });
+    await context.addCookies([{
+      name: "gunk_session", value: session.cookie.slice("gunk_session=".length),
+      url: base(), httpOnly: true, sameSite: "Lax",
+    }]);
     const title = `Atlas crowded ${touch ? "East" : "West"}`;
     const prefix = title.slice(0, -2);
     const { item: app } = await a.create({ title });
@@ -30,14 +35,23 @@ for (const touch of [true, false]) test.describe(touch ? "touch" : "desktop", ()
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("/app");
+    const appResults = (query: string) => page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/items" && (url.searchParams.get("q") ?? "") === query &&
+        url.searchParams.get("hasIndexHtml") === "true";
+    });
+    const empty = appResults("");
     if (touch) await page.getByRole("option").first().tap();
     else await page.keyboard.press("Enter");
     const search = page.getByRole("textbox", { name: "Search documents" });
     const option = page.getByRole("option", { name: title, exact: true });
     await expect(search).toHaveValue("");
+    expect((await (await empty).json()).items).toMatchObject([{ id: app.id }]);
     await expect(option).toBeVisible();
     await capture("empty");
+    const filtered = appResults(prefix);
     await search.fill(prefix);
+    expect((await (await filtered).json()).items).toMatchObject([{ id: app.id }]);
     await expect(option).toBeVisible();
     await capture("prefix");
 
