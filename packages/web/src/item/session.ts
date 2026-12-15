@@ -21,7 +21,6 @@ const QUERY_AWARENESS = new Uint8Array([3]);
 export type BodyStatus = "connecting" | "connected" | "disconnected";
 
 export class ItemSession {
-  readonly cap: Capability;
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText("body");
   provider: WebsocketProvider | null = null;
@@ -34,8 +33,7 @@ export class ItemSession {
   private goneListeners = new Set<() => void>();
   private cleanups: (() => void)[] = [];
 
-  constructor(readonly id: string) {
-    this.cap = new Capability(id);
+  constructor(readonly id: string, readonly cap = new Capability(id)) {
     this.cap.onGone(() => this.markGone());
   }
 

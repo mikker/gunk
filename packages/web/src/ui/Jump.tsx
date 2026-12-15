@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { SearchEnabled, useDocumentSearch } from "../lib/documentSearch";
+import { useJumpOpen } from "../lib/jumpOpen";
 import { navigate } from "../lib/router";
 import { Button } from "./kit";
 import { Icon } from "./icons";
@@ -50,10 +51,12 @@ function Results({current, input, q, setQ, close}: {
   const [selected, select] = useState("");
   const index = Math.max(0, hits.findIndex(r => r.id === selected));
   const active = hits[index];
+  const handoff = useJumpOpen(current ? active?.id : undefined, !!q || !!selected);
   useLayoutEffect(() => {
     document.getElementById(`jump-${index}`)?.scrollIntoView({block:"nearest"});
   }, [index, active?.id]);
   const pick = (id: string) => {
+    handoff(id);
     close();
     navigate(`/items/${encodeURIComponent(id)}`);
   };

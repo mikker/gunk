@@ -7,6 +7,7 @@ import { canEditMeta } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
+import { takeJumpOpen } from "../lib/jumpOpen";
 import { useMe } from "../lib/me";
 import { Jump } from "../ui/Jump";
 import { rememberDocument, clearSearch, forgetDocument, warmSearch } from "../lib/documentSearch";
@@ -89,8 +90,9 @@ export function ItemPage({ id }: { id: string }) {
 
   useEffect(() => {
     void reload();
-    const s = new ItemSession(id);
+    const s = new ItemSession(id, takeJumpOpen(id));
     let live = true;
+    setRoot(s.cap.root);
     s.cap.onChange((c) => live && setRoot(c.root));
     // Deleted while open: the session stops reconnecting; show the Missing view.
     s.onGone(() => live && setMissing(true));

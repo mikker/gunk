@@ -59,3 +59,30 @@ test("unsynced editor refuses a switch and browser back", async ({page, context}
   await expect(page).toHaveURL(base() + "/_/items/" + a.item.id);
   await expect(editor).toContainText("unsynced");
 });
+
+test("Jump warms only the capability and reads fresh metadata on selection", async ({page, context}) => {
+  await logIn(context);
+  const a = await api().create({ title: "Jump source" });
+  const b = await api().create({ title: crypto.randomUUID(), body: "Jump destination" });
+  const path = `/api/items/${b.item.id}`;
+  let opens = 0, reads = 0, sockets = 0;
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.pathname === path + "/open") opens++;
+    if (url.pathname === path) reads++;
+  });
+  page.on("websocket", () => sockets++);
+  await page.goto(base() + "/_/items/" + a.item.id);
+  await expect(page.locator(".cm-content")).toBeVisible();
+  await expect.poll(() => sockets).toBe(2);
+  await page.keyboard.press("Control+k");
+  const input = page.getByRole("combobox", {name: "Jump to document"});
+  await input.fill(b.item.title);
+  await expect.poll(() => opens).toBe(1);
+  expect(reads).toBe(0);
+  expect(sockets).toBe(2);
+  await input.press("Enter");
+  await expect(page.locator(".cm-content")).toContainText("Jump destination");
+  expect(reads).toBe(1);
+  expect(opens).toBe(1);
+});

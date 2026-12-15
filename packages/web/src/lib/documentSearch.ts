@@ -34,6 +34,10 @@ export function seedSearch(owner: Me | null, rows: ListRow[]) {
       ({ id, title, excerpt, slug, tags, hasIndexHtml, expiresAt })) };
 }
 
+export function isCachedOwnerHit(id: string): boolean {
+  return !!cache && cache.owner === getMe() && cache.until > Date.now() && cache.rows.some(row => row.id === id);
+}
+
 export function matches(rows: DocumentHit[], query: string, exclude?: string, limit = 20): DocumentHit[] {
   const q = query.trim().toLowerCase();
   const score = (r: DocumentHit) => {
