@@ -38,6 +38,22 @@ for (const width of [390, 1200]) test.describe(`inline app at ${width}`, () => {
     await expect(peas).toBeChecked();
     const shots = process.env.GUNK_E2E_SHOTS;
     if (shots) await page.screenshot({path:`${shots}/inline-${width}.png`});
+    if (width === 390) {
+      const grip = card.getByRole("separator");
+      const box = (await grip.boundingBox())!;
+      const start = Math.round((await card.boundingBox())!.height);
+      const touch = await context.newCDPSession(page);
+      const point = {x:box.x + box.width / 2, y:box.y + box.height / 2};
+      await touch.send("Input.dispatchTouchEvent", {type:"touchStart", touchPoints:[point]});
+      await touch.send("Input.dispatchTouchEvent", {type:"touchMove", touchPoints:[{...point, y:point.y - 64}]});
+      await touch.send("Input.dispatchTouchEvent", {type:"touchEnd", touchPoints:[]});
+      await expect(card).toHaveCSS("height", `${start - 64}px`);
+      await expect(peas).toBeChecked();
+      await expect.poll(() => a.text(item.id)).toContain(formatReference(target.id, "Garden rota", "app", start - 64));
+      await page.locator(".cm-line").first().click();
+      await page.keyboard.press("Control+z");
+      await expect.poll(() => a.text(item.id)).toContain(ref);
+    }
     await page.locator(".cm-line").first().tap();
     await page.keyboard.type("More ");
     await expect(peas).toBeChecked();
@@ -94,4 +110,47 @@ test("denied and missing app targets look identical and never run", async ({page
     attempts.push(await card.innerText());
   }
   expect(attempts[0]).toBe(attempts[1]);
+});
+
+for (const mode of ["app", "embed"] as const) test(`resize ${mode} in place and persist only this occurrence`, async ({page, context}) => {
+  await logIn(context);
+  const a = api();
+  const {item: target} = await a.create({title:"Garden rota", data:{title:"Spring checklist"},
+    body:"## Spring checklist\n\nWater seedlings every morning.\n\nPlant sweet peas after the last frost.\n\nTurn compost on Sundays."});
+  if (mode === "app") await a.putFile(target.id, "index.html", app, "text/html");
+  const ref = formatReference(target.id, "Garden rota", mode);
+  const markdown = (height?: number) => `Start the peas under glass.\n\n${formatReference(target.id, "Garden rota", mode, height)}\n\nBring gloves.\n\n${ref}`;
+  const {item} = await a.create({title:"Kitchen garden", body:markdown()});
+  await page.goto(`${base()}/_/items/${item.id}`);
+  const card = page.locator(`.md-${mode}`).first();
+  const grip = card.getByRole("separator", {name:"Resize embed"});
+  const peas = card.locator("iframe").contentFrame().getByLabel("Plant sweet peas");
+  if (mode === "app") {
+    await card.getByText("Run app").click();
+    await peas.check();
+  } else await expect(card).toContainText("Spring checklist");
+  await expect(grip).toBeVisible();
+  const start = await card.evaluate(el => Math.round(el.getBoundingClientRect().height));
+  const box = (await grip.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 48, {steps:6});
+  await expect(card).toHaveCSS("height", `${start - 48}px`);
+  expect(await a.text(item.id)).toBe(markdown());
+  await page.mouse.up();
+  await expect.poll(() => a.text(item.id)).toBe(markdown(start - 48));
+  if (mode === "app") await expect(peas).toBeChecked();
+  await grip.press("ArrowDown");
+  await expect.poll(() => a.text(item.id)).toBe(markdown(start - 32));
+  await expect(grip).toBeFocused();
+  if (mode === "app") await expect(peas).toBeChecked();
+  const shots = process.env.GUNK_E2E_SHOTS;
+  if (shots) await page.screenshot({path:`${shots}/resize-${mode}.png`});
+  await page.locator(".cm-line").first().click();
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => a.text(item.id)).toBe(markdown(start - 48));
+  await page.reload();
+  if (mode === "app") await card.getByText("Run app").click();
+  await expect(card).toHaveCSS("height", `${start - 48}px`);
 });

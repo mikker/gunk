@@ -1,6 +1,7 @@
 import { DocumentIconView } from "../ui/DocumentIcon";
 import { MapMode } from "@codemirror/state";
-import { WidgetType, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { ResizableEmbed, ResizeGrip } from "./embedResize";
+import { type EditorView, type ViewUpdate } from "@codemirror/view";
 import DOMPurify from "dompurify";
 import { render } from "preact";
 import { renderMarkdown } from "../lib/markdown";
@@ -43,14 +44,13 @@ export function mapEmbedOffsets({view, changes}: ViewUpdate) {
   offsets.set(view, mapped);
 }
 
-export class DocumentEmbed extends WidgetType {
-  constructor(readonly id: string, readonly label: string, readonly subscribe: ReturnType<typeof embedReads>) { super(); }
-  override eq(other: DocumentEmbed) { return other.id === this.id && other.label === this.label; }
+export class DocumentEmbed extends ResizableEmbed {
+  constructor(id: string, label: string, readonly subscribe: ReturnType<typeof embedReads>, height?: number) {
+    super(id, label, height);
+  }
   toDOM(view: EditorView) {
     if (!view.root.adoptedStyleSheets.includes(sheet)) view.root.adoptedStyleSheets.push(sheet);
-    const host = document.createElement("span");
-    host.className = "md-embed";
-    host.onmousedown = e => e.preventDefault();
+    const host = this.host("md-embed");
     const path = `${BASE}/items/${this.id}`;
     const edit = () => {
       const anchor = view.posAtDOM(host) + 2;
@@ -82,6 +82,7 @@ export class DocumentEmbed extends WidgetType {
             {snapshot === "waiting" ? <button type="button" onClick={() => lease?.activate()}>Show preview</button> :
               snapshot === "unavailable" ? "Document unavailable" : snapshot === "retrying" ? "Reconnecting…" : "Loading…"}
           </span>}
+        {!view.state.readOnly && <ResizeGrip host={host} view={view} />}
       </>, host);
       if (ready && !previous) {
         const body = host.querySelector<HTMLElement>(".embed-body")!;

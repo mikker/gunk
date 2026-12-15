@@ -12,6 +12,7 @@ import { completion, openReferencePicker, Picker, type Draft, type Keys } from "
 import { Backlinks, references, ReferencePreview, type Target } from "./references";
 import { Icon } from "../ui/icons";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { resizeEdit } from "./embedResize";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
 import type { FileEntry } from "@gunk/shared";
@@ -210,6 +211,12 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
           theme,
           liveTheme,
           mode.of([]),
+          resizeEdit.of(edit => {
+            if (!writable() || view.compositionStarted) return;
+            undo.stopCapturing();
+            edit();
+            undo.stopCapturing();
+          }),
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),
           uploads.extension,

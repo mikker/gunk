@@ -4,7 +4,7 @@
   flex-direction: column;
   vertical-align: middle;
   width: 100%;
-  height: clamp(180px, 36svh, 320px);
+  height: var(--drag-height, var(--embed-height, clamp(180px, 36svh, 320px)));
   margin: 4px 0;
   border-radius: var(--radius-lg);
   background: var(--hover);
@@ -25,7 +25,7 @@
 .embed-header a[href], .embed-header button { cursor: pointer; }
 .embed-header a[href]:hover, .embed-header button:hover { background: var(--hover); color: var(--accent); }
 .embed-header a[href] svg { color: var(--accent); }
-.embed-body { overflow: auto; overflow-wrap: anywhere; padding: 6px 16px 16px; }
+.embed-body { flex: 1; overflow: auto; overflow-wrap: anywhere; padding: 6px 16px 16px; }
 .embed-body[role=status] { color: var(--muted); }
 .embed-body > :first-child { margin-top: 0; }
 .embed-body :is(h1,h2,h3,h4,h5,h6) { font-size: 1.15em; margin: 1em 0 .4em; }

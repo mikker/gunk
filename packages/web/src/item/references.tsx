@@ -55,8 +55,8 @@ export function references(preview: Preview) {
         else if (name === "Image") {
           switch (ref.mode) {
             case "preview": widget = new PreviewCard(ref.id, ref.label, subscribe); break;
-            case "embed": widget = new DocumentEmbed(ref.id, ref.label, documents); break;
-            case "app": widget = new AppEmbed(ref.id, ref.label); break;
+            case "embed": widget = new DocumentEmbed(ref.id, ref.label, documents, ref.height); break;
+            case "app": widget = new AppEmbed(ref.id, ref.label, ref.height); break;
           }
         }
         if (widget) marks.push(Decoration.replace({widget}).range(from, to));
@@ -66,6 +66,10 @@ export function references(preview: Preview) {
     return Decoration.set(marks, true);
   }
   return [EditorView.theme({
+    ".embed-grip": {display:"grid", placeItems:"center", flex:"0 0 24px", cursor:"ns-resize", touchAction:"none", userSelect:"none"},
+    ".embed-grip::before": {content:'""', width:"36px", height:"4px", borderRadius:"4px", background:"var(--faint)"},
+    ".embed-grip:hover::before, .embed-grip:active::before, .embed-grip:focus-visible::before": {background:"var(--accent)"},
+    ".embed-grip:focus-visible": {outline:"2px solid var(--accent)", outlineOffset:"-3px"},
     ".md-reference": { color:"var(--accent)", textDecoration:"underline", textDecorationColor:"var(--faint)", textUnderlineOffset:"3px", padding:"4px 0", cursor:"pointer" },
     ".md-reference:hover": {textDecorationColor:"currentColor"},
     ".md-reference::before": {content:"'↗'", fontSize:".82em", color:"var(--muted)", marginRight:".18em"},

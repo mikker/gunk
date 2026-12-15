@@ -25,4 +25,5 @@
 .app-bar .app-toggle { color: var(--accent); font-weight: 600; }
 .app-bar a[href]:hover, .app-bar button:hover { background: var(--hover); color: var(--accent); }
 .md-app [role=status] { color: var(--muted); padding: 0 14px 12px; }
-.md-app .artifact-frame { width: 100%; height: clamp(240px, 45svh, 420px); border: none; background: white; }
+.md-app:has(.artifact-frame) { height: var(--drag-height, var(--embed-height, auto)); }
+.md-app .artifact-frame { width: 100%; flex: 1 1 clamp(240px, 45svh, 420px); min-height: 0; border: none; background: white; }

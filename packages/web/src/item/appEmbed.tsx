@@ -1,5 +1,6 @@
 import { DocumentIconView } from "../ui/DocumentIcon";
-import { WidgetType, type EditorView } from "@codemirror/view";
+import { ResizableEmbed, ResizeGrip } from "./embedResize";
+import { type EditorView } from "@codemirror/view";
 import type { ItemResponse, OpenResponse, ServerMessage } from "@gunk/shared";
 import { render } from "preact";
 import { api } from "../lib/api";
@@ -16,14 +17,10 @@ const cleanup = new WeakMap<HTMLElement, () => void>();
 // equivalent widget object while keeping its DOM and running app intact.
 const active = new WeakMap<EditorView, () => void>();
 
-export class AppEmbed extends WidgetType {
-  constructor(readonly id: string, readonly label: string) { super(); }
-  override eq(other: AppEmbed) { return other.id === this.id && other.label === this.label; }
+export class AppEmbed extends ResizableEmbed {
   toDOM(view: EditorView) {
     if (!view.root.adoptedStyleSheets.includes(sheet)) view.root.adoptedStyleSheets.push(sheet);
-    const host = document.createElement("span");
-    host.className = "md-app";
-    host.onmousedown = e => e.preventDefault();
+    const host = this.host("md-app");
     const path = `${BASE}/items/${this.id}`;
     const route = matchPath(currentPath());
     const self = route.name === "item" && route.id === this.id;
@@ -45,6 +42,7 @@ export class AppEmbed extends WidgetType {
         {root && <ArtifactFrame root={root} title={title} />}
         {state === "loading" && <span role="status">Loading…</span>}
         {state === "unavailable" && <span role="status">App unavailable</span>}
+        {root && !view.state.readOnly && <ResizeGrip host={host} view={view} />}
       </>, host);
     };
     let release: (() => void) | undefined;
