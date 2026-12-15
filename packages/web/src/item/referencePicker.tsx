@@ -8,6 +8,7 @@ import { Api } from "../lib/api";
 import { useDocumentSearch } from "../lib/documentSearch";
 import { Icon } from "../ui/icons";
 import { toast } from "../ui/kit";
+import { formattingRange } from "./formatting";
 
 type Range = { from: number; to: number };
 const opener = Facet.define<(view: EditorView, range?: Range) => boolean>();
@@ -81,10 +82,15 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
   return { close, extension: [
     opener.of((view, range) => {
       if (!enabled() || view.composing) return false;
-      const { from, to } = range ?? view.state.selection.main;
+      const { from, to } = formattingRange(view.state, range);
+      const label = range ? "" : view.state.sliceDoc(from, to);
+      if (/[\r\n]/.test(label)) {
+        toast("Select text on one line to add a link.");
+        return false;
+      }
       if (!canLink(view, from)) return false;
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
-      begin(view, { from, to }, "", range ? "" : view.state.sliceDoc(from, to));
+      begin(view, { from, to }, "", label);
       return true;
     }),
     EditorView.updateListener.of(u => {

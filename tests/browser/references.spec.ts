@@ -238,3 +238,45 @@ for (const change of ["!", "fence", "overlap", "query"]) test(`pending create re
   await expect(page.getByText(`Created “${title}” but didn’t insert the link.`)).toBeVisible();
   await expect.poll(() => api().text(item.id)).toBe(body);
 });
+
+test.describe("phone link selection", () => {
+  test.use({isMobile:true, hasTouch:true, viewport:{width:320,height:740}});
+  const body = "Ferry\r\nnext";
+
+  test("Link leaves the CRLF outside the label and undo restores the line", async ({page, context}) => {
+    await logIn(context);
+    const {item} = await api().create({body});
+    const {item: target} = await api().create({title:`Ferry ${item.id.slice(-8)}`});
+    await page.goto(`${base()}/_/items/${item.id}`);
+    await expect(page.locator(".cm-line").last()).toHaveText("next");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await page.getByRole("button", {name:"Link document"}).tap();
+    await page.keyboard.type(target.title);
+    await page.getByRole("option", {name:target.title, exact:true}).first().tap();
+    await expect.poll(() => api().text(item.id)).toBe(formatReference(target.id, "Ferry") + "\r\nnext");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(body);
+  });
+
+  test("Link declines a multiline selection without losing it", async ({page, context}) => {
+    await logIn(context);
+    const {item} = await api().create({body});
+    await page.goto(`${base()}/_/items/${item.id}`);
+    await expect(page.locator(".cm-line").last()).toHaveText("next");
+    await page.locator(".cm-line").first().click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+ArrowDown");
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.getByRole("button", {name:"Link document"}).tap();
+    await expect(page.getByText("Select text on one line to add a link.")).toBeVisible();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    expect(await api().text(item.id)).toBe(body);
+    // A subsequent formatting command must see the same selection.
+    await page.getByRole("button", {name:"Bold"}).tap();
+    await expect.poll(() => api().text(item.id)).toBe("**Ferry\r\nn**ext");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(body);
+  });
+});

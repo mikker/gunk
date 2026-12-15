@@ -29,14 +29,16 @@ export function slashAt(state: EditorState, links: boolean) {
 }
 
 type Span = { from: number; to: number };
+export function formattingRange(state: EditorState, { from, to }: Span = state.selection.main) {
+  // CM keeps the CR in a CRLF line. Never put markup between the two units.
+  const beforeCR = (p: number) => p > 0 && state.sliceDoc(p - 1, p + 1) === "\r\n" ? p - 1 : p;
+  return { from: beforeCR(from), to: beforeCR(to) };
+}
+
 export function format(state: EditorState, command: Exclude<Command, "link">, slash?: Span) {
   const { doc, selection } = state;
   const range = selection.main;
-  let { from, to } = slash ?? range;
-  // CM keeps the CR in a CRLF line. Never put markup between the two units.
-  const beforeCR = (p: number) => p > 0 && state.sliceDoc(p - 1, p + 1) === "\r\n" ? p - 1 : p;
-  from = beforeCR(from);
-  to = beforeCR(to);
+  const { from, to } = formattingRange(state, slash);
   if (command === "bold" || command === "italic" || command === "code") {
     const mark = marks[command], size = mark.length;
     const wrapped = !slash && from >= size && state.sliceDoc(from - size, from) === mark && state.sliceDoc(to, to + size) === mark;
