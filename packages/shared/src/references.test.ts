@@ -19,3 +19,12 @@ test("ignore code, escapes, malformed destinations and mismatched modes", () => 
   expect(parseReferences(bad.join("\n"))).toEqual([]);
   expect(parseReferences("[".repeat(100000) + "a".repeat(3000000) + ref)).toHaveLength(1);
 });
+
+test("inline code can cross soft breaks but not block boundaries", () => {
+  for (const boundary of ["\n\n", "\r\n \t\r\n", "\r\r", "\n~~~\nx\n~~~\n"]) {
+    const body = "`open" + boundary + ref + "`";
+    expect(parseReferences(body)).toMatchObject([{ from: body.indexOf(ref), id }]);
+  }
+  expect(parseReferences("`open\n" + ref + "`\n\n" + ref)).toHaveLength(1);
+  expect(parseReferences("unmatched ` " + ref)).toHaveLength(1);
+});
