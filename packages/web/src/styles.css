@@ -721,10 +721,10 @@ body {
   .login { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
 
-/* iOS zooms into any focused field under 16px. On touch screens every field is
-   16px; !important beats the smaller sizes set by more specific rules. The doc
-   title and dashboard heading are larger already. */
+/* iOS zooms into focused fields under 16px. CodeMirror's editable body
+   inherits --doc-size through its shadow root. */
 @media (pointer: coarse) {
+  .editor { --doc-size: 16px; }
   input:not(.doc-title), textarea, select:not(.dash-scope select) { font-size: 16px !important; }
 }
 

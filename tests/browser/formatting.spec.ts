@@ -10,6 +10,8 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
     await page.goto(`${base()}/_/items/${item.id}`);
     const line = page.locator(".cm-line").last();
     await expect(line).toHaveText("Ferry tickets");
+    // iOS decides whether to zoom when focus starts, not after the keyboard opens.
+    await expect(page.locator(".cm-content")).toHaveCSS("font-size", mobile ? "16px" : "15px");
     await line.click();
     const keyboard = page.keyboard;
     await keyboard.press("End");
@@ -73,6 +75,10 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
     await keyboard.type("Lunch");
     await expect.poll(() => api().text(item.id)).toBe(body + "\n" + (mobile ? "- [ ] " : "## ") + "Lunch");
     await keyboard.press("Enter");
+    if (mobile) {
+      await expect.poll(() => api().text(item.id)).toBe(body + "\n- [ ] Lunch\n- [ ] ");
+      await keyboard.press("Enter"); // Exit the staged task before the slash command.
+    }
     await keyboard.type("/link");
     await keyboard.press("Enter");
     await keyboard.type("Harbour gardens");
