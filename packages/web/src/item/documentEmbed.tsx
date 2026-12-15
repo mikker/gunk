@@ -25,6 +25,10 @@ const sheet = new CSSStyleSheet();
 sheet.replaceSync(css);
 const cleanup = new WeakMap<HTMLElement, () => void>();
 
+// CodeMirror can discard the widget outside its viewport. Keep only numeric
+// offsets for the editor lifetime, distinguishing repeated references.
+const offsets = new WeakMap<EditorView, Map<string, number>>();
+
 export class DocumentEmbed extends WidgetType {
   constructor(readonly id: string, readonly label: string, readonly subscribe: ReturnType<typeof embedReads>) { super(); }
   override eq(other: DocumentEmbed) { return other.id === this.id && other.label === this.label; }
@@ -39,7 +43,18 @@ export class DocumentEmbed extends WidgetType {
       view.focus();
       view.dispatch({selection:{anchor}, scrollIntoView:true});
     };
+    const positions = offsets.get(view) ?? new Map<string, number>();
+    offsets.set(view, positions);
+    let key: string;
+    let lease: ReturnType<typeof this.subscribe> | undefined;
+    const remember = (body: HTMLElement) => {
+      if (!body.clientHeight || !body.hasAttribute("tabindex")) return;
+      if (body.scrollTop) positions.set(key, body.scrollTop);
+      else positions.delete(key);
+    };
     const paint = (snapshot: Snapshot) => {
+      const previous = host.querySelector<HTMLElement>(".embed-body[tabindex]");
+      if (previous) remember(previous);
       const ready = typeof snapshot === "object";
       render(<>
         <span class="embed-header">
@@ -48,25 +63,34 @@ export class DocumentEmbed extends WidgetType {
           </a>
           {!view.state.readOnly && <button type="button" aria-label="Edit reference" onClick={edit}><Icon name="pencil" /></button>}
         </span>
-        {ready ? <span class="embed-body" tabIndex={0} dangerouslySetInnerHTML={{__html:snapshot.html || "Empty document"}} /> :
-          <span class="embed-body" role="status">{snapshot === "unavailable" ? "Document unavailable" : snapshot === "waiting" ? "Preview paused" : "Loading…"}</span>}
+        {ready ? <span class="embed-body" tabIndex={0} onScroll={e => remember(e.currentTarget)} dangerouslySetInnerHTML={{__html:snapshot.html || "Empty document"}} /> :
+          <span class="embed-body" role="status">
+            {snapshot === "waiting" ? <button type="button" onClick={() => lease?.activate()}>Show preview</button> :
+              snapshot === "unavailable" ? "Document unavailable" : snapshot === "retrying" ? "Reconnecting…" : "Loading…"}
+          </span>}
       </>, host);
+      if (ready && !previous) {
+        const body = host.querySelector<HTMLElement>(".embed-body")!;
+        body.scrollTop = positions.get(key) ?? 0; // layout clamps to the new content
+        remember(body);
+      }
     };
     paint("waiting");
-    let release: (() => void) | undefined;
     const observer = new IntersectionObserver(entries => {
       if (!host.isConnected) return;
-      if (entries.at(-1)?.isIntersecting) release ??= this.subscribe(this.id, paint);
-      else if (release) {
-        release();
-        release = undefined;
+      if (entries.at(-1)?.isIntersecting) {
+        key = `${this.id}:${view.posAtDOM(host)}`;
+        lease ??= this.subscribe(this.id, paint);
+      } else if (lease) {
+        lease.release();
+        lease = undefined;
         paint("waiting");
       }
     });
     observer.observe(host);
     cleanup.set(host, () => {
       observer.disconnect();
-      release?.();
+      lease?.release();
       render(null, host);
     });
     return host;

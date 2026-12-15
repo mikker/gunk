@@ -1,10 +1,17 @@
-import type { ItemResponse, OpenResponse, ServerMessage, TextDelta } from "@gunk/shared";
-import { api } from "../lib/api";
+import { CLOSE, type ItemResponse, type OpenResponse, type ServerMessage, type TextDelta } from "@gunk/shared";
+import { api, ApiError } from "../lib/api";
 import { wsUrl } from "../lib/cap";
 
-export type Snapshot = { html: string } | "waiting" | "loading" | "unavailable";
+export type Snapshot = { html: string } | "waiting" | "loading" | "retrying" | "unavailable";
 type Paint = (snapshot: Snapshot) => void;
-type Read = { listeners: Set<Paint>; snapshot: Snapshot; stop?: () => void };
+type Read = {
+  id: string;
+  listeners: Set<Paint>;
+  snapshot: Snapshot;
+  stop?: () => void;
+  retry?: ReturnType<typeof setTimeout>;
+  delay: number;
+};
 
 function apply(text: string, delta: TextDelta) {
   let result = "", pos = 0;
@@ -20,26 +27,33 @@ function apply(text: string, delta: TextDelta) {
 }
 
 // No ItemSession: no write grant, presence, outgoing frames or shared credentials.
-function connect(id: string, render: (text: string) => string, paint: Paint, failed: () => void) {
+function connect(id: string, render: (text: string) => string, paint: Paint, failed: (retry: boolean) => void) {
   const controller = new AbortController();
   const {signal} = controller;
   let socket: WebSocket | undefined;
   let body = "", rev = -1;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = setTimeout(failed, 15000);
+  const timeout = setTimeout(() => failed(true), 15000);
+  function rejected(error: unknown) {
+    if (signal.aborted) return;
+    failed(!(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429);
+  }
   function update() {
     clearTimeout(timeout);
     timer ??= setTimeout(() => {
       timer = undefined;
-      try { paint({html: render(body)}); } catch { failed(); }
+      try { paint({html: render(body)}); } catch { failed(false); }
     }, 100);
   }
   async function open() {
     const path = `/api/items/${id}`;
     const cap = await api<OpenResponse>(`${path}/open`, {method:"POST", json:{role:"read"}, signal});
-    if (signal.aborted || cap.role !== "read") return failed();
+    if (signal.aborted) return;
+    if (cap.role !== "read") return failed(false);
     socket = new WebSocket(wsUrl(cap.url, "_ws?subscribe=text"));
-    socket.onclose = failed;
+    socket.onclose = ({code}) => failed(
+      [1001, 1005, 1006, 1011, CLOSE.restart, 1013, 1014, CLOSE.rateLimited].includes(code),
+    );
     // A large hello omits the body. Buffer intervening edits until the HTTP
     // snapshot arrives, skipping revisions already included in that snapshot.
     const pending: Extract<ServerMessage, {type:"text_delta"}>[] = [];
@@ -67,12 +81,12 @@ function connect(id: string, render: (text: string) => string, paint: Paint, fai
             pending.forEach(edit);
             pending.length = 0;
             update();
-          }).catch(failed);
+          }).catch(rejected);
         }
       }
     };
   }
-  void open().catch(failed);
+  void open().catch(rejected);
   return () => {
     controller.abort();
     clearTimeout(timeout);
@@ -84,47 +98,71 @@ function connect(id: string, render: (text: string) => string, paint: Paint, fai
   };
 }
 
-// Per editor. Only intersecting widgets hold a lease. Failed reads release
-// their slot immediately and aren't retried until they leave and re-enter.
+function paint(read: Read, snapshot: Snapshot) {
+  read.snapshot = snapshot;
+  for (const listener of read.listeners) listener(snapshot);
+}
+
+// Per editor. A visible target has one lease across all its copies. Only
+// connecting/live reads occupy slots; a retry rejoins the queue after backoff.
 export function embedReads(render: (text: string) => string) {
   const reads = new Map<string, Read>();
-  let active = 0;
+  const active = new Set<Read>();
+  const limit = 4;
+  function stop(read: Read) {
+    clearTimeout(read.retry);
+    read.stop?.();
+    read.stop = undefined;
+    active.delete(read);
+  }
+  function start(read: Read) {
+    active.add(read);
+    paint(read, "loading");
+    read.stop = connect(read.id, render, snapshot => {
+      read.delay = 500;
+      paint(read, snapshot);
+    }, retry => {
+      stop(read);
+      paint(read, retry ? "retrying" : "unavailable");
+      if (retry) {
+        read.retry = setTimeout(() => {
+          paint(read, "waiting");
+          pump();
+        }, read.delay);
+        read.delay = Math.min(read.delay * 2, 15000);
+      }
+      pump();
+    });
+  }
   function pump() {
-    for (const [id, read] of reads) {
-      if (active >= 4) break;
-      if (read.snapshot !== "waiting") continue;
-      active++;
-      const paint: Paint = snapshot => {
-        read.snapshot = snapshot;
-        for (const listener of read.listeners) listener(snapshot);
-      };
-      paint("loading");
-      read.stop = connect(id, render, paint, () => {
-        if (!read.stop) return;
-        read.stop();
-        read.stop = undefined;
-        active--;
-        paint("unavailable");
-        pump();
-      });
+    for (const read of reads.values()) {
+      if (active.size >= limit) break;
+      if (read.snapshot === "waiting") start(read);
     }
   }
   return (id: string, listener: Paint) => {
-    let read = reads.get(id);
-    if (!read) reads.set(id, read = {listeners:new Set(), snapshot:"waiting"});
+    const read: Read = reads.get(id) ?? {id, listeners:new Set(), snapshot:"waiting", delay:500};
+    reads.set(id, read);
     read.listeners.add(listener);
     listener(read.snapshot);
     pump();
-    return () => {
-      read.listeners.delete(listener);
-      if (read.listeners.size) return;
-      reads.delete(id);
-      if (read.stop) {
-        read.stop();
-        read.stop = undefined;
-        active--;
+    return {
+      activate() {
+        if (read.snapshot !== "waiting") return;
+        const oldest = active.values().next().value;
+        if (active.size >= limit && oldest) {
+          stop(oldest);
+          paint(oldest, "waiting");
+        }
+        start(read);
+      },
+      release() {
+        read.listeners.delete(listener);
+        if (read.listeners.size) return;
+        reads.delete(id);
+        stop(read);
         queueMicrotask(pump);
-      }
+      },
     };
   };
 }

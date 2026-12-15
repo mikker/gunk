@@ -31,3 +31,13 @@
 .embed-body :is(p,ul,ol) { margin: 0 0 .8em; }
 .embed-body :is(ul,ol) { padding-left: 1.4em; }
 .embed-body pre { white-space: pre-wrap; }
+.embed-body button {
+  background: var(--hover);
+  border: none;
+  border-radius: var(--radius-lg);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 10px 16px;
+}
+.embed-body button:hover { text-decoration: underline; }
