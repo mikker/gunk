@@ -39,6 +39,8 @@ fetch() {
   else
     die "needs curl or wget"
   fi
+  # A successful download must leave a nonempty manifest or binary.
+  [ -s "$2" ] || die "download failed: $1"
 }
 
 # Prints <os>-<arch>, as the release names them.
