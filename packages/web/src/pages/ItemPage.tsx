@@ -13,6 +13,7 @@ import { Jump } from "../ui/Jump";
 import { rememberDocument, clearSearch, forgetDocument, warmSearch } from "../lib/documentSearch";
 import { guardUnsaved } from "../lib/unsaved";
 import { useRestoreScroll, linkClick } from "../lib/router";
+import { ArtifactFrame, type ItemView, ViewSwitch } from "../item/AppView";
 import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
 import { Editor } from "../item/Editor";
@@ -68,9 +69,11 @@ export function ItemPage({ id }: { id: string }) {
   const [session, setSession] = useState<ItemSession | null>(null);
   const [root, setRoot] = useState<string | null>(null);
   const [status, setStatus] = useState<BodyStatus>("connecting");
+  const [view, setView] = useState<ItemView>("Document");
   const [pane, setPane] = useState<Pane>("preview");
   const [sideOpen, setSideOpen] = useState(() => readSide());
   const setSide = (open: boolean) => {
+    setView("Document");
     setSideOpen(open);
     writeSide(open);
   };
@@ -139,6 +142,11 @@ export function ItemPage({ id }: { id: string }) {
     };
   }, [meta?.title]);
 
+  // Removing the entry point ends the choice to run it, even if later re-uploaded.
+  useEffect(() => {
+    if (!meta?.hasIndexHtml) setView("Document");
+  }, [meta?.hasIndexHtml]);
+
   if (missing) return <Missing what="item" />;
 
   const onMeta = (m: OwnerItemMeta) => {
@@ -154,13 +162,17 @@ export function ItemPage({ id }: { id: string }) {
   const write = access?.write ?? false;
   const editMeta = access ? canEditMeta(access) : false;
 
+  const entry = meta?.hasIndexHtml && files.find((file) => file.path === "index.html");
+  const appReady = entry && root;
+  const mode = appReady ? view : "Document";
+  const showSide = mode === "Document" && sideOpen;
   const secondary = [
     { icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files",
       onSelect: () => setDrawer(drawer === "files" ? null : "files") },
     { icon: "history" as const, label: "History", active: drawer === "history",
       onSelect: () => setDrawer(drawer === "history" ? null : "history") },
-    { icon: "panel" as const, label: sideOpen ? "Hide preview" : "Show preview", active: sideOpen,
-      onSelect: () => setSide(!sideOpen) },
+    { icon: "panel" as const, label: showSide ? "Hide preview" : "Show preview", active: showSide,
+      onSelect: () => setSide(!showSide) },
   ];
   const title = meta ? meta.title || "Untitled" : "…";
   const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
@@ -182,6 +194,7 @@ export function ItemPage({ id }: { id: string }) {
         <span class={`dot ${status}`} title={statusLabel} aria-label={statusLabel} role="status" />
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
+        {appReady && <ViewSwitch view={mode} onChange={setView} />}
         <Jump current={id} />
         {session && <Peers session={session} sock={session.json} />}
         {snap && meta && access && (
@@ -231,17 +244,16 @@ export function ItemPage({ id }: { id: string }) {
             ))}
             <Menu label="More actions" triggerClass="bar-overflow" items={secondary} />
             {meta.hasIndexHtml && root && (
-              <a class="btn btn-ghost is-on open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app">
-                <Icon name="app" />
-                <span class="label">Open app</span>
+              <a class="btn btn-ghost open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app in new tab">
+                <Icon name="external" />
               </a>
             )}
           </div>
         )}
       </header>
 
-      <div class={`item-body${sideOpen ? " with-side" : ""}${drawer ? " with-drawer" : ""}`}>
-        <section class="doc-scroll">
+      <div class={`item-body${showSide || mode === "Split" ? " with-side" : ""}${drawer ? " with-drawer" : ""}`}>
+        <section class="doc-scroll" hidden={mode === "App"}>
           <article class="doc">
             <div class="doc-icon">
               <Icon name={meta?.hasIndexHtml ? "app" : "doc"} size={24} />
@@ -267,7 +279,12 @@ export function ItemPage({ id }: { id: string }) {
             )}
           </article>
         </section>
-        {sideOpen && (
+        {mode !== "Document" && entry && root && (
+          <section class="item-app">
+            <ArtifactFrame key={entry.etag} root={root} title={`${title} app`} />
+          </section>
+        )}
+        {showSide && (
           <section class="pane-side">
             <div class="tabs" role="tablist">
               <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
@@ -339,8 +356,16 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
       ref.current?.focus();
       ref.current?.select();
     }
-    addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
+    // Split and drawers also change the available line length without a window resize.
+    let width = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width !== width) {
+        width = entry.contentRect.width;
+        if (width) fit();
+      }
+    });
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
   }, []);
   useEffect(() => setTitle(meta.title), [meta.title]);
   useLayoutEffect(fit, [title]);
