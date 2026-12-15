@@ -21,6 +21,7 @@
     "@lezer/markdown": "^1.8.3",
     "@gunk/shared": "workspace:*",
     "@gunk/templates": "workspace:*",
+    "@phosphor-icons/web": "^2.1.2",
     "dompurify": "^3.5.1",
     "lib0": "^0.2.120",
     "marked": "^18.4.0",
