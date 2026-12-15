@@ -200,7 +200,12 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!c.ok) return c;
     const { meta } = c.value;
     const snap: Omit<ItemSnapshot, "meta"> = { access: c.value.access, files: this.item.files(), textRev: meta.textRev, dataRev: meta.dataRev };
-    if (opts.body) snap.body = this.item.text();
+    if (opts.body) {
+      // Like a JSON hello, this snapshot can seed a live text subscriber.
+      // End the batch here so no later delta straddles snap.textRev.
+      this.hub.flushText();
+      snap.body = this.item.text();
+    }
     if (opts.data) snap.data = this.item.data().root;
     return ok({ meta: await this.ownerMeta(meta, c.value.access), ...snap });
   }
