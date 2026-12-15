@@ -12,3 +12,23 @@
   color: var(--muted);
 }
 .markdown-mode:hover, .markdown-mode[aria-pressed=true] { background: var(--hover); color: var(--text); }
+
+.doc-scroll .doc { padding-bottom: var(--keyboard-space, 0px); }
+.format-bar { display: none; }
+.format-icon { display: grid; place-items: center; width: 24px; color: var(--muted); }
+.format-icon i, .format-bar i { font: bold italic 19px Georgia, serif; }
+@media (pointer: coarse) {
+  .insert-ref { display: none; }
+  .doc-stamp:has(+ .markdown-mode + button.insert-ref) { padding-right: 72px; }
+  .format-bar {
+    position: fixed; z-index: 20; bottom: 0; left: 0; right: 0;
+    display: flex; justify-content: center; padding: 2px 0 max(2px, env(safe-area-inset-bottom));
+    background: var(--card); border-top: 1px solid var(--border);
+  }
+  .format-bar button {
+    flex: 1; max-width: 58px; display: grid; place-items: center; height: 44px;
+    background: none; border: 0; border-radius: var(--radius); font-size: 16px;
+    touch-action: manipulation; user-select: none;
+  }
+  .format-bar button:active { background: var(--hover); color: var(--accent); }
+}

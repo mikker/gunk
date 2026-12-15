@@ -20,7 +20,7 @@ for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", 
     await expect(page.locator(".backlinks")).toContainText("Spring itinerary");
     const last = page.locator(".cm-line").last();
     await last.click();
-    if (mobile) await page.locator(".insert-ref").tap();
+    if (mobile) await page.getByRole("button", {name:"Link document"}).tap();
     else await page.keyboard.type("[[");
     await expect(page.getByRole("listbox")).toBeVisible();
     await page.keyboard.type(walk.title);

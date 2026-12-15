@@ -1,0 +1,101 @@
+import { expect, test } from "@playwright/test";
+import { api, base, logIn } from "./env";
+
+for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", () => {
+  test.use({ isMobile: mobile, hasTouch: mobile, viewport: { width: mobile ? 320 : 1100, height: 740 } });
+  test("format without losing the caret and hand off to document search", async ({page, context}) => {
+    await logIn(context);
+    const body = "## Saturday\r\n\r\nMeet at the harbour before lunch.\r\n\r\nFerry tickets";
+    const {item} = await api().create({title: "Island weekend", body});
+    await page.goto(`${base()}/_/items/${item.id}`);
+    const line = page.locator(".cm-line").last();
+    await expect(line).toHaveText("Ferry tickets");
+    await line.click();
+    const keyboard = page.keyboard;
+    await keyboard.press("End");
+    const shots = process.env.GUNK_FORMAT_SHOTS;
+    const bar = page.getByRole("toolbar", {name:"Markdown"});
+    if (mobile) {
+      await expect(bar).toBeVisible();
+      await expect(page.getByRole("button", {name:"Link document"})).toHaveCount(1);
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable:true, value:340 });
+        visualViewport!.dispatchEvent(new Event("resize"));
+      });
+      await expect.poll(() => bar.evaluate(b => b.getBoundingClientRect().bottom)).toBe(340);
+      await expect.poll(() => line.evaluate(l => l.getBoundingClientRect().bottom)).toBeLessThan(292);
+      await expect(bar.getByRole("button").last()).toBeInViewport({ratio:1});
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable:true, value:236 });
+        visualViewport!.dispatchEvent(new Event("resize"));
+      });
+      await expect.poll(() => line.evaluate(l => l.getBoundingClientRect().bottom)).toBeLessThan(188);
+      await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "height", { configurable:true, value:340 });
+        visualViewport!.dispatchEvent(new Event("resize"));
+      });
+      await expect.poll(() => bar.evaluate(b => b.getBoundingClientRect().bottom)).toBe(340);
+      await page.locator(".doc-scroll").evaluate(el => el.scrollTop = 0);
+      await keyboard.press("Shift+Home");
+      if (shots) await page.screenshot({path:`${shots}/mobile.png`, clip:{x:0,y:0,width:320,height:340}});
+      await bar.getByRole("button", {name:"Bold"}).tap();
+      await expect.poll(() => api().text(item.id)).toBe(body.replace("Ferry tickets", "**Ferry tickets**"));
+      await keyboard.press("ControlOrMeta+z");
+      await expect.poll(() => api().text(item.id)).toBe(body);
+      await page.evaluate(() => { Reflect.deleteProperty(visualViewport!, "height"); visualViewport!.dispatchEvent(new Event("resize")); });
+      await keyboard.press("End");
+      await bar.getByRole("button", {name:"Headings"}).tap();
+      await page.getByRole("option", {name:/Heading 3/}).tap();
+      await expect(line).toHaveText("### Ferry tickets");
+      await keyboard.press("ControlOrMeta+z");
+      await expect(line).toHaveText("Ferry tickets");
+      await keyboard.press("End");
+    } else await expect(bar).toBeHidden();
+    await keyboard.press("Enter");
+    await keyboard.type("/");
+    const menu = page.getByRole("listbox", {name:"Markdown commands"});
+    await expect(menu).toBeVisible();
+    await keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(line).toHaveText("/");
+    await keyboard.press("Backspace");
+    await keyboard.type("/");
+    await expect(menu).toBeVisible();
+    if (!mobile && shots) await page.screenshot({path:`${shots}/desktop.png`});
+    if (mobile) {
+      await expect(bar).toBeHidden();
+      await keyboard.type("task");
+      await menu.getByRole("option").tap();
+    } else {
+      await keyboard.press("ArrowDown");
+      await keyboard.press("Enter");
+    }
+    await keyboard.type("Lunch");
+    await expect.poll(() => api().text(item.id)).toBe(body + "\n" + (mobile ? "- [ ] " : "## ") + "Lunch");
+    await keyboard.press("Enter");
+    await keyboard.type("/link");
+    await keyboard.press("Enter");
+    await expect(page.getByRole("listbox", {name:"Link document"})).toBeVisible();
+    await expect(menu).toBeHidden();
+    await keyboard.press("Escape");
+    await line.click();
+    await keyboard.press("End");
+    const content = page.locator(".cm-content");
+    await keyboard.press("Enter");
+    await keyboard.type("/");
+    await expect(menu).toBeVisible();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", {text:"海", selectionStart:1, selectionEnd:1});
+    await expect(menu).toBeHidden();
+    await content.dispatchEvent("keydown", {key:"Enter", isComposing:true, keyCode:229});
+    await expect(line).toHaveText("/海");
+    await cdp.send("Input.insertText", {text:"海"});
+    await cdp.detach();
+    await page.getByRole("button", {name:"Source"}).click();
+    await line.click();
+    await keyboard.press("Home");
+    await keyboard.type("/");
+    await expect(menu).toBeHidden();
+    await expect(bar).toBeHidden();
+  });
+});

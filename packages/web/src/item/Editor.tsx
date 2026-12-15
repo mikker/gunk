@@ -17,6 +17,7 @@ import * as Y from "yjs";
 import type { FileEntry } from "@gunk/shared";
 import { liveMarkdown, liveTheme } from "./liveMarkdown";
 import "./editor.css";
+import { formatting, FormatTools, type Tools } from "./FormatTools";
 import { remoteCursors } from "./cursors";
 import type { ItemSession } from "./session";
 import { mediaUploads, type UploadProgress } from "./uploads";
@@ -106,6 +107,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   focusRef?: { current: (() => void) | null };
 }) {
   const [source, setSource] = useState(false);
+  const [tools, setTools] = useState<Tools | null>(null);
+  const formatter = useRef<ReturnType<typeof formatting> | null>(null);
   const enabled = useContext(SearchEnabled);
   const [draft, show] = useState<Draft | null>(null);
   const [target, setTarget] = useState<Target | null>(null);
@@ -138,6 +141,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
     });
     const controller = picker.current = completion(show, keys,
       () => picking.current && !session.gone && session.cap.state?.role === "write", () => undo.stopCapturing());
+    const writable = () => !readOnly && !session.gone && session.cap.state?.role === "write";
+    const controls = formatter.current = formatting(setTools, writable, () => picking.current, () => undo.stopCapturing());
     const view = new EditorView({
       parent,
       root,
@@ -175,6 +180,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       };
     return () => {
       if (focusRef) focusRef.current = null;
+      controls.reset();
       controller.close();
       clearTimeout(timer.current);
       editor.current = null;
@@ -186,10 +192,11 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
 
   useEffect(() => {
     const refresh = () => {
+      formatter.current?.reset();
       picker.current?.close();
       clearTimeout(timer.current);
       setTarget(null);
-      editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : [liveMarkdown(session.cap.root), enabled ? references(preview) : []]) });
+      editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : [readOnly ? [] : formatter.current!.extension, liveMarkdown(session.cap.root), enabled ? references(preview) : []]) });
     };
     refresh();
     return session.cap.onChange(refresh);
@@ -200,6 +207,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
     {picking.current && <button class="insert-ref" type="button" aria-label="Link document" title="Link document ([[)"
       onMouseDown={e => e.preventDefault()} onClick={() => editor.current && openReferencePicker(editor.current)}><Icon name="link" /></button>}
     <div class="editor" ref={host} />
+    {tools && !source && <FormatTools tools={tools} links={picking.current} picking={!!draft} />}
     {enabled && <Backlinks key={session.id} id={session.id} />}
     {draft && picking.current && <Picker draft={draft} keys={keys} id={session.id} close={() => picker.current?.close()} />}
     {target && enabled && !source && <ReferencePreview key={target.id} target={target} preview={preview} />}
