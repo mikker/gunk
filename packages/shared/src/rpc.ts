@@ -357,6 +357,7 @@ export type ListQuery = {
   tag?: string;
   linkAccess?: LinkAccess;
   pinned?: boolean;
+  hasIndexHtml?: boolean;
   /**
    * Which slice (PLAN-AUTH §3.5): "visible" (default) is everything the viewer
    * can open except by admin override; "mine" what they own; "team" items of
