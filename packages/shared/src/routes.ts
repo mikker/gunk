@@ -50,6 +50,7 @@ export type ApiRoute =
   | { name: "item.delete"; item: string } // DELETE /api/items/:item  -> 202
   | { name: "item.share"; item: string } // POST /api/items/:item/share
   | { name: "item.open"; item: string } // POST  /api/items/:item/open
+  | { name: "item.links"; item: string } // GET /api/items/:item/links
   | { name: "item.history"; item: string } // GET /api/items/:item/history
   | { name: "item.restore"; item: string } // POST /api/items/:item/restore
   | { name: "item.file"; item: string; path: string } // PUT|DELETE /api/items/:item/files/*path (normalized)
@@ -99,6 +100,7 @@ export const API_METHODS: Record<ApiRouteName, readonly HttpMethod[]> = {
   "item.delete": ["DELETE"],
   "item.share": ["POST"],
   "item.open": ["POST"],
+  "item.links": ["GET"],
   "item.history": ["GET"],
   "item.restore": ["POST"],
   "item.file": ["PUT", "DELETE"],
@@ -365,6 +367,7 @@ function matchApi(m: string, seg: string[]): Route {
   switch (c) {
     case "share":
     case "open":
+    case "links":
     case "history":
     case "restore":
       return rest.length === 0 ? withMethods(m, { name: `item.${c}`, item }) : { kind: "not_found" };

@@ -525,13 +525,18 @@ export type TokenFilter =
  * the Worker decides who may call what. Implemented by `IndexDO` in
  * packages/server/src/index-do.ts.
  */
+export type LinkedItem = Pick<IndexRow, "id" | "title" | "excerpt" | "hasIndexHtml" | "fileCount" | "updatedAt">;
+export type ItemLinks = { outgoing: LinkedItem[]; backlinks: LinkedItem[] };
+
 export interface IndexDORpc {
+  /** Catalog-visible candidates; the Worker rechecks live access before disclosure. */
+  links(id: string, viewer: Viewer, after: string): Promise<ItemLinks>;
   /**
    * Called from ItemDO's outbox. Applied only if `row.metaVersion` is newer than
    * the stored one and the ID is not tombstoned. Idempotent. Missing access
    * fields (an old outbox payload) read as the legacy values.
    */
-  upsert(row: IndexRow): Promise<{ applied: boolean }>;
+  upsert(row: IndexRow, targets?: string[]): Promise<{ applied: boolean }>;
   /** Removes the row, frees its slug, records the tombstone. Idempotent. */
   tombstone(id: string, deletedAt: string): Promise<void>;
   isTombstoned(id: string): Promise<boolean>;
