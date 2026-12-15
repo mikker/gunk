@@ -108,3 +108,30 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
     await expect(bar).toBeHidden();
   });
 });
+
+test("formatting guide uses only the spare document margin", async ({ page, context }) => {
+  await logIn(context);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const { item } = await api().create({ title: "Island weekend", body: "- [x] Book ferry tickets\n- [ ] Pack lunch" });
+  await page.goto(`${base()}/_/items/${item.id}`);
+  await expect(page.getByRole("checkbox", { name: "Pack lunch" })).toBeVisible();
+  const guide = page.getByRole("complementary", { name: "Formatting" });
+  await expect(guide).toBeInViewport({ ratio: 1 });
+  await expect(guide).toContainText("- [ ] To do");
+  await expect(guide.locator("kbd")).toHaveText(["/", "[["]);
+  const editor = (await page.locator(".editor").boundingBox())!;
+  expect(editor.x + editor.width / 2).toBe(720);
+  expect((await guide.boundingBox())!.x).toBeGreaterThan(editor.x + editor.width);
+  const shots = process.env.GUNK_FORMAT_SHOTS;
+  if (shots) await page.screenshot({ path: `${shots}/guide.png` });
+  await page.getByRole("button", { name: "Source" }).click();
+  await expect(guide).toBeVisible();
+  await expect(guide.locator("kbd")).toHaveCount(0);
+  await page.getByRole("button", { name: "Files" }).click();
+  await expect(guide).toBeHidden();
+  if (shots) await page.screenshot({ path: `${shots}/drawer.png` });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(guide).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(guide).toBeHidden();
+});

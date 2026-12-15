@@ -32,3 +32,25 @@
   }
   .format-bar button:active { background: var(--hover); color: var(--accent); }
 }
+
+/* Measure the document pane, not the window: drawers and Split share its width. */
+.doc-scroll { container-type: inline-size; }
+.format-guide { display: none; }
+@container (min-width: 1240px) {
+  .doc { position: relative; }
+  .format-guide {
+    position: absolute;
+    top: 90px;
+    left: calc(100% + 24px);
+    width: 180px;
+    display: grid;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .format-guide strong { margin-bottom: 4px; font-weight: var(--title-weight); }
+  .format-guide code, .format-guide kbd { font-family: var(--mono); }
+  .format-shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; margin-top: 12px; }
+  .format-shortcuts kbd { background: var(--hover); border-radius: 4px; padding: 0 4px; text-align: center; }
+}

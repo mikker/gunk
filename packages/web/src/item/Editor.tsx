@@ -268,6 +268,23 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
     {picking.current && <button class="insert-ref" type="button" aria-label="Link document" title="Link document ([[)"
       onMouseDown={e => e.preventDefault()} onClick={() => editor.current && openReferencePicker(editor.current)}><Icon name="link" /></button>}
     <div class="editor" ref={host} />
+    {!readOnly && <aside class="format-guide" aria-label="Formatting">
+      <strong>Formatting</strong>
+      <code># Heading</code>
+      <code>**Bold**</code>
+      <code>_Italic_</code>
+      <code>~~Strikethrough~~</code>
+      <code>`Code`</code>
+      <code>&gt; Quote</code>
+      <code>- Bullet</code>
+      <code>1. Numbered item</code>
+      <code>- [ ] To do</code>
+      <code>- [x] Done</code>
+      {!source && <div class="format-shortcuts">
+        <kbd>/</kbd><span>Commands (new line)</span>
+        {picking.current && <><kbd>[[</kbd><span>Link document</span></>}
+      </div>}
+    </aside>}
     {tools && !source && <FormatTools tools={tools} links={picking.current} picking={!!draft} />}
     {enabled && <Backlinks key={session.id} id={session.id} />}
     {draft && picking.current && <Picker draft={draft} keys={keys} id={session.id} close={() => picker.current?.close()} />}
