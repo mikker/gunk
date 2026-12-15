@@ -80,7 +80,8 @@ test.describe("list Return", () => {
     const { item } = await api().create({ body });
     await page.goto(`${base()}/_/items/${item.id}`);
     const editor = page.locator(".cm-content");
-    await editor.locator(".cm-line").last().tap();
+    // The initial empty line can be visible before the Yjs body arrives.
+    await editor.locator(".cm-line").filter({ hasText: "Tea" }).tap();
     await page.keyboard.press("End");
     const paragraph = (isComposing = false) => editor.evaluate((el, isComposing) =>
       !el.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true, isComposing })), isComposing);
