@@ -2,7 +2,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/icons";
-import { commands, format, slashAt, type Command } from "./formatting";
+import { commands, format, isReference, referenceModes, slashAt, type Command } from "./formatting";
 import { Popover } from "@base-ui/react/popover";
 import { openReferencePicker } from "./referencePicker";
 
@@ -23,7 +23,7 @@ export function formatting(show: (tools: Tools | null) => void, writable: () => 
       if (command === "headings") return update(view, { rows: ["h1", "h2", "h3"], index: 0 });
       update(view);
       boundary();
-      if (command === "link") openReferencePicker(view, menu?.range);
+      if (isReference(command)) openReferencePicker(view, menu?.range, referenceModes[command]);
       else view.dispatch({ ...format(view.state, command, menu?.range), userEvent: "input.format", scrollIntoView: true });
       boundary();
     } };
@@ -55,6 +55,9 @@ export function formatting(show: (tools: Tools | null) => void, writable: () => 
 
 function Glyph({ command }: { command: Command }) {
   switch (command) {
+    case "app": return <Icon name="app" />;
+    case "preview": return <Icon name="eye" />;
+    case "embed": return <Icon name="doc" />;
     case "link": return <Icon name="link" />;
     case "bold": return <b>B</b>;
     case "italic": return <i>I</i>;

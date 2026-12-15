@@ -209,7 +209,7 @@ test.describe("visual keyboard", () => {
   });
 });
 
-for (const change of ["!", "fence", "overlap", "query"]) test(`pending create rejects ${change}`, async ({page, context}) => {
+for (const change of ["!", "fence", "overlap", "query", "mode"]) test(`pending create rejects ${change}`, async ({page, context}) => {
   await logIn(context);
   const title = `Pending ${change}`;
   const {item} = await api().create({body:"Before\n\n"});
@@ -217,12 +217,18 @@ for (const change of ["!", "fence", "overlap", "query"]) test(`pending create re
   await expect(page.locator(".cm-content")).toContainText("Before");
   await page.locator(".cm-content").focus();
   await page.keyboard.press(endKey);
-  await page.keyboard.type(`[[${title}`);
-  let body = `Before\n\n[[${title}`;
+  if (change === "mode") {
+    await page.keyboard.type("/preview");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(title);
+  } else await page.keyboard.type(`[[${title}`);
+  let body = change === "mode" ? "Before\n\n/preview" : `Before\n\n[[${title}`;
   await expect.poll(() => api().text(item.id)).toBe(body);
   await page.route("**/api/items", async route => {
     const response = await route.fetch();
-    if (change === "query") {
+    if (change === "mode") {
+      await page.getByRole("group", {name:"Insert as"}).getByRole("button", {name:"App", exact:true}).click();
+    } else if (change === "query") {
       await page.keyboard.type("s");
       body += "s";
     } else {

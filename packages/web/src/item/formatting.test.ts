@@ -32,3 +32,11 @@ test("slash is a bounded line prefix, never a path or a disabled link", () => {
   for (const text of ["https://", "a/", "    /", "x".repeat(1000) + "/h", "/link"]) expect(slashAt(body(text), false)).toBeUndefined();
   expect(slashAt(body("a\r\n /h2"), true)).toEqual({ from:4, to:7, rows:["h2"] });
 });
+
+test("reference commands require link search", () => {
+  for (const command of ["link", "preview", "embed", "app"]) {
+    const state = body(`/${command}`);
+    expect(slashAt(state, true)?.rows).toEqual([command]);
+    expect(slashAt(state, false)).toBeUndefined();
+  }
+});

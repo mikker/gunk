@@ -2,7 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { Facet, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { formatReference, LIMITS } from "@gunk/shared";
+import { formatReference, LIMITS, type ReferenceMode } from "@gunk/shared";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Api } from "../lib/api";
 import { useDocumentSearch } from "../lib/documentSearch";
@@ -11,17 +11,18 @@ import { toast } from "../ui/kit";
 import { formattingRange } from "./formatting";
 
 type Range = { from: number; to: number };
-const opener = Facet.define<(view: EditorView, range?: Range) => boolean>();
+const opener = Facet.define<(view: EditorView, range: Range | undefined, mode: ReferenceMode) => boolean>();
 
 /** Toolbar command. Pass the slash command range to replace it. */
-export function openReferencePicker(view: EditorView, range?: Range) {
-  return view.state.facet(opener)[0]?.(view, range) ?? false;
+export function openReferencePicker(view: EditorView, range?: Range, mode: ReferenceMode = "inline") {
+  return view.state.facet(opener)[0]?.(view, range, mode) ?? false;
 }
 
 export type Draft = Range & {
   view: EditorView;
   query: string;
-  search?: (query: string) => void;
+  mode: ReferenceMode;
+  search?: (query: string, mode?: ReferenceMode) => void;
   accept: (id: string, title: string) => boolean;
 };
 export type Keys = { current: ((event: KeyboardEvent) => boolean) | null };
@@ -46,12 +47,12 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
     if (current) show(current = null);
   }
   // Each query owns its acceptance callback, including while create is in flight.
-  function begin(view: EditorView, { from, to }: Range, query: string, label?: string) {
+  function begin(view: EditorView, { from, to }: Range, query: string, label?: string, mode: ReferenceMode = "inline") {
     const original = view.state.sliceDoc(from, to);
     const draft: Draft = {
-      from, to, view, query,
-      search: label === undefined ? undefined : value => {
-        if (current === draft) begin(view, draft, value, label);
+      from, to, view, query, mode,
+      search: label === undefined ? undefined : (value, next = mode) => {
+        if (current === draft) begin(view, draft, value, label, next);
       },
       accept(id, title) {
         if (current !== draft) return false;
@@ -59,7 +60,7 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
         close();
         if (!enabled() || (!draft.search && !view.hasFocus) || view.composing ||
             view.state.sliceDoc(from, to) !== original || !canLink(view, from, true)) return false;
-        const insert = formatReference(id, label || title || "Untitled");
+        const insert = formatReference(id, label || title || "Untitled", mode);
         boundary();
         view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input.complete", scrollIntoView: true });
         boundary();
@@ -80,7 +81,7 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
     begin(view, { from, to: end }, match[1]!);
   }
   return { close, extension: [
-    opener.of((view, range) => {
+    opener.of((view, range, mode) => {
       if (!enabled() || view.composing) return false;
       const { from, to } = formattingRange(view.state, range);
       const label = range ? "" : view.state.sliceDoc(from, to);
@@ -90,7 +91,7 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
       }
       if (!canLink(view, from)) return false;
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) });
-      begin(view, { from, to }, "", label);
+      begin(view, { from, to }, "", label, mode);
       return true;
     }),
     EditorView.updateListener.of(u => {
@@ -120,13 +121,14 @@ function focusSearch(input: HTMLInputElement | null) {
 }
 
 export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; id: string; close: () => void }) {
-  const { view, query } = draft;
-  const { hits, loading, failed } = useDocumentSearch(query, id, 8);
+  const { view, query, mode } = draft;
+  const apps = mode === "app";
+  const { hits, loading, failed } = useDocumentSearch(query, id, 8, apps);
   const title = query.trim();
   const rows = hits.map(h => ({ id: h.id, title: h.title || "Untitled", app: h.hasIndexHtml }));
-  if (title && !loading && !failed && !hits.some(h => h.title.toLowerCase() === title.toLowerCase())) rows.push({id:"", title, app:false});
+  if (!apps && title && !loading && !failed && !hits.some(h => h.title.toLowerCase() === title.toLowerCase())) rows.push({id:"", title, app:false});
   const [active, select] = useState<string>();
-  useLayoutEffect(() => select(undefined), [query]);
+  useLayoutEffect(() => select(undefined), [query, mode]);
   const index = Math.max(0, rows.findIndex(r => r.id === active));
   const busy = useRef(false);
   const [message, status] = useState("");
@@ -199,13 +201,20 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
             if (e.key === "Escape") { close(); view.focus(); }
             else if (keys.current?.(e)) e.preventDefault();
           }} />}
+        {draft.search && <div class="ref-modes" role="group" aria-label="Insert as">
+          {(["inline", "preview", "embed", "app"] as const).map(value =>
+            <button type="button" key={value} aria-pressed={mode === value}
+              onClick={() => { if (mode !== value) draft.search?.(query, value); }}>
+              {{inline:"Link", preview:"Preview", embed:"Embed", app:"App"}[value]}
+            </button>)}
+        </div>}
         <div ref={list} role="listbox" aria-label="Link document">
           {rows.map((row,i) => <div key={row.id} role="option" aria-selected={i === index} onClick={() => pick(i)}>
             <Icon name={!row.id ? "plus" : row.app ? "app" : "doc"} />
             <span>{row.id ? row.title : `Create “${title}”`}</span>{!row.id && <small>Private</small>}
           </div>)}
         </div>
-        {(message || !rows.length) && <div role="status">{message || (failed ? "Search failed" : loading ? "Searching…" : "No documents found")}</div>}
+        {(message || !rows.length) && <div role="status">{message || (failed ? "Search failed" : loading ? "Searching…" : apps ? "No apps found" : "No documents found")}</div>}
       </Popover.Popup>
     </Popover.Positioner></Popover.Portal>
   </Popover.Root>;

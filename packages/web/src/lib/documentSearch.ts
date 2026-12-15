@@ -51,7 +51,7 @@ export function matches(rows: DocumentHit[], query: string, exclude?: string, li
 }
 
 /** Mount while picking. Local results are provisional; a response replaces, never unions. */
-export function useDocumentSearch(query: string, exclude?: string, limit = 20) {
+export function useDocumentSearch(query: string, exclude?: string, limit = 20, appsOnly = false) {
   const owner = useMe();
   const q = query.trim();
   const [result, setResult] = useState<{owner: Me; q: string; rows: DocumentHit[]; failed: boolean}>();
@@ -78,7 +78,9 @@ export function useDocumentSearch(query: string, exclude?: string, limit = 20) {
   }, [owner, q, epoch]);
   const response = result?.owner === owner && result?.q === q ? result : null;
   const local = cache && cache.owner === owner && cache.until > Date.now() ? cache.rows : [];
-  return { hits: matches(response?.rows ?? local, q, exclude, limit), loading: !response, failed: !!response?.failed };
+  const rows = response?.rows ?? local;
+  const hits = matches(appsOnly ? rows.filter(row => row.hasIndexHtml) : rows, q, exclude, limit);
+  return { hits, loading: !response, failed: !!response?.failed };
 }
 
 /** Warm the visible list for direct editor launches. */

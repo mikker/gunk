@@ -23,3 +23,10 @@
 }
 .ref-panel input { width: 100%; position: sticky; top: 0; background: var(--card); padding: 10px; }
 .ref-panel:has(input) { scroll-padding-top: 44px; }
+.ref-modes { display: flex; gap: 2px; margin: 4px 0; }
+.ref-modes button {
+  flex: 1 0 auto; min-height: 38px; padding: 0 6px; font-size: 14px;
+  background: none; border: none; border-radius: var(--radius); color: var(--muted);
+}
+.ref-modes button[aria-pressed=true] { background: var(--hover); color: var(--text); font-weight: var(--title-weight); }
+@media (pointer: coarse) { .ref-modes button { min-height: 44px; } }

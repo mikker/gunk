@@ -1,9 +1,16 @@
 import { EditorSelection, type EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 
+export const referenceModes = { link: "inline", preview: "preview", embed: "embed", app: "app" } as const;
+export type ReferenceCommand = keyof typeof referenceModes;
+export function isReference(command: Command): command is ReferenceCommand {
+  return command in referenceModes;
+}
+
 export const commands = {
   h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", bullet: "Bullet list", number: "Numbered list",
   task: "Task list", bold: "Bold", italic: "Italic", code: "Inline code", link: "Link document",
+  preview: "Preview document", embed: "Embed document", app: "Insert app",
 };
 export type Command = keyof typeof commands;
 const marks = { bold: "**", italic: "_", code: "`" };
@@ -23,7 +30,7 @@ export function slashAt(state: EditorState, links: boolean) {
     n = n.parent;
   }
   const query = match[1]!.toLowerCase();
-  const rows = (Object.keys(commands) as Command[]).filter(c => (links || c !== "link") &&
+  const rows = (Object.keys(commands) as Command[]).filter(c => (links || !isReference(c)) &&
     (c.startsWith(query) || commands[c].toLowerCase().replaceAll(" ", "").includes(query)));
   if (rows.length) return { from, to, rows };
 }
@@ -35,7 +42,7 @@ export function formattingRange(state: EditorState, { from, to }: Span = state.s
   return { from: beforeCR(from), to: beforeCR(to) };
 }
 
-export function format(state: EditorState, command: Exclude<Command, "link">, slash?: Span) {
+export function format(state: EditorState, command: Exclude<Command, ReferenceCommand>, slash?: Span) {
   const { doc, selection } = state;
   const range = selection.main;
   const { from, to } = formattingRange(state, slash);
