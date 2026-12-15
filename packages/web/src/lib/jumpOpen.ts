@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import { Capability } from "./cap";
 import { isCachedOwnerHit } from "./documentSearch";
 import { getMe, useMe, type Me } from "./me";
@@ -19,38 +19,45 @@ export function takeJumpOpen(id: string): Capability | undefined {
 /** Overlap /open with choosing an owned document. No metadata, Y.Doc or sockets. */
 export function useJumpOpen(id: string | undefined, typing: boolean) {
   const owner = useMe();
-  const warm = useRef<Warm | undefined>(undefined);
+  // A list refresh or query edit can move the highlight away and back.
+  // The dialog owns started requests; the highlight owns only the debounce.
+  const warm = useMemo(() => new Map<string, Warm & { expiry: ReturnType<typeof setTimeout> }>(), [owner]);
+  useEffect(() => () => {
+    for (const { cap, expiry } of warm.values()) {
+      clearTimeout(expiry);
+      cap.close();
+    }
+    warm.clear();
+  }, [warm]);
+
   useEffect(() => {
-    if (!id || !owner || !isCachedOwnerHit(id) || hasUnsaved()) return;
-    const drop = () => {
-      warm.current?.cap.close();
-      warm.current = undefined;
-    };
+    if (!id || !owner || warm.has(id) || !isCachedOwnerHit(id) || hasUnsaved()) return;
     const start = () => {
       if (owner !== getMe() || !isCachedOwnerHit(id)) return;
       const cap = new Capability(id);
-      warm.current = { cap, owner, until: Date.now() + 5000 };
-      void cap.ensure().catch(() => {
-        if (warm.current?.cap === cap) drop();
-      });
+      const drop = () => {
+        if (warm.get(id)?.cap !== cap) return;
+        clearTimeout(expiry);
+        warm.delete(id);
+        cap.close();
+      };
+      const expiry = setTimeout(drop, 5000);
+      warm.set(id, { cap, owner, until: Date.now() + 5000, expiry });
+      void cap.ensure().catch(drop);
     };
     // Don't mint for every intermediate match while typing or arrowing.
-    const timer = typing ? setTimeout(start, 150) : undefined;
-    if (!typing) start();
-    const expiry = setTimeout(drop, 5000);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(expiry);
-      drop();
-    };
+    if (!typing) return start();
+    const timer = setTimeout(start, 150);
+    return () => clearTimeout(timer);
   }, [id, owner]); // A query change with the same active hit needs no new request.
 
   return (target: string) => {
-    const next = warm.current;
-    if (!next || next.cap.itemId !== target) return;
+    const next = warm.get(target);
+    if (!next) return;
+    clearTimeout(next.expiry);
+    warm.delete(target);
     picked?.cap.close();
     picked = next;
-    warm.current = undefined;
     setTimeout(() => {
       if (picked === next) {
         picked = undefined;

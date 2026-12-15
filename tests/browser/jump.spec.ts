@@ -81,6 +81,11 @@ test("Jump warms only the capability and reads fresh metadata on selection", asy
   await expect.poll(() => opens).toBe(1);
   expect(reads).toBe(0);
   expect(sockets).toBe(2);
+  // A refreshed result list can temporarily displace the warmed hit.
+  await input.fill(crypto.randomUUID());
+  await expect(page.getByText("No documents found")).toBeVisible();
+  await input.fill(b.item.title);
+  await expect(page.getByRole("option", { name: b.item.title })).toBeVisible();
   await input.press("Enter");
   await expect(page.locator(".cm-content")).toContainText("Jump destination");
   expect(reads).toBe(1);
