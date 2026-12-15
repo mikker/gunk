@@ -2,8 +2,10 @@ import { syntaxTree } from "@codemirror/language";
 import type { Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 
+export type ToggleTask = (from: number, checked: boolean, snapshot?: string) => boolean;
+
 class TaskBox extends WidgetType {
-  constructor(readonly checked: boolean, readonly disabled: boolean, readonly label: string) { super(); }
+  constructor(readonly checked: boolean, readonly disabled: boolean, readonly label: string, readonly toggle: ToggleTask) { super(); }
   override eq(other: TaskBox) {
     return this.checked === other.checked && this.disabled === other.disabled && this.label === other.label;
   }
@@ -15,12 +17,11 @@ class TaskBox extends WidgetType {
     box.checked = this.checked;
     box.disabled = this.disabled;
     box.setAttribute("aria-label", this.label || "Task");
+    label.onmousedown = e => e.preventDefault();
     box.onchange = () => {
       // Resolve the position at activation, not when the widget was created:
       // another writer may have inserted text above us.
-      const from = view.posAtDOM(label) + 1;
-      if (view.state.readOnly || !/^[ xX]$/.test(view.state.sliceDoc(from, from + 1))) return;
-      view.dispatch({ changes: { from, to: from + 1, insert: box.checked ? "x" : " " }, userEvent: "input.task" });
+      if (!label.isConnected || !this.toggle(view.posAtDOM(label), box.checked)) box.checked = this.checked;
     };
     return label;
   }
@@ -53,7 +54,7 @@ function link(href: string) {
 
 const external = /^(https?:\/\/|mailto:)/i;
 
-function render(view: EditorView, root: string | null): DecorationSet {
+function render(view: EditorView, root: string | null, toggle: ToggleTask): DecorationSet {
   const { state } = view;
   const { doc, readOnly } = state;
   const active = !readOnly && view.hasFocus ? state.selection.ranges.map(r => ({
@@ -66,21 +67,27 @@ function render(view: EditorView, root: string | null): DecorationSet {
       const { name, from, to } = ref;
       if (name === "CodeText" || name === "InlineCode") marks.push(code.range(from, to));
       if (name === "QuoteMark") marks.push(quote.range(doc.lineAt(from).from));
-      // Never replace across line breaks (layout belongs to CodeMirror), or
-      // inside the editing line, including an ongoing composition/selection.
-      if (from < range.from || to > range.to || from === to || active.some(r => from <= r.to && to >= r.from)) return;
+      if (from < range.from || to > range.to || from === to) return;
+      // Keep the box while editing the label. Expose source only when the
+      // caret or selection enters the replaced prefix itself.
+      if (name === "ListMark") {
+        const task = ref.node.nextSibling?.firstChild;
+        if (task?.name === "TaskMarker" && task.to <= doc.lineAt(from).to) {
+          if (active.length && state.selection.ranges.some(r => r.from < task.to && r.to >= from)) return;
+          const checked = state.sliceDoc(task.from + 1, task.from + 2) !== " ";
+          const label = state.sliceDoc(task.to, Math.min(doc.lineAt(from).to, task.to + 100)).trim();
+          marks.push(hidden.range(from, task.from));
+          marks.push(Decoration.replace({ widget: new TaskBox(checked, readOnly, label, toggle) }).range(task.from, task.to));
+          return;
+        }
+      }
+      if (active.some(r => from <= r.to && to >= r.from)) return;
       if (name === "EmphasisMark" || name === "StrikethroughMark" || name === "CodeMark" || name === "CodeInfo") {
         marks.push(hidden.range(from, to));
       } else if (name === "HeaderMark" || name === "QuoteMark") {
         marks.push(hidden.range(from, to + Number(state.sliceDoc(to, to + 1) === " ")));
-      } else if (name === "ListMark") {
-        const task = ref.node.nextSibling?.firstChild;
-        if (task?.name === "TaskMarker" && task.to <= doc.lineAt(from).to) {
-          const checked = state.sliceDoc(task.from + 1, task.from + 2) !== " ";
-          const label = state.sliceDoc(task.to, Math.min(doc.lineAt(from).to, task.to + 100)).trim();
-          marks.push(hidden.range(from, task.from));
-          marks.push(Decoration.replace({ widget: new TaskBox(checked, readOnly, label) }).range(task.from, task.to));
-        } else if (to - from === 1) marks.push(bullet.range(from, to));
+      } else if (name === "ListMark" && to - from === 1) {
+        marks.push(bullet.range(from, to));
       } else if (name === "URL") {
         const parent = ref.node.parent?.name;
         if (parent === "Link" || parent === "Image" || parent === "LinkReference") return;
@@ -109,13 +116,13 @@ function render(view: EditorView, root: string | null): DecorationSet {
   return Decoration.set(marks, true);
 }
 
-export function liveMarkdown(root: string | null) {
+export function liveMarkdown(root: string | null, toggle: ToggleTask) {
   return ViewPlugin.fromClass(class {
     decorations: DecorationSet;
-    constructor(view: EditorView) { this.decorations = render(view, root); }
+    constructor(view: EditorView) { this.decorations = render(view, root, toggle); }
     update(u: ViewUpdate) {
       if (u.docChanged || u.viewportChanged || u.focusChanged || u.selectionSet || syntaxTree(u.state) !== syntaxTree(u.startState))
-        this.decorations = render(u.view, root);
+        this.decorations = render(u.view, root, toggle);
     }
   }, {
     decorations: v => v.decorations,

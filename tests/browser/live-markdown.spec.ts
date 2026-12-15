@@ -19,6 +19,49 @@ const art = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180" width
 
 for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", () => {
   test.use({ isMobile: mobile, hasTouch: mobile, viewport: { width: mobile ? 390 : 1100, height: 844 } });
+  test("active and Preview tasks toggle independently of typing and HTML", async ({ page, context }) => {
+    await logIn(context);
+    const seed = '```\r\n- [ ] Same\r\n```\r\n\r\nRaw: <input type="checkbox" data-task="0">\r\n\r\n- [ ] Same\r\n  - [ ] Same';
+    const { item } = await api().create({ title: "Checklist", body: seed });
+    await page.goto(`${base()}/_/items/${item.id}`);
+    const editor = page.locator(".cm-content");
+    const box = editor.getByRole("checkbox").last();
+    await expect(editor.getByRole("checkbox")).toHaveCount(2);
+    await editor.locator(".cm-line").last().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    await page.keyboard.press("Home");
+    await expect(editor.locator(".cm-line").last()).toContainText("[ ]");
+    await page.keyboard.press("End");
+    await expect(editor.getByRole("checkbox")).toHaveCount(2);
+    const edited = seed + "!";
+    const done = edited.replace("  - [ ]", "  - [x]");
+    if (mobile) await box.tap(); else await box.click();
+    await expect.poll(() => api().text(item.id)).toBe(done);
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(edited);
+    if (mobile) {
+      await page.getByRole("button", { name: "More actions" }).tap();
+      await page.getByRole("menuitem", { name: "Show preview" }).tap();
+    } else await page.getByRole("button", { name: "Preview", exact: true }).click();
+    const boxes = page.locator(".pane-side input");
+    await expect(boxes.first()).toBeDisabled();
+    await expect(boxes).toHaveCount(3);
+    const preview = boxes.last();
+    if (mobile) await preview.tap(); else await preview.click();
+    await expect.poll(() => api().text(item.id)).toBe(done);
+    await expect(box).toBeChecked();
+    if (process.env.GUNK_E2E_SHOTS) await page.screenshot({ path: `${process.env.GUNK_E2E_SHOTS}/tasks-${mobile}.png` });
+    if (mobile) await preview.tap(); else await preview.click();
+    await expect.poll(() => api().text(item.id)).toBe(edited);
+    await editor.locator(".cm-line").last().click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => api().text(item.id)).toBe(done);
+    if (mobile) await box.tap(); else await box.click();
+    await expect.poll(() => api().text(item.id)).toBe(edited);
+  });
+
   test("live Markdown edits and undo share the same body as source", async ({ page, context }) => {
     await logIn(context);
     const { item } = await api().create({ title: "Harbour walk", body });
@@ -68,6 +111,8 @@ test("team reader can inspect Markdown but not toggle tasks", async ({ page }) =
   await expect(page).not.toHaveURL(/\/_\/login/);
   await page.goto(`${base()}/_/items/${item.id}`);
   await expect(page.locator(".cm-content input")).toBeDisabled();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(page.locator(".pane-side input")).toBeDisabled();
   await page.getByRole("button", { name: "Source" }).click();
   await expect(page.locator(".cm-content")).toHaveText("- [ ] Walk");
   await expect(page.locator(".cm-content")).not.toBeEditable();

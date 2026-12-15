@@ -1,10 +1,10 @@
 // Live Markdown preview of the Yjs body, sanitized (PLAN §4.5).
 
-import { useEffect, useMemo, useState } from "preact/hooks";
-import { renderMarkdown } from "../lib/markdown";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { renderMarkdown, taskOffset } from "../lib/markdown";
 import type { ItemSession } from "./session";
 
-export function Preview({ session, root }: { session: ItemSession; root: string | null }) {
+export function Preview({ session, root, editable }: { editable: boolean; session: ItemSession; root: string | null }) {
   const [text, setText] = useState(() => session.text.toString());
 
   useEffect(() => {
@@ -25,9 +25,27 @@ export function Preview({ session, root }: { session: ItemSession; root: string 
   }, [session]);
 
   // Parsing and sanitizing is the costly part: only redo it when the text or root changes.
-  const html = useMemo(() => renderMarkdown(text, root), [text, root]);
+  const article = useRef<HTMLElement>(null);
+  const { html, key } = useMemo(() => {
+    // A fresh key distinguishes renderer output from user-authored HTML.
+    const key = editable ? crypto.randomUUID() : undefined;
+    return { key, html: renderMarkdown(text, root, key) };
+  }, [text, root, editable]);
+  useLayoutEffect(() => {
+    if (!key || !article.current) return;
+    for (const box of article.current.querySelectorAll<HTMLInputElement>(`input[data-task^="${key}:"]`)) {
+      const index = Number(box.dataset.task!.slice(key.length + 1));
+      box.disabled = false;
+      box.onmousedown = event => event.preventDefault();
+      box.onchange = () => {
+        if (!box.isConnected || !session.toggleTask?.(taskOffset(text, index, box.checked), box.checked, text)) {
+          box.checked = box.defaultChecked;
+        }
+      };
+    }
+  }, [html, key, session, text]);
   return text.trim() ? (
-    <article class="prose" dangerouslySetInnerHTML={{ __html: html }} />
+    <article ref={article} class="prose" dangerouslySetInnerHTML={{ __html: html }} />
   ) : (
     <p class="muted pad">Nothing to preview yet.</p>
   );

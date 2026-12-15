@@ -301,7 +301,7 @@ export function ItemPage({ id }: { id: string }) {
               </button>
             </div>
             <div class="pane-scroll">
-              {session && (pane === "preview" ? <Preview session={session} root={root} /> : <DataPanel sock={session.json} />)}
+              {session && (pane === "preview" ? <Preview key={session.id} editable={write} session={session} root={root} /> : <DataPanel sock={session.json} />)}
             </div>
           </section>
         )}

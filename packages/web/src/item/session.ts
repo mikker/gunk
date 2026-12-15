@@ -13,6 +13,7 @@ import { isGoneClose } from "../lib/gone";
 import { identity } from "../lib/identity";
 import { JsonSocket } from "../lib/jsonws";
 import { guardUnsaved } from "../lib/unsaved";
+import type { ToggleTask } from "./liveMarkdown";
 import { trackPending } from "./pending";
 
 /** y-websocket's messageQueryAwareness (3), as a one-byte frame. */
@@ -23,6 +24,8 @@ export type BodyStatus = "connecting" | "connected" | "disconnected";
 export class ItemSession {
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText("body");
+  /** Installed by the mounted editor so Preview shares its undo history. */
+  toggleTask?: ToggleTask;
   provider: WebsocketProvider | null = null;
   json: JsonSocket | null = null;
   /** Unmounted: nothing may connect again. */

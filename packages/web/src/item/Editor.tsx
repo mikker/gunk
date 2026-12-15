@@ -220,6 +220,16 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
     view.contentDOM.addEventListener("keydown", trackEnter, true);
     view.contentDOM.addEventListener("keyup", trackEnter, true);
     editor.current = view;
+    session.toggleTask = (from, checked, snapshot) => {
+      if (!writable() || view.compositionStarted || from < 0 || from + 3 > view.state.doc.length) return false;
+      if (snapshot !== undefined && snapshot !== view.state.sliceDoc()) return false;
+      const marker = view.state.sliceDoc(from, from + 3);
+      if (checked ? marker !== "[ ]" : !/^\[[xX]\]$/.test(marker)) return false;
+      undo.stopCapturing();
+      view.dispatch({ changes: { from: from + 1, to: from + 2, insert: checked ? "x" : " " }, userEvent: "input.task" });
+      undo.stopCapturing();
+      return true;
+    };
     const detach = uploads.attach(view, host.current);
     if (focusRef)
       focusRef.current = () => {
@@ -231,6 +241,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       controls.reset();
       controller.close();
       clearTimeout(timer.current);
+      session.toggleTask = undefined;
       editor.current = null;
       detach();
       view.contentDOM.removeEventListener("keydown", trackEnter, true);
@@ -246,7 +257,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       picker.current?.close();
       clearTimeout(timer.current);
       setTarget(null);
-      editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : [readOnly ? [] : formatter.current!.extension, liveMarkdown(session.cap.root), enabled ? references(preview) : []]) });
+      editor.current?.dispatch({ effects: mode.reconfigure(source ? [] : [readOnly ? [] : formatter.current!.extension, liveMarkdown(session.cap.root, session.toggleTask!), enabled ? references(preview) : []]) });
     };
     refresh();
     return session.cap.onChange(refresh);
