@@ -75,6 +75,9 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
     await keyboard.press("Enter");
     await keyboard.type("/link");
     await keyboard.press("Enter");
+    await keyboard.type("Harbour gardens");
+    await expect(page.getByRole("textbox", {name:"Search documents"})).toHaveValue("Harbour gardens");
+    await expect(line).toHaveText("/link");
     await expect(page.getByRole("listbox", {name:"Link document"})).toBeVisible();
     await expect(menu).toBeHidden();
     await keyboard.press("Escape");

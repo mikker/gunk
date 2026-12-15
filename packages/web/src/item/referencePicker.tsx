@@ -107,6 +107,12 @@ export function completion(show: (draft: Draft | null) => void, keys: Keys, enab
   ] };
 }
 
+// Base UI defers initial focus to the next frame. Until then a fast query
+// would edit the document and dismiss the picker. Focus on portal mount.
+function focusSearch(input: HTMLInputElement | null) {
+  input?.focus({ preventScroll: true });
+}
+
 export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; id: string; close: () => void }) {
   const { view, query } = draft;
   const { hits, loading, failed } = useDocumentSearch(query, id, 8);
@@ -131,7 +137,6 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
     } catch { status("Couldn’t create document"); }
     finally { busy.current = false; }
   }
-  const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const option = list.current?.children[index];
@@ -180,8 +185,8 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
   }};
   return <Popover.Root open onOpenChange={open => { if (!open) close(); }}>
     <Popover.Portal><Popover.Positioner className="floating" anchor={anchor} align="start" sideOffset={5} collisionPadding={8}>
-      <Popover.Popup className="ref-panel" initialFocus={draft.search ? input : false} finalFocus={false} onMouseDown={e => { if (e.target !== input.current) e.preventDefault(); }}>
-        {draft.search && <input ref={input} aria-label="Search documents" placeholder="Search documents" value={query}
+      <Popover.Popup className="ref-panel" initialFocus={false} finalFocus={false} onMouseDown={e => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); }}>
+        {draft.search && <input ref={focusSearch} aria-label="Search documents" placeholder="Search documents" value={query}
           maxLength={LIMITS.titleMaxLength} onInput={e => draft.search?.(e.currentTarget.value)}
           onKeyDown={e => {
             if (e.isComposing || e.keyCode === 229) return;

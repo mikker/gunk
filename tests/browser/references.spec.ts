@@ -24,8 +24,13 @@ for (const mobile of [false, true]) test.describe(mobile ? "phone" : "desktop", 
     await last.click();
     if (mobile) await page.getByRole("button", {name:"Link document"}).tap();
     else await page.keyboard.type("[[");
-    await expect(page.getByRole("listbox")).toBeVisible();
+    // Type immediately, before the next paint can rescue a late focus transfer.
     await page.keyboard.type(walk.title);
+    await expect(page.getByRole("listbox")).toBeVisible();
+    if (mobile) {
+      await expect(page.getByRole("textbox", {name:"Search documents"})).toHaveValue(walk.title);
+      await expect(last).toHaveText("");
+    }
     const option = page.getByRole("option", {name: walk.title, exact:true}).first();
     await expect(option).toBeVisible();
     // Enter confirming an IME candidate must not choose a document.
