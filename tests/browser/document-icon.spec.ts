@@ -4,6 +4,32 @@ import { api, base, logIn } from "./env";
 
 test.use({ viewport: { width: 1100, height: 740 } });
 
+test("save every emoji preset and a pasted symbol with a variation selector", async ({ page, context }) => {
+  await logIn(context);
+  const client = api();
+  const { item } = await client.create({ title: "Emoji presets" });
+  await page.goto(`${base()}/_/items/${item.id}`);
+  const trigger = page.locator(".doc-trigger");
+  await trigger.click();
+  const picker = page.locator(".doc-picker");
+  await picker.getByText("Emoji", { exact: true }).click();
+  const presets = await picker.locator("button.emoji").allTextContents();
+  expect(presets).toEqual(expect.arrayContaining(["⭐️", "☕️"]));
+
+  const input = picker.getByLabel("Paste emoji");
+  await input.fill("🚀\uFE0F");
+  await input.press("Enter");
+  await expect(trigger).toHaveText("🚀\uFE0F");
+  await page.reload();
+  await expect(trigger).toHaveText("🚀\uFE0F");
+
+  for (const value of presets) {
+    const icon = { kind: "emoji", value };
+    const result = await client.json("PATCH", `/api/items/${item.id}`, { icon });
+    expect(result.item.icon).toEqual(icon);
+  }
+});
+
 test("choose, persist and remove document icons", async ({ page, context }) => {
   await logIn(context);
   const shots = process.env.GUNK_ICON_SHOTS;

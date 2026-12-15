@@ -353,6 +353,7 @@ it("validates document icons and mirrors icon-only changes and clears", async ()
   const patch = (icon: unknown) => call(path, { method: "PATCH", headers: admin, body: JSON.stringify({ icon }) });
   const listed = async () => (await body<{ items: ListRow[] }>(await call(`/api/items?tag=${tag}`, { headers: admin }))).items[0]!;
   for (const icon of [false, {}, { kind: "url", value: "x" }, { kind: "phosphor", value: "Book--Open" },
+    { kind: "emoji", value: "⭐\uFE0F\uFE0F" }, { kind: "emoji", value: "1\uFE0F" },
     { kind: "emoji", value: "a" }, { kind: "emoji", value: "😀😀" }, { kind: "image", value: "https://example.org/icon.webp" },
     { kind: "image", value: "data:image/webp;base64,YWJj" }, { kind: "image", value: "data:image/webp;base64,UklGRiIAAABXRUJQVlA4" + "A".repeat(8192) }]) {
     expect((await patch(icon)).status).toBe(400);

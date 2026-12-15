@@ -1,8 +1,8 @@
 import { type DocumentIcon, GunkError } from "@gunk/shared";
 
 // Unicode's recommended emoji sequences (flags, keycaps, ZWJ families, etc.)
-// plus standalone symbols that don't default to emoji presentation, e.g. ❤.
-const emoji = new RegExp(String.raw`^(?:\p{RGI_Emoji}|[\p{Emoji}--\p{Emoji_Component}])$`, "v");
+// plus standalone symbols with or without the emoji selector, even for ⭐️.
+const emoji = new RegExp(String.raw`^(?:\p{RGI_Emoji}|[\p{Emoji}--\p{Emoji_Component}]\uFE0F?)$`, "v");
 const webp = "data:image/webp;base64,";
 
 function isWebP(value: string): boolean {
