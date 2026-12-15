@@ -284,10 +284,11 @@ async function listItems(c: Ctx, a: Authed): Promise<Response> {
   if (tag) query.tag = tag;
   const la = q.get("linkAccess");
   if (la) query.linkAccess = parseLinkAccess(la, "linkAccess")!;
-  const pinned = q.get("pinned");
-  if (pinned !== null) {
-    if (pinned !== "true" && pinned !== "false") throw new GunkError("bad_request", "pinned must be true or false");
-    query.pinned = pinned === "true";
+  for (const key of ["pinned", "hasIndexHtml"] as const) {
+    const value = q.get(key);
+    if (value === null) continue;
+    if (value !== "true" && value !== "false") throw new GunkError("bad_request", `${key} must be true or false`);
+    query[key] = value === "true";
   }
   const scope = q.get("scope");
   if (scope !== null) {

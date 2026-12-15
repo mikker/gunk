@@ -54,7 +54,7 @@ export function matches(rows: DocumentHit[], query: string, exclude?: string, li
 export function useDocumentSearch(query: string, exclude?: string, limit = 20, appsOnly = false) {
   const owner = useMe();
   const q = query.trim();
-  const [result, setResult] = useState<{owner: Me; q: string; rows: DocumentHit[]; failed: boolean}>();
+  const [result, setResult] = useState<{owner: Me; q: string; appsOnly: boolean; rows: DocumentHit[]; failed: boolean}>();
   const epoch = generation;
   useEffect(() => {
     setResult(undefined);
@@ -63,20 +63,20 @@ export function useDocumentSearch(query: string, exclude?: string, limit = 20, a
     const valid = () => !controller.signal.aborted && owner === getMe() && epoch === generation;
     const timer = setTimeout(async () => {
       try {
-        const { items } = await Api.list({ q }, controller.signal);
+        const { items } = await Api.list(appsOnly ? { q, hasIndexHtml: true } : { q }, controller.signal);
         if (!valid()) return;
-        if (!q) seedSearch(owner, items);
-        setResult({owner, q, rows: items, failed: false});
+        if (!q && !appsOnly) seedSearch(owner, items);
+        setResult({owner, q, appsOnly, rows: items, failed: false});
       } catch {
         if (valid()) {
-          cache = undefined;
-          setResult({owner, q, rows: [], failed: true});
+          if (!appsOnly) cache = undefined;
+          setResult({owner, q, appsOnly, rows: [], failed: true});
         }
       }
     }, q ? 100 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [owner, q, epoch]);
-  const response = result?.owner === owner && result?.q === q ? result : null;
+  }, [owner, q, appsOnly, epoch]);
+  const response = result?.owner === owner && result?.q === q && result.appsOnly === appsOnly ? result : null;
   const local = cache && cache.owner === owner && cache.until > Date.now() ? cache.rows : [];
   const rows = response?.rows ?? local;
   const hits = matches(appsOnly ? rows.filter(row => row.hasIndexHtml) : rows, q, exclude, limit);

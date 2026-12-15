@@ -15,7 +15,6 @@ import type {
   ItemResponse,
   ItemsResponse,
   Json,
-  LinkAccess,
   ListQuery,
   MemberAccess,
   OpenResponse,
@@ -96,16 +95,7 @@ export type InvitePreview = {
   invitedBy?: string | null;
 };
 export type ListScope = NonNullable<ListQuery["scope"]>;
-export type ListParams = {
-  q?: string;
-  tag?: string;
-  linkAccess?: LinkAccess;
-  pinned?: boolean;
-  scope?: ListScope;
-  team?: string;
-  cursor?: string;
-  limit?: number;
-};
+export type ListParams = ListQuery;
 export type MetaPatch = { title?: string; tags?: string[]; pinned?: boolean; ttl?: string | null; slug?: string | null };
 export type CreateInput = {
   title: string;
@@ -196,6 +186,7 @@ export function listQuery(p: ListParams): URLSearchParams {
   if (p.tag) q.set("tag", p.tag);
   if (p.linkAccess) q.set("linkAccess", p.linkAccess);
   if (p.pinned !== undefined) q.set("pinned", String(p.pinned));
+  if (p.hasIndexHtml !== undefined) q.set("hasIndexHtml", String(p.hasIndexHtml));
   if (p.scope && p.scope !== "visible") q.set("scope", p.scope);
   if (p.team) q.set("team", p.team);
   if (p.cursor) q.set("cursor", p.cursor);

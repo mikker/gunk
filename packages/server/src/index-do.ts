@@ -290,6 +290,10 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
       where.push("items.pinned = ?");
       args.push(query.pinned ? 1 : 0);
     }
+    if (query.hasIndexHtml !== undefined) {
+      where.push("items.has_index_html = ?");
+      args.push(query.hasIndexHtml ? 1 : 0);
+    }
     // Match the document picker before cutting a page. SQLite allows a
     // SELECT alias in WHERE; the seek tuple mirrors the descending order.
     // Finish a pre-ranking search in recency order: switching midway would
