@@ -7,7 +7,7 @@ import { b64urlEncode, utf8 } from "./encoding";
 
 export type SigningKey = CryptoKey;
 
-export type SigningPurpose = "id" | "cap" | "session" | "link" | "oauth";
+export type SigningPurpose = "id" | "cap" | "session" | "link" | "oauth" | "links-cursor";
 
 /** Imports the SIGNING_KEY secret (any non-empty string; 32+ random bytes recommended). */
 export async function importSigningKey(secret: string): Promise<SigningKey> {

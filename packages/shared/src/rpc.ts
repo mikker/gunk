@@ -517,6 +517,18 @@ export type TokenFilter =
   /** Tokens of this user, plus service tokens of these teams. */
   | { userId: string | null; teamIds?: string[] };
 
+export type LinkedItem = Pick<IndexRow, "id" | "title" | "excerpt" | "hasIndexHtml" | "fileCount" | "updatedAt">;
+export type ItemLinks = {
+  outgoing: LinkedItem[];
+  backlinks: LinkedItem[];
+  /** Opaque; present only when more candidates exist, even if this page was filtered empty. */
+  outgoingCursor?: string;
+  backlinksCursor?: string;
+};
+
+/** Internal exclusive ID bounds. null skips that direction. */
+export type LinkBounds = { outgoing: string | null; backlinks: string | null; limit: number };
+
 /**
  * The global catalog (§3.2), a single instance: env.INDEX.idFromName("index").
  * Never on the hot path of item reads or writes. Also the store of users,
@@ -525,12 +537,9 @@ export type TokenFilter =
  * the Worker decides who may call what. Implemented by `IndexDO` in
  * packages/server/src/index-do.ts.
  */
-export type LinkedItem = Pick<IndexRow, "id" | "title" | "excerpt" | "hasIndexHtml" | "fileCount" | "updatedAt">;
-export type ItemLinks = { outgoing: LinkedItem[]; backlinks: LinkedItem[] };
-
 export interface IndexDORpc {
   /** Catalog-visible candidates; the Worker rechecks live access before disclosure. */
-  links(id: string, viewer: Viewer, after: string): Promise<ItemLinks>;
+  links(id: string, viewer: Viewer, after: string | LinkBounds): Promise<ItemLinks>;
   /**
    * Called from ItemDO's outbox. Applied only if `row.metaVersion` is newer than
    * the stored one and the ID is not tombstoned. Idempotent. Missing access
