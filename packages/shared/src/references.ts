@@ -16,7 +16,8 @@ export function* scanReferences(body: string): Generator<GunkReference> {
   if (!body.includes("](gunk:")) return;
   // Indentation is relative to the innermost list item's content column.
   // A blank ends a paragraph, but does not by itself end a list.
-  const columns = [0];
+  // Each quote has its own list stack, relative to the quote prefix.
+  const scopes = [[0]];
   const listMark = /(?:[-+*]|\d{1,9}[.)])(?=[ \t\r\n]|$)/y;
   let paragraph = false;
   let fence = "";
@@ -30,22 +31,55 @@ export function* scanReferences(body: string): Generator<GunkReference> {
         column += s[offset++] === " " ? 1 : 4 - column % 4;
       }
     }
+    function quote() {
+      offset++;
+      if (s[offset] === " " || s[offset] === "\t") offset++;
+      column = 0;
+      indent();
+    }
+    const end = s.trimEnd().length;
     indent();
-    const blank = !s[offset] || s[offset] === "\r" || s[offset] === "\n";
-    if (fence && (blank || column >= columns.at(-1)!)) {
-      const close = s.slice(offset).trimEnd();
+    let depth = 0, columns = scopes[0]!;
+    let changed = false;
+    // Match existing containers before reading fence content. A missing
+    // quote or an outdent ends even an unclosed fence in that container.
+    for (;;) {
+      if (offset < end) while (column < columns.at(-1)!) {
+        columns.pop();
+        changed = true;
+      }
+      if (depth + 1 === scopes.length || changed || column >= columns.at(-1)! + 4 || s[offset] !== ">") break;
+      quote();
+      columns = scopes[++depth]!;
+    }
+    if (scopes.length > depth + 1) {
+      scopes.length = depth + 1;
+      changed = true;
+    }
+    if (fence && !changed) {
+      const close = s.slice(offset, end);
       if (column < columns.at(-1)! + 4 && close.startsWith(fence) && /^(`+|~+)$/.test(close)) fence = "";
       start = line.index + s.length;
       continue;
     }
-    fence = "";
-    if (!blank) while (column < columns.at(-1)!) columns.pop();
-    let item = false;
+    const ruleStart = thematicBreak(s, end);
+    let rule = false;
     while (column < columns.at(-1)! + 4) {
+      if (s[offset] === ">") {
+        quote();
+        columns = [0];
+        scopes.push(columns);
+        changed = true;
+        continue;
+      }
+      if (offset === ruleStart) {
+        rule = true;
+        break;
+      }
       listMark.lastIndex = offset;
       const mark = listMark.exec(s);
       if (!mark) break;
-      item = true;
+      changed = true;
       offset += mark[0].length;
       column += mark[0].length;
       const minimum = column + 1;
@@ -57,16 +91,31 @@ export function* scanReferences(body: string): Generator<GunkReference> {
     const text = s.slice(offset);
     const marker = !deep && /^(`{3,}|~{3,})/.exec(text)?.[1];
     // Indented code cannot interrupt an open paragraph.
-    const skip: boolean = blank || !!marker || (deep && (item || !paragraph));
-    const heading = !deep && /^(?:#{1,6}(?:\s|$)|(?:=+|-+|_{3,}|\*{3,})\s*$)/.test(text);
-    if (skip || item || heading) {
+    const skip: boolean = offset >= end || rule || !!marker || (deep && (changed || !paragraph));
+    const heading = !deep && /^(?:#{1,6}(?:\s|$)|(?:=+|-+)\s*$)/.test(text);
+    if (skip || changed || heading) {
       yield* scanBlock(body.slice(start, line.index), start);
       start = line.index + (skip ? s.length : 0);
     }
     fence = marker || "";
-    paragraph = !skip && !heading && !!text && !/^[\r\n]/.test(text);
+    paragraph = !skip && !heading;
   }
   if (!fence) yield* scanBlock(body.slice(start), start);
+}
+
+// A rule wins over a list marker. Check the suffix once so a long chain
+// of real list markers never searches the rest of the line at each depth.
+function thematicBreak(s: string, end: number): number {
+  const mark = s[end - 1];
+  if (mark !== "-" && mark !== "*" && mark !== "_") return -1;
+  let start = -1, count = 0;
+  for (let i = end - 1; i >= 0; i--) {
+    if (s[i] === mark) {
+      start = i;
+      count++;
+    } else if (s[i] !== " " && s[i] !== "\t") break;
+  }
+  return count >= 3 ? start : -1;
 }
 
 function* scanBlock(s: string, start: number): Generator<GunkReference> {

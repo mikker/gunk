@@ -40,3 +40,27 @@ test("indentation continues paragraphs and is relative to list content", () => {
     expect(parseReferences(prefix + ref)).toEqual([]);
   }
 });
+
+test("thematic breaks take precedence over list markers at the current depth", () => {
+  for (const rule of ["- - -", "* * *", "_ _ _", "-\t--  "]) {
+    expect(parseReferences(`- A\n\n${rule}\n\n    ${ref}`)).toEqual([]);
+    expect(parseReferences(`- A\n  ${rule}\n      ${ref}`)).toEqual([]);
+    expect(parseReferences(`- A\n  ${rule}\n\n    ${ref}`)).toHaveLength(1);
+  }
+  for (const prefix of ["- - - ", "* * * ", "- ".repeat(20000)]) {
+    expect(parseReferences(prefix + ref)).toMatchObject([{ from: prefix.length }]);
+  }
+});
+
+test("quoted fences consume only code in the same list and quote containers", () => {
+  for (const body of [
+    `- > ~~~\n  > ${ref}\n  > ~~~\n  ${ref}`,
+    `- A\n  > \`\`\`md\n  > ${ref}\n  > \`\`\`\n  > ${ref}`,
+    `> - ~~~\r\n>   ${ref}\r\n>   ~~~\r\n>   ${ref}`,
+    `1. > > ~~~\n   > > ${ref}\n   > ${ref}`,
+    `- > ~~~\n  > ${ref}\n- > ${ref}`,
+    `- ~~~\n  > ~~~\n  ${ref}\n  ~~~\n- ${ref}`,
+  ]) {
+    expect(parseReferences(body)).toMatchObject([{ from: body.lastIndexOf(ref), to: body.length }]);
+  }
+});
