@@ -1159,8 +1159,9 @@ describe("users and teams", () => {
     await evictDurableObject(stub);
     expect(value(await stub.openCapability(alice, "read")).role).toBe("view");
     expect(await inDO(stub, (_i, state) => state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version)).toBe(SCHEMA_VERSION);
+    // An alarm already in flight can return control before the index acknowledges it.
     await runDurableObjectAlarm(stub);
-    expect(await outbox(stub)).toEqual([]);
+    await expect.poll(() => outbox(stub)).toEqual([]);
     expect(await inDO(stub, (i) => i.item.personName("usr_0aaaaaaaaaaaaaaaaaaaaaaaaa"))).toBe("Alice");
   });
 
