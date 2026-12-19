@@ -253,7 +253,8 @@ describe("files", () => {
     await putFile(item.id, "index.html", "<h1>app</h1>");
     const r = await call(`${cap}/`);
     expect(r.headers.get("Content-Type")).toContain("text/html");
-    expect(await r.text()).toBe("<h1>app</h1>");
+    // As uploaded, after the home-screen tags (app-routes.ts).
+    expect(await r.text()).toMatch(/^<link rel="manifest" [^]*><h1>app<\/h1>$/);
     const del = await call(`/api/items/${item.id}/files/index.html`, { method: "DELETE", headers: admin });
     expect(del.status).toBe(200);
     expect(await (await call(`${cap}/`)).text()).toContain("fallback");

@@ -430,13 +430,13 @@ describe("tools", () => {
     expect(r.status).toBe(200);
     expect(new Uint8Array(await r.arrayBuffer())).toEqual(bytes);
 
-    // Only the five reserved names at the root are refused; other "_" paths are fine.
+    // Only the reserved names at the root are refused; other "_" paths are fine.
     const desc = TOOLS.find((t) => t.name === "item_put_file")!.description;
     expect(desc).not.toContain('not starting with "_"');
-    expect(desc).toContain("_data, _text, _ws, _yjs and _meta");
+    expect(desc).toContain("_data, _text, _ws, _yjs, _meta, _manifest and _icon");
     await ok("item_put_file", { item: id, path: "_app/x.js", text: "1" });
     await ok("item_put_file", { item: id, path: "img/_data", text: "1" });
-    for (const path of ["_data", "_text/x", "_ws", "_yjs", "_meta"]) await fails("item_put_file", { item: id, path, text: "x" }, "bad_request");
+    for (const path of ["_data", "_text/x", "_ws", "_yjs", "_meta", "_manifest", "_icon/192"]) await fails("item_put_file", { item: id, path, text: "x" }, "bad_request");
 
     await fails("item_put_file", { item: id, path: "../x", text: "x" }, "bad_request");
     await fails("item_put_file", { item: id, path: "x.txt" }, "bad_request");
