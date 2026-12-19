@@ -65,7 +65,9 @@ for (const which of ["cap", "link"] as const) {
       return { type: r.headers.get("content-type"), ...m, start_url: abs(m.start_url), scope: abs(m.scope), icons: m.icons.map((i: { src: string }) => abs(i.src)) };
     });
     expect(manifest).toMatchObject({ type: "application/manifest+json; charset=utf-8", name: "Tally counter", display: "standalone" });
-    expect([manifest.start_url, manifest.scope]).toEqual([`${root}/`, `${root}/`]);
+    // From a private link (it expires), the app starts at its relaunch page, and the whole origin is in scope.
+    const start = which === "cap" ? [`${base()}/_/open/${id}`, `${base()}/`] : [`${root}/`, `${root}/`];
+    expect([manifest.start_url, manifest.scope]).toEqual(start);
     expect(await imageSizes(page, [...manifest.icons, `${root}/_icon/180`])).toEqual(["192x192", "512x512", "512x512", "180x180"]);
   });
 }
@@ -121,18 +123,23 @@ test("the page's own manifest wins", async ({ page }) => {
   expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(1);
 });
 
-test("the item page's Add to Home Screen opens the app on a 30-day link, or the share link", async ({ page, context }) => {
+test("the item page's Add to Home Screen opens the app from its relaunch link, or the share link", async ({ page, context }) => {
   await logIn(context);
   await page.goto(`${base()}/_/items/${id}`);
   await page.getByRole("button", { name: "Add to Home Screen" }).click();
   const open = page.locator(".install").getByRole("link", { name: "Open app" });
-  await expect(page.getByText(/^Works until /)).toBeVisible();
-  const href = (await open.getAttribute("href"))!;
-  expect(href).toMatch(new RegExp(`^${base()}/c/[^/]+/$`));
+  await expect(page.getByText("Asks you to sign in when needed.")).toBeVisible();
+  await expect(open).toHaveAttribute("href", `${base()}/_/open/${id}`);
+  const shots = process.env.GUNK_E2E_SHOTS;
+  if (shots) await page.locator(".install").screenshot({ path: `${shots}/install-private.png` });
   expect(await open.getAttribute("target")).toBe("_blank");
-  // The capability inside lives about 30 days.
-  const payload = JSON.parse(Buffer.from(href.split("/c/")[1]!.split(".")[0]!, "base64url").toString());
+  const [app] = await Promise.all([page.waitForEvent("popup"), open.click()]);
+  await expect(app.locator("h1")).toHaveText("Tally");
+  // The app runs on a fresh capability that lives about 30 days.
+  const cap = new URL(app.url()).pathname.split("/")[2]!;
+  const payload = JSON.parse(Buffer.from(cap.split(".")[0]!, "base64url").toString());
   expect(payload.e * 1000 - Date.now()).toBeGreaterThan(29 * 86_400_000);
+  await app.close();
 
   // The item is shared (beforeAll): the share link is one click away.
   await page.getByRole("radio", { name: "Share link" }).click();
