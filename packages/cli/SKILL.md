@@ -63,6 +63,23 @@ rejects at once).
 Viewers (read link) can read and subscribe but not write. Keep collections as **keyed maps** (`/todos/<id>`), not arrays:
 indices shift under concurrent edits. Seed initial data with `gunk new --data` or `gunk merge`.
 
+## Home screen
+
+An app adds to a phone's home screen as itself (Share → Add to Home Screen on its page), full screen, with the
+item's title and icon. Gunk adds what the page's `<head>` lacks: a manifest (`./_manifest`, opening the item root
+standalone), `apple-touch-icon` (`./_icon/180`), `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
+`apple-mobile-web-app-title` and a white `theme-color` (dark in dark mode too if the page declares
+`<meta name="color-scheme" content="light dark">`).
+
+- Name and icon: `gunk push ./app --title "Tally" --icon rocket` (a Phosphor name, one emoji, or `none`). Without
+  one, the icon is the title's first letter on a coloured tile; iOS also shows the letter for an emoji icon.
+- Fill the screen: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`, and pad
+  edges with `env(safe-area-inset-top)` (`-bottom`, `-left`, `-right`).
+- Your own tag of the same kind wins; `<meta name="gunk-install" content="off">` turns them all off.
+- The home screen keeps the link it was added from: a share link lasts while shared; an owner link
+  (`gunk open <item> --ttl 30d --print`, or the dashboard's phone button on the item) at most 30 days.
+- Chrome and Edge ignore manifests on sandboxed pages, so they add a shortcut rather than install the app.
+
 ## Start from a template
 
 ```sh
