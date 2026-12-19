@@ -6,6 +6,7 @@
 // hash: its URL is its identity). swBuild() fills in its version and precache list.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
@@ -14,6 +15,8 @@ const SW_FILE = "sw.js";
 // The minifier may requote the marker string with ' " or `.
 const SW_MARKER = /(["'`])__GUNK_SW_BUILD__\1/;
 const PUBLIC_DIR = join(import.meta.dirname, "public");
+/** Files for the server, not the UI: never precached by the service worker. */
+const SERVER_DIR = "glyphs/";
 
 /**
  * Replaces the marker in sw.js with `{ version, files }`: every file this build
@@ -30,7 +33,7 @@ function swBuild(): Plugin {
       if (!sw || sw.type !== "chunk") this.error(`no ${SW_FILE} chunk in the bundle`);
       const files = new Map<string, string | Uint8Array>();
       for (const [name, out] of Object.entries(bundle)) {
-        if (name === SW_FILE || name.endsWith(".map")) continue;
+        if (name === SW_FILE || name.endsWith(".map") || name.startsWith(SERVER_DIR)) continue;
         files.set(name, out.type === "chunk" ? out.code : out.source);
       }
       for (const e of readdirSync(PUBLIC_DIR, { recursive: true, withFileTypes: true })) {
@@ -46,6 +49,30 @@ function swBuild(): Plugin {
       if (sw.imports.length > 0) this.error(`${SW_FILE} imports ${sw.imports.join(", ")}; keep src/sw/ out of the app bundle`);
       if (!SW_MARKER.test(sw.code)) this.error(`${SW_FILE} lost its build marker`);
       sw.code = sw.code.replace(SW_MARKER, () => JSON.stringify({ version, files: list }));
+    },
+  };
+}
+
+/**
+ * Phosphor's regular font and its glyph names, at fixed paths for the server,
+ * which draws an item's Phosphor icon into its home-screen icon
+ * (server/src/phosphor.ts reads them from ASSETS). TrueType, not the UI's WOFF2:
+ * the server can't decompress Brotli.
+ */
+function phosphorForServer(): Plugin {
+  return {
+    name: "gunk-phosphor-for-server",
+    apply: "build",
+    generateBundle() {
+      const dir = join(createRequire(import.meta.url).resolve("@phosphor-icons/web/regular"), "..");
+      const css = readFileSync(join(dir, "style.css"), "utf8");
+      const names: Record<string, number> = {};
+      for (const [, name, hex] of css.matchAll(/\.ph\.ph-([a-z0-9-]+):before\s*\{\s*content:\s*"\\([\da-f]+)"/g)) {
+        names[name!] = parseInt(hex!, 16);
+      }
+      if (Object.keys(names).length < 1000) this.error("found too few Phosphor glyph names in style.css");
+      this.emitFile({ type: "asset", fileName: `${SERVER_DIR}phosphor-regular.ttf`, source: readFileSync(join(dir, "Phosphor.ttf")) });
+      this.emitFile({ type: "asset", fileName: `${SERVER_DIR}phosphor-regular.json`, source: JSON.stringify(names) });
     },
   };
 }
@@ -82,7 +109,7 @@ function templateText(): Plugin {
 
 export default defineConfig({
   base: BASE,
-  plugins: [templateText(), swBuild()],
+  plugins: [templateText(), phosphorForServer(), swBuild()],
   resolve: { alias: REACT_ALIASES, dedupe: ["preact"] },
   build: {
     outDir: "../server/public/_",
