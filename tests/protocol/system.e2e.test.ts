@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { Api, until, wsUrl } from "../lib/api";
 import { useServer, type Server, SECRETS } from "../lib/server";
 import { closedWithin, JsonSocket, YjsClient } from "../lib/sockets";
+import { cookieFrom, loginResponse } from "../lib/auth";
+import { importSigningKey, signCapability } from "@gunk/shared";
 
 let server: Server;
 let api: Api;
@@ -410,5 +412,74 @@ describe("CLI", () => {
     expect(await (await fetch(root + "index.html")).text()).toBe("<h1>trip</h1>");
     // The root serves it with the home-screen tags added in front (it has no <head>).
     expect(await (await fetch(root)).text()).toEndWith("><h1>trip</h1>");
+  });
+});
+
+describe("an expired private link", () => {
+  const NAV = { "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none", Accept: "text/html" };
+  let id: string;
+  let expired: string;
+
+  beforeAll(async () => {
+    const created = await api.create({ title: "Relaunch" });
+    id = created.item.id;
+    await api.putFile(id, "index.html", "<h1>Relaunch</h1>", "text/html");
+    await api.putFile(id, "games/level.html", "<h1>Level</h1>", "text/html");
+    const { item } = await api.json("GET", `/api/items/${id}?body=0&data=0`);
+    const key = await importSigningKey(SECRETS.SIGNING_KEY);
+    expired = await signCapability(key, { i: id, r: "owner", v: item.accessVersion, e: Math.floor(Date.now() / 1000) - 60, u: "usr_owner" });
+  });
+
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    fetch(server.base + path, { headers, redirect: "manual", signal: AbortSignal.timeout(15_000) });
+
+  test("a page navigation goes to the relaunch page, keeping the sub-path", async () => {
+    const r = await get(`/c/${expired}/games/level.html?x=1`, NAV);
+    expect(r.status).toBe(302);
+    expect(r.headers.get("location")).toBe(`/_/open/${id}?path=${encodeURIComponent("/games/level.html?x=1")}`);
+    expect(r.headers.get("content-security-policy")).toStartWith("sandbox");
+  });
+
+  test("fetches, frames, data and sockets keep the 403", async () => {
+    for (const [path, headers] of [
+      ["/", { "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors" }],
+      ["/", { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", Accept: "text/html" }],
+      ["/", {}],
+      ["/_data", NAV],
+      ["/_meta", {}],
+      ["/_ws", { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" }],
+    ] as const) {
+      const r = await get(`/c/${expired}${path}`, headers);
+      expect([path, r.status]).toEqual([path, 403]);
+      expect((await r.json()).error.code).toBe("forbidden");
+    }
+  });
+
+  test("a bad signature stays an error, whatever the request", async () => {
+    const forged = await signCapability(await importSigningKey("not-the-key"), { i: id, r: "owner", v: 0, e: 1, u: "usr_owner" });
+    for (const headers of [NAV, {}]) {
+      const r = await get(`/c/${forged}/`, headers);
+      expect(r.status).toBe(404);
+      expect(r.headers.get("location")).toBeNull();
+    }
+  });
+
+  test("the relaunch page: a fresh capability at the same sub-path when signed in, the web UI when not", async () => {
+    const path = `/_/open/${id}?path=${encodeURIComponent("/games/level.html?x=1")}`;
+    const ui = await get(path, NAV);
+    expect(ui.status).toBe(200);
+    expect(ui.headers.get("content-type")).toStartWith("text/html");
+
+    const login = await loginResponse(server.base, undefined, SECRETS.OWNER_PASSWORD);
+    const cookie = cookieFrom(login, "gunk_session")!;
+    const r = await get(path, { ...NAV, Cookie: cookie });
+    expect(r.status).toBe(302);
+    const to = r.headers.get("location")!;
+    expect(to).toMatch(/^\/c\/[^/]+\/games\/level\.html\?x=1$/);
+    expect(to).not.toContain(expired);
+    expect(await (await get(to)).text()).toBe("<h1>Level</h1>");
+    // Never out of the item's root.
+    const out = await get(`/_/open/${id}?path=${encodeURIComponent("/../../api/items")}`, { Cookie: cookie });
+    expect(out.headers.get("location")).toMatch(/^\/c\/[^/]+\/$/);
   });
 });
