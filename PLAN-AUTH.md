@@ -464,6 +464,13 @@ export type CapabilityPayload = {
   Bound it: **caps whose role came from team or org rules (U3–U7) expire after at most
   `LIMITS.memberCapMaxTtlMs = 24 h`**; caps from U1/U2 keep the 30-day ceiling. The web
   UI asks for 1 h and renews, as today.
+- **Relaunch** (`server/src/open.ts`, `shared/src/relaunch.ts`): a page navigation
+  (`Sec-Fetch-Dest: document`) to `/c/<cap>/<path>` whose cap is correctly signed but
+  expired or fenced is a 302 to `/_/open/<id>?path=<path>`; everything else keeps
+  the 403. `/_/open/<id>` opens the best role for the session's user (cap at most
+  30 days, members' 24 h) and 302s to the same path under it, or falls to the web UI
+  (sign-in, then the same through the API, or "can't open"). An app's manifest under
+  a cap starts there, so home-screen apps outlive their caps.
 - The cap `Caller.by` is `{ actor: "user:<u>" }`; `ItemDO` fills `name` from its
   `people` table, which `openCapability` upserts from `caller.by.name` (one write only
   when the name changed). Presence and history show real names; no `IndexDO` call.
