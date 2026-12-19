@@ -407,6 +407,8 @@ describe("CLI", () => {
     expect(files(b)).toEqual(files(a));
     const root = await api.open(copy, "read");
     expect(new Uint8Array(await (await fetch(root + "bin/all-bytes.bin")).arrayBuffer())).toEqual(bytes);
-    expect(await (await fetch(root)).text()).toBe("<h1>trip</h1>");
+    expect(await (await fetch(root + "index.html")).text()).toBe("<h1>trip</h1>");
+    // The root serves it with the home-screen tags added in front (it has no <head>).
+    expect(await (await fetch(root)).text()).toEndWith("><h1>trip</h1>");
   });
 });
