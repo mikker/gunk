@@ -531,6 +531,9 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
 .upload-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--pct, 0%); background: var(--accent-fill); border-radius: inherit; transition: width 0.2s; }
 .pane-side { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--card-border); }
 .tabs { display: flex; padding: 12px 16px 0; gap: 2px; flex: none; }
+.pane-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding-right: 8px; }
+/* Stacked under the document on narrow screens, the pane closes from its own header. */
+.btn.pane-close { display: none; margin-top: 12px; }
 .tabs button { height: var(--control); padding: 0 8px; }
 .tabs button[aria-selected="true"] { background: var(--hover); font-weight: var(--title-weight); }
 .pane-scroll { flex: 1; overflow: auto; }
@@ -545,6 +548,7 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
   .peers .avatar { display: none; }
   .peer-count { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 12px; }
   .pane-side { border-left: 0; border-top: 1px solid var(--card-border); }
+  .btn.pane-close { display: inline-flex; }
 }
 @media (max-width: 640px) {
   .item-bar { --control: 36px; padding: 0 4px 0 6px; gap: 2px; }

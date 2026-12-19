@@ -307,13 +307,16 @@ export function ItemPage({ id }: { id: string }) {
         )}
         {showSide && (
           <section class="pane-side">
-            <div class="tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
-                Preview
-              </button>
-              <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
-                Data
-              </button>
+            <div class="pane-head">
+              <div class="tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
+                  Preview
+                </button>
+                <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
+                  Data
+                </button>
+              </div>
+              <Button variant="ghost" icon="close" class="pane-close" aria-label="Hide preview" title="Hide preview" onClick={() => setSide(false)} />
             </div>
             <div class="pane-scroll">
               {session && (pane === "preview" ? <Preview key={session.id} editable={write} session={session} root={root} /> : <DataPanel sock={session.json} />)}
