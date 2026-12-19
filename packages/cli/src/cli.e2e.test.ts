@@ -214,7 +214,7 @@ test(
     await symlink("../secret/id_rsa", join(app, "leak.txt"));
     await symlink("../secret", join(app, "secretdir"));
     await symlink(".", join(app, "self"));
-    const pushed = await ok(["push", app, "--read", "--title", "E2E app", "--json"]);
+    const pushed = await ok(["push", app, "--read", "--title", "E2E app", "--icon", "rocket", "--json"]);
     expect(pushed.stderr).toContain("skipping leak.txt: symlink leads outside");
     expect(pushed.stderr).toContain("skipping secretdir: symlink leads outside");
     const appId: string = pushed.json.id;
@@ -223,7 +223,11 @@ test(
     expect(pushed.json.ownerUrl).toStartWith(`${base}/c/`);
     expect(pushed.json.viewUrl).toStartWith(`${base}/s/`);
     expect(pushed.json.editUrl).toBeNull();
-    expect(await (await get(pushed.json.viewUrl)).text()).toContain("E2E app");
+    const appPage = await (await get(pushed.json.viewUrl)).text();
+    expect(appPage).toContain("E2E app");
+    // The home-screen tags, and the icon --icon set.
+    expect(appPage).toContain(`<link rel="manifest" href="${new URL(pushed.json.viewUrl).pathname}_manifest">`);
+    expect((await ok(["get", appId, "--json"])).json.item.icon).toEqual({ kind: "phosphor", value: "rocket" });
     const js = await get(pushed.json.ownerUrl + "assets/app.js");
     expect(js.headers.get("content-type")).toStartWith("text/javascript");
     expect(await (await get(pushed.json.viewUrl + "notes/a%20b.md")).text()).toBe("# spaced");

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import type { FileEntry, OwnerItemMeta, ShareResponse } from "@gunk/shared";
+import type { DocumentIcon, FileEntry, OwnerItemMeta, ShareResponse } from "@gunk/shared";
 import { ACCESS_FLAGS, ACCESS_HELP, createAccessInput, shareAccessInput } from "../access";
 import { bool, int, oneOf, str, strs, UsageError } from "../args";
 import { type Client, filePath, itemPath } from "../client";
@@ -11,15 +11,23 @@ import { lifecycleInput, sharedWith, urlLines } from "./items";
 
 const CONCURRENCY = 4;
 
+/** `--icon`: "none" clears it, a lower-case-and-dashes name is a Phosphor icon, anything else an emoji (the server checks). */
+export function iconFlag(v: string | undefined): DocumentIcon | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === "none") return null;
+  return /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(v) ? { kind: "phosphor", value: v } : { kind: "emoji", value: v };
+}
+
 export const push: Command = {
   name: "push",
   usage:
-    "<file-or-dir> [--id <item>] [--title t] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync] [--dry-run]\n" +
+    "<file-or-dir> [--id <item>] [--title t] [--icon i] [--slug s] [--tag t]... [--ttl 7d|--pin] [--read|--write] [--sync] [--dry-run]\n" +
     "       [--team <team>] [--team-access none|read|write] [--org-access none|read|write] [--private]",
   summary: "Upload a file or a folder (an HTML app, images, …) to an item; creates one without --id",
   help:
     "Overlays by default; --sync (folders only) also deletes remote files that aren't here, and lists them.\n" +
     "--dry-run lists what would be uploaded and deleted, and changes nothing. A folder's index.html is served at the item's URL.\n" +
+    "--icon is one emoji or a Phosphor icon name (rocket, chart-bar, …), or none: the dashboard's and the home screen's.\n" +
     "Skips .git, node_modules, .DS_Store, and symlinks that lead outside the folder.\n" +
     ACCESS_HELP +
     "\nWith --id, --team/--team-access/--org-access change the item's sharing like `gunk share` (the default team isn't used).",
@@ -28,6 +36,7 @@ export const push: Command = {
     private: { type: "boolean" },
     id: { type: "string" },
     title: { type: "string" },
+    icon: { type: "string" },
     slug: { type: "string" },
     tag: { type: "strings" },
     ttl: { type: "string" },
@@ -53,6 +62,7 @@ export const push: Command = {
     const client = await ctx.client();
     const idArg = str(ctx.args, "id");
     const total = files.reduce((n, f) => n + f.size, 0);
+    const icon = iconFlag(str(ctx.args, "icon"));
 
     if (bool(ctx.args, "dry-run")) {
       const id = idArg ? itemRef(idArg) : null;
@@ -75,6 +85,7 @@ export const push: Command = {
       const patch: Record<string, unknown> = { ...lifecycleInput(ctx) };
       const title = str(ctx.args, "title");
       if (title) patch.title = title;
+      if (icon !== undefined) patch.icon = icon;
       const slug = str(ctx.args, "slug");
       if (slug) patch.slug = slug;
       const tags = strs(ctx.args, "tag");
@@ -94,6 +105,8 @@ export const push: Command = {
       const r = await client.json<ShareResponse>("POST", "/api/items", { json: input });
       id = r.item.id;
       created = true;
+      // Items are created without an icon; it's set like any other change.
+      if (icon) await client.json("PATCH", itemPath(id), { json: { icon } });
       ctx.progress(`Created ${id}`);
     }
 
