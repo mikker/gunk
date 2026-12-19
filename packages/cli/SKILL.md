@@ -66,7 +66,7 @@ indices shift under concurrent edits. Seed initial data with `gunk new --data` o
 ## Home screen
 
 An app adds to a phone's home screen as itself (Share → Add to Home Screen on its page), full screen, with the
-item's title and icon. Gunk adds what the page's `<head>` lacks: a manifest (`./_manifest`, opening the item root
+item's title and icon. Gunk adds what the page's `<head>` lacks: a manifest (`./_manifest`,
 standalone), `apple-touch-icon` (`./_icon/180`), `apple-mobile-web-app-capable`, `mobile-web-app-capable`,
 `apple-mobile-web-app-title` and a white `theme-color` (dark in dark mode too if the page declares
 `<meta name="color-scheme" content="light dark">`).
@@ -76,8 +76,10 @@ standalone), `apple-touch-icon` (`./_icon/180`), `apple-mobile-web-app-capable`,
 - Fill the screen: `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`, and pad
   edges with `env(safe-area-inset-top)` (`-bottom`, `-left`, `-right`).
 - Your own tag of the same kind wins; `<meta name="gunk-install" content="off">` turns them all off.
-- The home screen keeps the link it was added from: a share link lasts while shared; an owner link
-  (`gunk open <item> --ttl 30d --print`, or the dashboard's phone button on the item) at most 30 days.
+- Add it from `<server>/_/open/<item-id>` (the dashboard's phone button on the item): it never expires, and opens
+  the app on a fresh private link for whoever signs in with access (an iOS home-screen app keeps its own sign-in).
+  An app added from a private `/c/` link comes back through it when that link expires; one added from a share
+  link works while the item is shared.
 - Chrome and Edge ignore manifests on sandboxed pages, so they add a shortcut rather than install the app.
 
 ## Start from a template
