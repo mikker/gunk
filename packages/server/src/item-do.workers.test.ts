@@ -407,6 +407,10 @@ describe("data", () => {
     const { id, stub } = await newItem({ linkAccess: "write" });
     const meta = value(await stub.getMeta(owner));
     const edit = linkCaller(meta.editToken!.split(".")[1]!);
+    // A low cap, so a slow runner can't spread the burst across one-second windows and stay under it.
+    await inDO(stub, (instance) => {
+      Object.assign(instance.limits, { guestWritesPerSecond: 2 });
+    });
     const s = await connect(stub, id, edit, "ws");
     for (let i = 0; i < 40; i++) s.ws.send(JSON.stringify({ type: "op", id: `o${i}`, op: "set", path: "/n", value: i }));
     expect((await s.closed).code).toBe(CLOSE.rateLimited);
