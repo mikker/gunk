@@ -16,7 +16,7 @@ export const MAX_FILE_PATH_BYTES = 1024 - "items/".length - ID_LENGTH - "/files/
  * Names handled only at the item root (`<root>/_data`, …; PLAN §4.3). A file
  * path can't start with one, so a file can never shadow them.
  */
-export const RESERVED_ROOT_NAMES = ["_data", "_text", "_ws", "_yjs", "_meta"] as const;
+export const RESERVED_ROOT_NAMES = ["_data", "_text", "_ws", "_yjs", "_meta", "_manifest", "_icon"] as const;
 export type ReservedRootName = (typeof RESERVED_ROOT_NAMES)[number];
 
 export type FilePathResult = { ok: true; path: string } | { ok: false; reason: string };
@@ -26,7 +26,8 @@ export type FilePathResult = { ok: true; path: string } | { ok: false; reason: s
  *
  * Rejected: empty; NUL or other control characters; a backslash; a leading `/`;
  * empty segments (`a//b`, trailing `/`); `.` and `..` segments; a first segment
- * that is a reserved item-root name (`_data`, `_text`, `_ws`, `_yjs`, `_meta`);
+ * that is a reserved item-root name (`_data`, `_text`, `_ws`, `_yjs`, `_meta`,
+ * `_manifest`, `_icon`);
  * more than MAX_FILE_PATH_BYTES (979) UTF-8 bytes after normalization.
  */
 export function normalizeFilePath(input: string): FilePathResult {

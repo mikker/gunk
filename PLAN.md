@@ -242,7 +242,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 
 ### 4.3 Artifact routes (`/c/<cap>/…` and `/s/<token>/…`)
 - **Without a trailing slash,** the item root 301-redirects to the version with one.
-- **Reserved names at the item root:** `_data`, `_text`, `_ws`, `_yjs`, `_meta`.
+- **Reserved names at the item root:** `_data`, `_text`, `_ws`, `_yjs`, `_meta`, `_manifest`, `_icon`.
   - They are handled **only at the root**.
   - `_sdk.js` finds the root from `location.pathname` (the first two segments), so pages in subfolders work.
 - **`GET <root>/` serves `index.html` if it exists.** Otherwise it serves a small **sandboxed** page. A view link or read capability gets it read-only: the body rendered as Markdown and sanitized, plus a file list. A link or capability that can write (role `edit` or `owner`) gets a live Markdown editor instead (`server/src/doc-page.ts`): a textarea synced through `/_sdk.js` (`gunk.text`, `gunk.presence`) with a sanitized preview. The trusted CodeMirror editor isn't served here.
@@ -311,6 +311,8 @@ POST   /api/tokens | GET /api/tokens | DELETE /api/tokens/:id     (admin)
 ### 5.2 Artifact-local facade (`<root>` = `/c/<cap>` or `/s/<token>`)
 ```
 GET    <root>/_meta                 safe envelope fields + files + your role
+GET    <root>/_manifest             web app manifest: the item as a home-screen app
+GET    <root>/_icon/<size>          its icon: 180, 192, 512 or any, each also -maskable
 GET    <root>/_data[/*ptr]          JSON, ETag: "d<dataRev>"
 PUT    <root>/_data[/*ptr]          replace value; If-Match required when the target is an object or the root
 PATCH  <root>/_data[/*ptr]          RFC 7396 merge-patch (null deletes)

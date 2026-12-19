@@ -162,11 +162,17 @@ export type ArtifactTarget =
   | { kind: "text_patch" } //                    <root>/_text/patch
   | { kind: "ws" } //                            <root>/_ws   (JSON protocol)
   | { kind: "yjs" } //                           <root>/_yjs  (y-websocket)
+  | { kind: "manifest" } //                      <root>/_manifest  web app manifest (home screen)
+  | { kind: "icon"; size: AppIconSize; maskable: boolean } // <root>/_icon/<size>[-maskable]
   | { kind: "file"; path: string } //            <root>/<path>; "<dir>/" means "<dir>/index.html"
   | { kind: "bad_path"; reason: string } //      a file path normalizeFilePath rejected -> 400
   | { kind: "not_found" }; //                    e.g. <root>/_meta/x -> 404
 
 export type ArtifactTargetKind = ArtifactTarget["kind"];
+
+/** Home-screen icon sizes served at `<root>/_icon/<size>`: apple-touch-icon, manifest 192 and 512, and "any" (scalable). */
+export const APP_ICON_SIZES = [180, 192, 512, "any"] as const;
+export type AppIconSize = (typeof APP_ICON_SIZES)[number];
 
 /** Methods each artifact target accepts, besides OPTIONS (CORS preflight, always allowed). */
 export const ARTIFACT_METHODS: Record<ArtifactTargetKind, readonly HttpMethod[]> = {
@@ -177,6 +183,8 @@ export const ARTIFACT_METHODS: Record<ArtifactTargetKind, readonly HttpMethod[]>
   text_patch: ["POST"],
   ws: ["GET"],
   yjs: ["GET"],
+  manifest: ["GET", "HEAD"],
+  icon: ["GET", "HEAD"],
   file: ["GET", "HEAD"],
   bad_path: ["GET", "HEAD"],
   not_found: ["GET", "HEAD"],
@@ -459,6 +467,13 @@ export function matchArtifactTarget(rest: string[]): ArtifactTarget {
       return more.length === 0 ? { kind: "ws" } : { kind: "not_found" };
     case "_yjs":
       return more.length === 0 ? { kind: "yjs" } : { kind: "not_found" };
+    case "_manifest":
+      return more.length === 0 ? { kind: "manifest" } : { kind: "not_found" };
+    case "_icon": {
+      const m = more.length === 1 ? /^(\d+|any)(-maskable)?$/.exec(more[0]!) : null;
+      const size = m && APP_ICON_SIZES.find((s) => String(s) === m[1]);
+      return m && size ? { kind: "icon", size, maskable: m[2] !== undefined } : { kind: "not_found" };
+    }
     case "_text":
       if (more.length === 0) return { kind: "text" };
       if (more.length === 1 && more[0] === "patch") return { kind: "text_patch" };

@@ -31,6 +31,8 @@ describe("normalizeFilePath", () => {
       "_ws",
       "_yjs",
       "_meta/y",
+      "_manifest",
+      "_icon/192",
       "x".repeat(980),
       "é".repeat(490),
     ];

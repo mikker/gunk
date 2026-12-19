@@ -232,6 +232,14 @@ describe("artifacts", () => {
     expect(t("_data")).toEqual({ kind: "data", pointer: "" });
     expect(t("_data/todos/0")).toEqual({ kind: "data", pointer: "/todos/0" });
     expect(t("_meta/x")).toEqual({ kind: "not_found" });
+    expect(t("_manifest")).toEqual({ kind: "manifest" });
+    expect(t("_manifest/x")).toEqual({ kind: "not_found" });
+    expect(t("_icon/180")).toEqual({ kind: "icon", size: 180, maskable: false });
+    expect(t("_icon/512-maskable")).toEqual({ kind: "icon", size: 512, maskable: true });
+    expect(t("_icon/any")).toEqual({ kind: "icon", size: "any", maskable: false });
+    for (const bad of ["_icon", "_icon/", "_icon/64", "_icon/0192", "_icon/192.png", "_icon/192-x", "_icon/192/x"]) {
+      expect([bad, t(bad)]).toEqual([bad, { kind: "not_found" }]);
+    }
     expect(t("_text/x")).toEqual({ kind: "not_found" });
     expect(t("sub/_data")).toEqual({ kind: "file", path: "sub/_data" });
   });

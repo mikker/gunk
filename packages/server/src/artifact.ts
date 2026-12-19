@@ -56,6 +56,9 @@ export async function handleArtifact(
       return item.fetch(setItemFetchContext(c.request, { id, caller, target }));
     case "index":
       return serveIndex(c, item, id, caller);
+    case "manifest":
+    case "icon":
+      return errorResponse("not_found", "Not found.");
     case "file": {
       const access = await item.authorize(caller.grant);
       if (!access.ok) return rpcErrorResponse(access.error);

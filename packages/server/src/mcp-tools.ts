@@ -228,7 +228,7 @@ On a conflict, re-read the body with item_get and retry with a patch. Returns th
   {
     name: "item_put_file",
     title: "Upload a file to an item",
-    description: `Write a file into an item, creating or overwriting it. Give the content as UTF-8 text, or as base64 for binary files. Paths are relative, like "index.html" or "img/logo.png" (no leading "/" and no ".."). The top-level names _data, _text, _ws, _yjs and _meta are reserved.
+    description: `Write a file into an item, creating or overwriting it. Give the content as UTF-8 text, or as base64 for binary files. Paths are relative, like "index.html" or "img/logo.png" (no leading "/" and no ".."). The top-level names _data, _text, _ws, _yjs, _meta, _manifest and _icon are reserved.
 
 An item with an index.html is a small web app. Its page can read and write the item's data and body with relative URLs ("./_data", "./_text") or the SDK at /_sdk.js. The human opens it from the item's dashboard page (url), or through viewUrl once it's shared with item_share.
 
