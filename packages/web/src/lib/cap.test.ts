@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isStale, REFRESH_AHEAD_MS, refreshDelay, wsUrl } from "./cap";
+import { appUrl, isStale, REFRESH_AHEAD_MS, refreshDelay, wsUrl } from "./cap";
 
 test("refreshDelay refreshes ahead of expiry, without spinning", () => {
   const now = 1_000_000;
@@ -66,4 +66,13 @@ test("onSocketClose: refresh on 4003, when stale, or after a few failures; else 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("appUrl: the relaunched app at its sub-path, never outside the new root", () => {
+  const open = "https://gunk.test/c/eyJ9.AAAAAAAAAAAAAAAAAAAAAA/";
+  expect(appUrl(open, null)).toBe(open);
+  expect(appUrl(open, "/games/x.html?level=2")).toBe(`${open}games/x.html?level=2`);
+  expect(appUrl(open, "/../../api/items")).toBe(open);
+  expect(appUrl(open, "//evil.example/")).toBe(open);
+  expect(() => appUrl("https://gunk.test/s/x.y/", null)).toThrow();
 });

@@ -4,7 +4,7 @@
 // socket says it no longer works (onSocketClose): a share change bumps
 // accessVersion, which fences HTTP and closes the sockets with 4003.
 
-import { CLOSE, type CapabilityRole } from "@gunk/shared";
+import { CLOSE, type CapabilityRole, itemRootOf, relaunchTarget } from "@gunk/shared";
 import { ApiError, openBest } from "./api";
 import { isGoneError } from "./gone";
 
@@ -24,6 +24,13 @@ export function refreshDelay(expiresAt: number, now: number = Date.now()): numbe
 
 export function isStale(expiresAt: number, now: number = Date.now(), slackMs = 60_000): boolean {
   return expiresAt - now < slackMs;
+}
+
+/** The app URL under a fresh capability (`/open`'s url), at the sub-path a relaunch asked for (shared relaunch.ts). */
+export function appUrl(openUrl: string, subPath: string | null): string {
+  const root = itemRootOf(new URL(openUrl).pathname);
+  if (!root?.startsWith("/c/")) throw new Error("not a capability URL");
+  return new URL(relaunchTarget(root.slice("/c/".length), subPath), openUrl).href;
 }
 
 /** `http(s)://host/c/<cap>/` -> `ws(s)://host/c/<cap>/<name>` */

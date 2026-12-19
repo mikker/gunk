@@ -9,6 +9,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Offline } from "./pages/Offline";
+import { Relaunch } from "./pages/Relaunch";
 import { clearSearch, SearchEnabled } from "./lib/documentSearch";
 import { Button, toast, ConfirmHost, ToastHost } from "./ui/kit";
 
@@ -108,6 +109,7 @@ export function App() {
   else if (route.name === "dashboard") page = <Dashboard key={me?.uid} />;
   else if (route.name === "item") page = <Lazy key={`${me?.uid}:${route.id}`} page={itemPage} props={{ id: route.id }} />;
   else if (route.name === "settings") page = <Lazy page={settingsPage} props={{ section: route.section }} />;
+  else if (route.name === "open") page = <Relaunch key={`${me?.uid}:${route.id}`} id={route.id} />;
   else if (route.name === "device") page = <Lazy page={devicePage} props={{}} />;
   else page = <Missing />;
 

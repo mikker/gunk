@@ -203,11 +203,11 @@ export function isWriteRefused(e: unknown): boolean {
 }
 
 /** Opens a write capability, or a read one when the caller may only view. */
-export async function openBest(id: string): Promise<OpenResponse> {
+export async function openBest(id: string, ttl?: string): Promise<OpenResponse> {
   try {
-    return await Api.open(id, "write");
+    return await Api.open(id, "write", ttl);
   } catch (e) {
-    if (isWriteRefused(e)) return Api.open(id, "read");
+    if (isWriteRefused(e)) return Api.open(id, "read", ttl);
     throw e;
   }
 }

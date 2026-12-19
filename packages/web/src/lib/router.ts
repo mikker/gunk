@@ -1,5 +1,6 @@
 // A tiny history router for /_/*. The server falls back to /_/ for any app path.
 
+import { relaunchItem } from "@gunk/shared";
 import { hasUnsaved } from "./unsaved";
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 
@@ -104,6 +105,8 @@ export type Match =
   /** `/device?code=…`: approve a CLI login (PLAN-AUTH §2.6). */
   | { name: "device" }
   | { name: "settings"; section: string | null }
+  /** `/open/<id>?path=…`: relaunch an app whose private link stopped working (Relaunch.tsx). */
+  | { name: "open"; id: string }
   | { name: "missing" };
 
 /** Pages anyone may see, signed in or not. */
@@ -116,6 +119,8 @@ export function matchPath(path: string): Match {
   if (path === "/device" || path === "/device/") return { name: "device" };
   const s = /^\/settings(?:\/([a-z-]+))?\/?$/.exec(path);
   if (s) return { name: "settings", section: s[1] ?? null };
+  const open = relaunchItem(path);
+  if (open) return { name: "open", id: open };
   const m = /^\/items\/([^/]+)\/?$/.exec(path);
   if (m?.[1]) return { name: "item", id: decodeURIComponent(m[1]) };
   return { name: "missing" };
