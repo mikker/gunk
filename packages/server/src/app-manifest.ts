@@ -1,7 +1,12 @@
 // An item as a home-screen app: its web app manifest (`<root>/_manifest`) and
-// the head tags injected into its index.html (head-inject.ts). The manifest's
-// URLs are relative to it, so start_url and scope are the item root, with the
-// capability or link token in the path: the app opens without cookies.
+// the head tags injected into its index.html (head-inject.ts).
+//
+// From a share link, start_url and scope are the item root, with the link token
+// in the path: the app opens without cookies, while the link is shared. From a
+// private link (a capability, which expires), start_url is the relaunch page
+// `/_/open/<id>` (open.ts), which opens the app under a fresh capability, and
+// scope is the whole origin, so the relaunch, a sign-in and each new /c/ root
+// stay inside the app.
 
 import type { DocumentIcon } from "@gunk/shared";
 import { escapeHtml } from "./markdown";
@@ -37,13 +42,15 @@ export function manifestIcons(icon: DocumentIcon | undefined): ManifestIcon[] {
   ];
 }
 
-export function appManifest(s: AppSubject): Record<string, unknown> {
+/** `relaunch`: the app's relaunch path, for a manifest served under a capability. */
+export function appManifest(s: AppSubject, relaunch?: string): Record<string, unknown> {
   const name = appName(s.title);
   return {
+    ...(relaunch && { id: relaunch }),
     name,
     short_name: name,
-    start_url: "./",
-    scope: "./",
+    start_url: relaunch ?? "./",
+    scope: relaunch ? "/" : "./",
     display: "standalone",
     theme_color: LIGHT,
     background_color: LIGHT,

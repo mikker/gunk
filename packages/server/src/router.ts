@@ -9,7 +9,7 @@
 //   /install.sh, /cli/…   public CLI releases (cli-release.ts)
 //   the rest   Cache-Control: private, no-store
 
-import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, type Route, GunkError } from "@gunk/shared";
+import { errorResponse, INTERNAL_HEADER_PREFIX, matchRoute, relaunchItem, type Route, GunkError } from "@gunk/shared";
 import { handleApi } from "./api";
 import { handleArtifact } from "./artifact";
 import { serveCliFile, serveInstallScript } from "./cli-release";
@@ -25,6 +25,7 @@ import {
   withHeaders,
   withPrivateCache,
 } from "./headers";
+import { serveRelaunch } from "./open";
 import { sdkResponse } from "./sdk";
 
 export async function handle(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -84,7 +85,8 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
 }
 
 /**
- * /_/*: the built web UI from ASSETS, with the trusted CSP. A path ending in `/`
+ * /_/*: the built web UI from ASSETS, with the trusted CSP. `/_/open/<id>`
+ * (relaunching an app, open.ts) answers with a 302 when it can, else is the SPA too. A path ending in `/`
  * is its `index.html`; paths without a file extension that ASSETS doesn't have
  * fall back to /_/index.html (the SPA).
  *
@@ -99,6 +101,11 @@ async function serveUi(c: Ctx): Promise<Response> {
     return errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: "GET, HEAD" } });
   }
   const path = c.url.pathname;
+  const relaunch = relaunchItem(path.slice("/_".length));
+  if (relaunch !== null) {
+    const r = await serveRelaunch(c, relaunch);
+    if (r) return withHeaders(r, UI_HEADERS);
+  }
   let res = await fetchAsset(c, path.endsWith("/") ? path + "index.html" : path);
   const last = path.split("/").pop() ?? "";
   if (res.status === 404 && !last.includes(".")) res = await fetchAsset(c, "/_/index.html");

@@ -11,6 +11,7 @@ import {
   mintId,
   signCapability,
   signSession,
+  verifyCapability,
 } from "@gunk/shared";
 import type { Env } from "./env";
 import { ARTIFACT_HEADERS } from "./headers";
@@ -496,6 +497,139 @@ test("capabilities: expired is rejected, a forged signature is 404, a stale acce
   expect((await call(env, `/c/${cap}/_meta`)).status).toBe(200);
   await call(env, `/api/items/${item.id}/share`, { method: "POST", headers: bootstrap, body: JSON.stringify({ linkAccess: "read" }) });
   expect((await call(env, `/c/${cap}/_meta`)).status).toBe(403);
+});
+
+// ---------------------------------------------------------------------------
+// Relaunching an app from a private link that stopped working (open.ts)
+
+const NAV = { "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none", Accept: "text/html" };
+const pastCap = (id: string, v = 0) => signCapability(key, { i: id, r: "owner", v, e: Math.floor(Date.now() / 1000) - 60, u: "usr_owner" });
+
+async function sessionCookie(): Promise<string> {
+  return `gunk_session=${await signSession(key, { uid: "usr_owner", version: 0, expiresAtMs: Date.now() + 60_000 })}`;
+}
+
+test("a page navigation to an expired capability goes to the relaunch page, keeping its sub-path and query", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const cap = await pastCap(item.id);
+  const r = await call(env, `/c/${cap}/`, { headers: NAV, redirect: "manual" });
+  expect(r.status).toBe(302);
+  expect(r.headers.get("Location")).toBe(`/_/open/${item.id}`);
+  expectArtifactHeaders(r);
+  const deep = await call(env, `/c/${cap}/games/level%201.html?x=1&y=2`, { headers: NAV });
+  expect(deep.headers.get("Location")).toBe(`/_/open/${item.id}?path=${encodeURIComponent("/games/level%201.html?x=1&y=2")}`);
+  // Without Fetch Metadata, a GET that accepts HTML counts as a page load.
+  const old = await call(env, `/c/${cap}/`, { headers: { Accept: "text/html,*/*" } });
+  expect(old.status).toBe(302);
+});
+
+test("everything but a page navigation keeps the expired capability's 403", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const cap = await pastCap(item.id);
+  const cases: [string, Record<string, string>, RequestInit?][] = [
+    ["/", { "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", Accept: "text/html" }], // fetch()
+    ["/", { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate", Accept: "text/html" }], // a frame (dashboard preview)
+    ["/", {}], // no Accept: a script or CLI
+    ["/app.js", { "Sec-Fetch-Dest": "script" }],
+    ["/_data", NAV],
+    ["/_meta", NAV],
+    ["/_manifest", NAV],
+    ["/_icon/180", NAV],
+    ["/_ws", { ...NAV, Upgrade: "websocket" }],
+    ["/", NAV, { method: "HEAD" }],
+    ["/_data", NAV, { method: "POST", body: "{}" }],
+  ];
+  for (const [sub, headers, init] of cases) {
+    const r = await call(env, `/c/${cap}${sub}`, { ...init, headers });
+    expect([sub, r.status]).toEqual([sub, 403]);
+    expect(r.headers.get("Location")).toBeNull();
+  }
+});
+
+test("a forged or malformed capability never relaunches", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const forged = await signCapability(await importSigningKey("other"), { i: item.id, r: "owner", v: 0, e: 1, u: "usr_owner" });
+  expect((await call(env, `/c/${forged}/`, { headers: NAV })).status).toBe(404);
+  const cap = await pastCap(item.id);
+  const tampered = cap.slice(0, -2) + (cap.endsWith("AA") ? "BB" : "AA");
+  expect((await call(env, `/c/${tampered}/`, { headers: NAV })).status).toBe(404);
+  expect((await call(env, `/c/not-a-cap/`, { headers: NAV })).status).toBe(404);
+});
+
+test("a capability fenced by an access change relaunches on navigation too", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const cap = await signCapability(key, { i: item.id, r: "owner", v: 0, e: 4e9, u: "usr_owner" });
+  await call(env, `/api/items/${item.id}/share`, { method: "POST", headers: bootstrap, body: JSON.stringify({ linkAccess: "read" }) });
+  const r = await call(env, `/c/${cap}/a.html`, { headers: NAV });
+  expect([r.status, r.headers.get("Location")]).toEqual([302, `/_/open/${item.id}?path=%2Fa.html`]);
+  expect((await call(env, `/c/${cap}/a.html`)).status).toBe(403);
+});
+
+test("/_/open/<id> with a session: one 302 to the same sub-path under a fresh 30-day capability", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const cookie = await sessionCookie();
+  // Cross-site too: an OAuth return, or a home-screen launch, carries no same-origin proof.
+  for (const site of ["none", "same-origin", "cross-site"]) {
+    const r = await call(env, `/_/open/${item.id}?path=${encodeURIComponent("/games/x.html?level=2")}`, {
+      headers: { ...NAV, "Sec-Fetch-Site": site, Cookie: cookie },
+    });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(r.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    const m = /^\/c\/([^/]+)\/games\/x\.html\?level=2$/.exec(r.headers.get("Location")!);
+    expect(m).not.toBeNull();
+    const v = await verifyCapability(key, m![1]!);
+    expect(v.ok && v.payload).toMatchObject({ i: item.id, r: "owner", u: "usr_owner" });
+    const days = v.ok ? (v.payload.e * 1000 - Date.now()) / 86_400_000 : 0;
+    expect(days).toBeGreaterThan(29.9);
+    expect((await call(env, r.headers.get("Location")!.replace(/games.*/, "_meta"))).status).toBe(200);
+  }
+});
+
+test("/_/open/<id> never leaves the item's root", async () => {
+  const { env } = makeEnv();
+  const { item } = await createItem(env);
+  const cookie = await sessionCookie();
+  for (const path of ["/../../api/items", "//evil.example/", "https://evil.example/", "/%2e%2e/%2e%2e/_/settings", "/\\evil.example"]) {
+    const r = await call(env, `/_/open/${item.id}?path=${encodeURIComponent(path)}`, { headers: { Cookie: cookie } });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("Location")).toMatch(/^\/c\/[^/]+\/$/);
+  }
+});
+
+test("/_/open/<id> is the web UI without a session, for a forged ID, or for someone without access", async () => {
+  const { env, named } = makeEnv();
+  const { item } = await createItem(env);
+  const ui = async (path: string, headers: Record<string, string> = {}) => {
+    const r = await call(env, path, { headers });
+    return [r.status, r.headers.get("Location"), await r.text()];
+  };
+  expect(await ui(`/_/open/${item.id}`)).toEqual([200, null, "ui"]);
+  const before = named.length;
+  const cookie = await sessionCookie();
+  const forged = (await mintId(await importSigningKey("other"))).slice(0, 26) + "AAAAAA";
+  expect(await ui(`/_/open/${forged}`, { Cookie: cookie })).toEqual([200, null, "ui"]);
+  expect(named.length).toBe(before); // a forged ID touches no DO
+  // A stale session cookie, or a deleted item: the UI says what's wrong.
+  expect(await ui(`/_/open/${item.id}`, { Cookie: "gunk_session=x.y" })).toEqual([200, null, "ui"]);
+  await call(env, `/api/items/${item.id}`, { method: "DELETE", headers: bootstrap });
+  expect(await ui(`/_/open/${item.id}`, { Cookie: cookie })).toEqual([200, null, "ui"]);
+});
+
+test("a manifest under a capability starts at the relaunch page; under a share link, at the root", async () => {
+  const { env } = makeEnv();
+  const { item, viewUrl } = await createItem(env, { linkAccess: "read" });
+  const cap = await signCapability(key, { i: item.id, r: "owner", v: 1, e: 4e9, u: "usr_owner" });
+  const m = await (await call(env, `/c/${cap}/_manifest`)).json();
+  expect(m).toMatchObject({ id: `/_/open/${item.id}`, start_url: `/_/open/${item.id}`, scope: "/" });
+  const l = (await (await call(env, `${new URL(viewUrl!).pathname}_manifest`)).json()) as Record<string, unknown>;
+  expect(l).toMatchObject({ start_url: "./", scope: "./" });
+  expect(l.id).toBeUndefined();
 });
 
 test("link tokens: ItemDO decides; guests are attributed guest:<hash>", async () => {

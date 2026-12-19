@@ -22,6 +22,11 @@ test("the manifest opens the item root, standalone, with PNG icons", () => {
   expect(appManifest({ title: "" }).name).toBe("Untitled");
 });
 
+test("under a capability, the manifest starts at the relaunch page, scoped to the origin", () => {
+  expect(appManifest({ title: "G" }, "/_/open/ID")).toMatchObject({ id: "/_/open/ID", start_url: "/_/open/ID", scope: "/" });
+  expect(appManifest({ title: "G" })).not.toHaveProperty("id");
+});
+
 test("emoji and picture icons are SVGs", () => {
   for (const icon of [{ kind: "emoji" as const, value: "🍕" }, { kind: "image" as const, value: "data:image/webp;base64,AAAA" }]) {
     const icons = appManifest({ title: "x", icon }).icons as { src: string; type: string; purpose: string }[];

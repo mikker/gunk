@@ -187,6 +187,21 @@ export async function sessionUserId(c: Ctx): Promise<string | null> {
   return (await sessionRecord(c, s.u, s.v))?.user.id ?? null;
 }
 
+/**
+ * The session cookie's user as a principal, without the same-origin checks: only
+ * for the app relaunch (`GET /_/open/<id>`, open.ts), a top-level navigation
+ * that hands the signed-in user a capability in their own address bar and
+ * nothing to the page that sent them there. null without a valid, current session.
+ */
+export async function sessionAuthed(c: Ctx): Promise<Authed | null> {
+  const s = await readSession(c.request, await c.key());
+  if (!s) return null;
+  const record = await sessionRecord(c, s.u, s.v);
+  if (!record) return null;
+  const p = principalFrom(record, "admin", "session");
+  return { p, by: named(attribution(userActor(record.user.id), c.request, "web"), p.name) };
+}
+
 /** authenticate(), or null instead of a 401. Cross-site cookie use still throws. */
 export async function maybeAuthenticate(c: Ctx): Promise<Authed | null> {
   try {

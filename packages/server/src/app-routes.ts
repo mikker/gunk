@@ -36,8 +36,9 @@ export async function serveAppIndex(c: Ctx, id: string, meta: PublicItemMeta, ro
   return new Response(isHead(c) ? null : body, { headers: { "Content-Type": type } });
 }
 
-export function serveManifest(c: Ctx, meta: PublicItemMeta): Response {
-  return new Response(isHead(c) ? null : JSON.stringify(appManifest(meta)), {
+/** `relaunch`: under a capability, the item's relaunch path (app-manifest.ts). */
+export function serveManifest(c: Ctx, meta: PublicItemMeta, relaunch?: string): Response {
+  return new Response(isHead(c) ? null : JSON.stringify(appManifest(meta, relaunch)), {
     headers: { "Content-Type": "application/manifest+json; charset=utf-8" },
   });
 }

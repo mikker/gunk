@@ -75,7 +75,8 @@ describe("an app as a home-screen app", () => {
     expectSandbox(m, "manifest");
     expect(m.headers.get("Content-Type")).toBe("application/manifest+json; charset=utf-8");
     const manifest = (await m.json()) as { name: string; start_url: string; scope: string; display: string; icons: { src: string; sizes: string }[] };
-    expect(manifest).toMatchObject({ name: "Groceries", start_url: "./", scope: "./", display: "standalone" });
+    // A capability expires: the app starts at its relaunch page, which mints a fresh one (open.ts).
+    expect(manifest).toMatchObject({ name: "Groceries", start_url: `/_/open/${item.id}`, scope: "/", display: "standalone" });
 
     for (const icon of manifest.icons) {
       const r = await call(new URL(icon.src, `${ORIGIN}${cap}/_manifest`).pathname);

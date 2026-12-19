@@ -21,6 +21,7 @@ import {
   GunkError,
   verifyCapability,
   verifyId,
+  relaunchPath,
 } from "@gunk/shared";
 import { attribution, guestActor } from "./auth";
 import { type Ctx, itemStub } from "./context";
@@ -29,11 +30,34 @@ import { artifactPreflight } from "./headers";
 import { fileItem, renderDocEditorPage } from "./doc-page";
 import { escapeHtml, renderMarkdown } from "./markdown";
 import { serveAppIndex, serveIcon, serveManifest } from "./app-routes";
+import { isDocumentNavigation, relaunchRedirect } from "./open";
 
-export async function handleArtifact(
-  c: Ctx,
-  route: { auth: ArtifactAuth; root: string; target: ArtifactTarget },
-): Promise<Response> {
+type ArtifactRoute = { auth: ArtifactAuth; root: string; target: ArtifactTarget };
+
+/**
+ * A page of an app opened from a private link that stopped working (expired, or
+ * fenced by an access change: both 403) goes to the relaunch page (open.ts) when
+ * the browser navigates to it; every other request keeps the 403.
+ */
+export async function handleArtifact(c: Ctx, route: ArtifactRoute): Promise<Response> {
+  const { auth, target } = route;
+  const relaunchable = auth.kind === "cap" && (target.kind === "index" || target.kind === "file") && isDocumentNavigation(c.request);
+  if (!relaunchable) return serveArtifact(c, route);
+  let refused: Response;
+  try {
+    refused = await serveArtifact(c, route);
+    if (refused.status !== 403) return refused;
+  } catch (e) {
+    if (!(e instanceof GunkError && e.code === "forbidden")) throw e;
+    refused = errorResponse(e.code, e.message);
+  }
+  const sub = c.url.pathname.slice(route.root.length) + c.url.search;
+  return (await relaunchRedirect(c, auth.cap, sub)) ?? refused;
+}
+
+const EXPIRED = "This link expired. Open the item again from Gunk.";
+
+async function serveArtifact(c: Ctx, route: ArtifactRoute): Promise<Response> {
   const method = c.request.method.toUpperCase();
   if (method === "OPTIONS") return artifactPreflight();
   const { target } = route;
@@ -61,7 +85,8 @@ export async function handleArtifact(
     case "icon": {
       const meta = await item.getPublicMeta(caller);
       if (!meta.ok) return rpcErrorResponse(meta.error);
-      return target.kind === "manifest" ? serveManifest(c, meta.value) : serveIcon(c, meta.value, target);
+      if (target.kind === "icon") return serveIcon(c, meta.value, target);
+      return serveManifest(c, meta.value, route.auth.kind === "cap" ? relaunchPath(id) : undefined);
     }
     case "file": {
       const access = await item.authorize(caller.grant);
@@ -81,7 +106,7 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
   if (auth.kind === "cap") {
     const v = await verifyCapability(await c.key(), auth.cap);
     if (!v.ok) {
-      if (v.reason === "expired") throw new GunkError("forbidden", "This link expired. Open the item again from Gunk.");
+      if (v.reason === "expired") throw new GunkError("forbidden", EXPIRED);
       throw new GunkError("not_found", "Not found.");
     }
     const { i: id, r: role, v: accessVersion, u: uid, e } = v.payload;

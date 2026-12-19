@@ -28,7 +28,6 @@
 import {
   type ApiRoute,
   type Caller,
-  capMaxTtlMs,
   capRoot,
   type CapabilityRole,
   type CreateItemInput,
@@ -43,7 +42,6 @@ import {
   mintId,
   rpcErrorResponse,
   type ShareTokens,
-  signCapability,
   GunkError,
   verifyId,
   setItemFetchContext,
@@ -72,6 +70,7 @@ import {
 import { type Ctx, indexStub, itemStub, json, readJsonObject, unwrap } from "./context";
 import { deleteFile, putFile } from "./files";
 import { withPrivateCache } from "./headers";
+import { mintCapability } from "./open";
 import { expiresAtField, oneOf, optionalOneOf, parseLinkAccess, parseMemberAccess, parseTtlField, teamRefField } from "./fields";
 import { maxJsonBodyBytes } from "./limits";
 import { githubCallback, githubStart } from "./oauth";
@@ -390,12 +389,8 @@ async function openItem(c: Ctx, id: string, caller: Caller, a: Authed): Promise<
   if (p.uid === null) throw new GunkError("forbidden", "a team token can't open capabilities");
   const item = itemStub(c.env, id);
   const opened = unwrap(await item.openCapability(caller, role));
-  // A cap whose role came from team or org access lives at most memberCapMaxTtlMs (PLAN-AUTH §3.3):
-  // membership changes don't fence caps. Only the owner's and admins' may live longer.
-  const ttlMs = Math.min(asked, capMaxTtlMs(opened.rule));
-  const e = Math.floor((Date.now() + ttlMs) / 1000);
-  const cap = await signCapability(await c.key(), { i: id, r: opened.role, v: opened.accessVersion, e, u: p.uid });
-  return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(e * 1000).toISOString(), role });
+  const { cap, expiresAt } = await mintCapability(c, id, p.uid, opened, asked);
+  return json({ url: `${c.origin}${capRoot(cap)}/`, expiresAt: new Date(expiresAt).toISOString(), role });
 }
 
 /** Data/text routes share ItemDO's artifact-facade semantics (§5.1). */
