@@ -750,6 +750,9 @@ body {
 .segmented button.on:disabled:hover { background: var(--hover); color: var(--text); }
 .select select:disabled { opacity: 0.6; cursor: default; }
 .share-section { display: flex; flex-direction: column; gap: 10px; }
+.install h3 { margin: 0; font-size: 13px; font-weight: var(--title-weight); color: var(--text); }
+.install-actions { display: flex; gap: 6px; }
+.install-actions .is-disabled { opacity: .5; pointer-events: none; }
 .share-section + .share-section { padding-top: 12px; border-top: 1px solid var(--border); }
 .share-section h3 { margin: 0; font-size: 13px; font-weight: var(--title-weight); color: var(--text); }
 .share-row { display: flex; align-items: center; gap: 10px; }

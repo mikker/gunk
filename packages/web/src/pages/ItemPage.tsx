@@ -25,6 +25,7 @@ import { Preview } from "../item/Preview";
 import { type BodyStatus, ItemSession } from "../item/session";
 import type { UploadProgress } from "../item/uploads";
 import { SharePanel } from "../item/SharePopover";
+import { InstallPanel } from "../item/InstallPanel";
 import { Icon, Logo } from "../ui/icons";
 import { Button, Menu, toastError } from "../ui/kit";
 import { Popover } from "../ui/Popover";
@@ -32,7 +33,7 @@ import { Missing } from "./Missing";
 
 type Pane = "preview" | "data";
 type Drawer = "files" | "history" | null;
-type Pop = "share" | "details" | null;
+type Pop = "share" | "details" | "install" | null;
 type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
 // Any file can be an app dependency. The manifest comes in path order;
@@ -250,6 +251,16 @@ export function ItemPage({ id }: { id: string }) {
               </Button>
             ))}
             <Menu label="More actions" triggerClass="bar-overflow" items={secondary} />
+            {meta.hasIndexHtml && (
+              <Popover
+                open={pop === "install"}
+                onOpenChange={(o) => setPop(o ? "install" : null)}
+                class="install-pop"
+                trigger={<Button variant="ghost" icon="phone" title="Add to Home Screen" aria-label="Add to Home Screen" />}
+              >
+                <InstallPanel meta={meta} write={write} />
+              </Popover>
+            )}
             {meta.hasIndexHtml && root && (
               <a class="btn btn-ghost open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app in new tab">
                 <Icon name="external" />

@@ -165,7 +165,9 @@ export const Api = {
   patch: (id: string, patch: MetaPatch) => api<ItemMetaResponse>(item(id), { method: "PATCH", json: patch }),
   remove: (id: string) => api<{ deletingAt: string }>(item(id), { method: "DELETE" }),
   share: (id: string, change: ShareInput) => api<ShareResponse>(`${item(id)}/share`, { method: "POST", json: change }),
-  open: (id: string, role: CapabilityRole = "write") => api<OpenResponse>(`${item(id)}/open`, { method: "POST", json: { role } }),
+  /** `ttl` like "30d"; the server caps it (an hour if left out). */
+  open: (id: string, role: CapabilityRole = "write", ttl?: string) =>
+    api<OpenResponse>(`${item(id)}/open`, { method: "POST", json: ttl ? { role, ttl } : { role } }),
   history: (id: string) => api<HistoryEntry[]>(`${item(id)}/history`),
   restore: (id: string, historyId: string) =>
     api<{ textRev: number; dataRev: number }>(`${item(id)}/restore`, { method: "POST", json: { historyId } }),

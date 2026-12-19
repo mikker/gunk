@@ -5,7 +5,7 @@
 // doesn't offer to install these: the last test pins that, so we notice if it changes.
 
 import { expect, test, type Page } from "@playwright/test";
-import { api } from "./env";
+import { api, base, logIn } from "./env";
 
 const INDEX = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -119,4 +119,23 @@ test("the page's own manifest wins", async ({ page }) => {
   await page.goto(`${root}/`);
   expect(await page.locator('link[rel="manifest"]').evaluateAll((ls) => ls.map((l) => l.getAttribute("href")))).toEqual(["./app.webmanifest"]);
   expect(await page.locator('link[rel="apple-touch-icon"]').count()).toBe(1);
+});
+
+test("the item page's Add to Home Screen opens the app on a 30-day link, or the share link", async ({ page, context }) => {
+  await logIn(context);
+  await page.goto(`${base()}/_/items/${id}`);
+  await page.getByRole("button", { name: "Add to Home Screen" }).click();
+  const open = page.locator(".install").getByRole("link", { name: "Open app" });
+  await expect(page.getByText(/^Works until /)).toBeVisible();
+  const href = (await open.getAttribute("href"))!;
+  expect(href).toMatch(new RegExp(`^${base()}/c/[^/]+/$`));
+  expect(await open.getAttribute("target")).toBe("_blank");
+  // The capability inside lives about 30 days.
+  const payload = JSON.parse(Buffer.from(href.split("/c/")[1]!.split(".")[0]!, "base64url").toString());
+  expect(payload.e * 1000 - Date.now()).toBeGreaterThan(29 * 86_400_000);
+
+  // The item is shared (beforeAll): the share link is one click away.
+  await page.getByRole("radio", { name: "Share link" }).click();
+  await expect(open).toHaveAttribute("href", `${roots.link}/`);
+  await expect(page.getByText("Works while the link is shared.")).toBeVisible();
 });

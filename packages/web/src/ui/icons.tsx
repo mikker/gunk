@@ -95,6 +95,12 @@ const paths: Record<string, JSX.Element> = {
       <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
     </>
   ),
+  phone: (
+    <>
+      <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+      <path d="M10.5 18.5h3" />
+    </>
+  ),
   app: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />
