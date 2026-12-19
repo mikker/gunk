@@ -28,6 +28,7 @@ import { serveObject } from "./files";
 import { artifactPreflight } from "./headers";
 import { fileItem, renderDocEditorPage } from "./doc-page";
 import { escapeHtml, renderMarkdown } from "./markdown";
+import { serveAppIndex, serveIcon, serveManifest } from "./app-routes";
 
 export async function handleArtifact(
   c: Ctx,
@@ -55,10 +56,13 @@ export async function handleArtifact(
     case "yjs":
       return item.fetch(setItemFetchContext(c.request, { id, caller, target }));
     case "index":
-      return serveIndex(c, item, id, caller);
+      return serveIndex(c, item, id, caller, route.root);
     case "manifest":
-    case "icon":
-      return errorResponse("not_found", "Not found.");
+    case "icon": {
+      const meta = await item.getPublicMeta(caller);
+      if (!meta.ok) return rpcErrorResponse(meta.error);
+      return target.kind === "manifest" ? serveManifest(c, meta.value) : serveIcon(c, meta.value, target);
+    }
     case "file": {
       const access = await item.authorize(caller.grant);
       if (!access.ok) return rpcErrorResponse(access.error);
@@ -89,19 +93,18 @@ export async function artifactCaller(c: Ctx, auth: ArtifactAuth): Promise<{ id: 
   return { id: auth.id, caller: { grant: { kind: "link", secret: auth.secret }, by: attribution(actor, c.request) } };
 }
 
-async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller): Promise<Response> {
-  const access = await item.authorize(caller.grant);
-  if (!access.ok) return rpcErrorResponse(access.error);
-  if (access.value.hasIndexHtml) {
-    const res = await serveObject(c.env.FILES, filesKey(id, "index.html"), c.request, "index.html");
+async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller, root: string): Promise<Response> {
+  const meta = await item.getPublicMeta(caller);
+  if (!meta.ok) return rpcErrorResponse(meta.error);
+  if (meta.value.hasIndexHtml) {
+    const res = await serveAppIndex(c, id, meta.value, root);
     if (res) return res;
   }
-  const [meta, text] = await Promise.all([item.getPublicMeta(caller), item.getText(caller)]);
-  if (!meta.ok) return rpcErrorResponse(meta.error);
+  const text = await item.getText(caller);
   if (!text.ok) return rpcErrorResponse(text.error);
   // A link or capability that can write gets the live editor; a view link the static page.
   const html =
-    access.value.role === "view" ? renderIndexPage(meta.value, text.value.text) : renderDocEditorPage(meta.value, text.value.text);
+    meta.value.role === "view" ? renderIndexPage(meta.value, text.value.text) : renderDocEditorPage(meta.value, text.value.text);
   return new Response(c.request.method.toUpperCase() === "HEAD" ? null : html, {
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });

@@ -87,8 +87,18 @@ export function withHeaders(res: Response, headers: Readonly<Record<string, stri
   return out;
 }
 
+/**
+ * Revalidate-every-time caching an artifact response may keep instead of
+ * no-store (the home-screen icons, app-routes.ts): still private, still never
+ * reused without asking.
+ */
+export const ARTIFACT_REVALIDATE = "private, no-cache";
+
 /** Applies the artifact sandbox set. Use on every response under /c and /s. */
 export function withArtifactHeaders(res: Response): Response {
+  if ((res.ok || res.status === 304) && res.headers.get("Cache-Control") === ARTIFACT_REVALIDATE) {
+    return withHeaders(res, { ...ARTIFACT_HEADERS, "Cache-Control": ARTIFACT_REVALIDATE });
+  }
   return withHeaders(res, ARTIFACT_HEADERS);
 }
 
