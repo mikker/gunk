@@ -658,6 +658,7 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
   padding: 20px;
   width: min(420px, calc(100vw - 32px));
 }
+.draft-recovery { width: 100%; margin-top: 12px; padding: 8px; background: var(--field); border: 1px solid var(--border); border-radius: var(--radius); }
 .dialog h2 { font-size: 16px; line-height: 22px; }
 .dialog p { margin: 8px 0 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }

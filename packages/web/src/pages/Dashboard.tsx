@@ -123,7 +123,7 @@ export function Dashboard() {
   const newIn = (): Partial<CreateInput> => (team ? { teamId: team, teamAccess: "write" } : {});
 
   const starting = useRef<ReturnType<typeof beginTitle> | null>(null);
-  useLayoutEffect(() => () => starting.current?.field.remove(), []);
+  useLayoutEffect(() => () => starting.current?.recover(), []);
 
   const newNote = async () => {
     if (creating) return;
@@ -140,9 +140,9 @@ export function Dashboard() {
       passTitle(item.id, draft);
       navigate(`/items/${item.id}?new`);
       // Blocked navigation, login redirect or chunk failure: nobody claimed it.
-      queueMicrotask(() => takeTitle(item.id)?.field.remove());
+      queueMicrotask(() => takeTitle(item.id)?.recover());
     } catch (e) {
-      draft.field.remove();
+      draft.recover();
       toastError(e);
     } finally {
       setCreating(false);

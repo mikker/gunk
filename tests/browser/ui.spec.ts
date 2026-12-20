@@ -1,7 +1,7 @@
 // A smoke test of the trusted web UI at /_/: log in through the form, create a
 // note, type its title and body, and see both arrive through the REST API.
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { SECRETS } from "../lib/server";
 import { api, base, fromPreview, logIn } from "./env";
 
@@ -63,7 +63,18 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
 });
 
 test.describe("New note on touch screens", () => {
-  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  // Route the real requests deterministically, before a service worker can claim the page.
+  test.use({ serviceWorkers: "block", hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  async function holdPost(page: Page, url: string) {
+    let release!: (abort?: boolean) => void;
+    const pending = new Promise<boolean | undefined>((resolve) => { release = resolve; });
+    await page.route(url, async (route) => {
+      if (route.request().method() === "POST" && await pending) return route.abort();
+      await route.continue();
+    });
+    return release;
+  }
 
   test("focuses inside the tap and keeps early typing through navigation", async ({ page, context }) => {
     await logIn(context);
@@ -75,12 +86,7 @@ test.describe("New note on touch screens", () => {
         el.dataset.tapFocus = document.activeElement?.tagName;
       });
     });
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    await page.route("**/api/items", async (route) => {
-      if (route.request().method() === "POST") await pending;
-      await route.continue();
-    });
+    const release = await holdPost(page, "**/api/items");
     await button.tap();
     await expect(button).toHaveAttribute("data-tap-focus", "TEXTAREA");
     await page.keyboard.type("Early text");
@@ -101,20 +107,90 @@ test.describe("New note on touch screens", () => {
   test("Enter before creation finishes separates the title and body", async ({ page, context }) => {
     await logIn(context);
     await page.goto(base() + "/_/");
-    await page.route("**/api/items", async (route) => {
-      if (route.request().method() === "POST") {
-        await page.keyboard.type("Early title");
-        await page.keyboard.press("Enter");
-        await page.keyboard.type("Early body");
-      }
-      await route.continue();
-    });
+    const release = await holdPost(page, "**/api/items");
     await page.getByRole("button", { name: "New note" }).first().tap();
+    await page.keyboard.type("Early title");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Early body");
+    release();
     await expect(page.locator(".cm-content")).toBeFocused();
     const id = new URL(page.url()).pathname.split("/").pop()!;
     await expect.poll(() => api().text(id)).toBe("Early body");
     await expect.poll(async () => (await api().json<{ item: { title: string } }>("GET", `/api/items/${id}`)).item.title)
       .toBe("Early title");
+  });
+
+  test("blur during creation keeps the body without refocusing the editor", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    const release = await holdPost(page, "**/api/items");
+    await page.getByRole("button", { name: "New note" }).first().tap();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Before blur");
+    await page.getByLabel("Body", { exact: true }).blur();
+    release();
+    const editor = page.locator(".cm-content");
+    await expect(editor).toHaveText("Before blur");
+    await expect(editor).not.toBeFocused();
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    await expect.poll(() => api().text(id)).toBe("Before blur");
+  });
+
+  test("Back waits for a blurred body to reach the editor", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    const release = await holdPost(page, "**/api/items/*/open");
+    await page.getByRole("button", { name: "New note" }).first().tap();
+    await expect(page.locator("textarea.doc-title")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Still here");
+    await page.getByLabel("Body", { exact: true }).blur();
+    const url = page.url();
+    await page.evaluate(() => history.back());
+    await expect(page.getByText("Wait for your edits to sync before leaving.")).toBeVisible();
+    await expect(page).toHaveURL(url);
+    release();
+    const id = new URL(url).pathname.split("/").pop()!;
+    await expect.poll(() => api().text(id)).toBe("Still here");
+    await expect(page.locator(".cm-content")).not.toBeFocused();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(base() + "/_/");
+  });
+
+  test("session failure leaves the buffered body available to copy", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    const release = await holdPost(page, "**/api/items/*/open");
+    await page.getByRole("button", { name: "New note" }).first().tap();
+    await expect(page.locator("textarea.doc-title")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Remember the blue notebook");
+    release(true);
+    await expect(page.getByLabel("Unsaved text")).toHaveValue("Remember the blue notebook");
+    const dir = process.env.GUNK_E2E_SHOTS;
+    if (dir) await page.screenshot({ path: `${dir}/note-recovery.png` });
+    await page.getByRole("button", { name: "Copy text" }).click();
+    await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(base() + "/_/");
+  });
+
+  test("Back on the dashboard protects early typing even if creation fails", async ({ page, context }) => {
+    await logIn(context);
+    const { item } = await api().create({ title: "Previous note" });
+    await page.goto(`${base()}/_/items/${item.id}`);
+    await page.getByRole("link", { name: "Gunk" }).click();
+    const release = await holdPost(page, "**/api/items");
+    await page.getByRole("button", { name: "New note" }).first().tap();
+    await page.keyboard.type("Early draft");
+    await page.evaluate(() => history.back());
+    await expect(page.getByText("Wait for your edits to sync before leaving.")).toBeVisible();
+    await expect(page).toHaveURL(base() + "/_/");
+    release(true);
+    await expect(page.getByLabel("Unsaved text")).toHaveValue("Early draft");
+    await page.getByRole("button", { name: "Discard" }).click();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(`${base()}/_/items/${item.id}`);
   });
 
   test("failed creation drops focus and allows a clean retry", async ({ page, context }) => {

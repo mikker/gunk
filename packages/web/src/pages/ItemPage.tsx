@@ -8,7 +8,8 @@ import { canEditMeta } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
-import { beginBody, takeTitle, type DraftTitle } from "../lib/newNote";
+import { beginBody, takeTitle, type NoteDraft } from "../lib/newNote";
+import { recoverText } from "../ui/DraftRecovery";
 import { takeJumpOpen } from "../lib/jumpOpen";
 import { useMe } from "../lib/me";
 import { Jump } from "../ui/Jump";
@@ -87,21 +88,21 @@ export function ItemPage({ id }: { id: string }) {
     setSideOpen(open);
     writeSide(open);
   };
-  const focusBody = useRef<((text?: string) => void) | null>(null);
-  const pendingBody = useRef<HTMLTextAreaElement | null>(null);
+  const focusBody = useRef<((text?: string, focus?: boolean) => boolean) | null>(null);
+  const pendingBody = useRef<NoteDraft | null>(null);
   const sessionFailed = useRef(false);
   useLayoutEffect(() => () => {
-    draft?.field.remove();
-    pendingBody.current?.remove();
+    draft?.recover();
+    pendingBody.current?.recover();
   }, []);
-  const moveToBody = (title: HTMLTextAreaElement, field?: HTMLTextAreaElement) => {
+  const moveToBody = (title: HTMLTextAreaElement, early?: NoteDraft) => {
     if (focusBody.current) focusBody.current();
     else if (fresh && !sessionFailed.current) {
-      pendingBody.current?.remove();
-      pendingBody.current = field ?? beginBody();
+      // A second Enter after refocusing the title must reuse the same buffer.
+      if (pendingBody.current) pendingBody.current.field.focus();
+      else pendingBody.current = early ?? beginBody();
     } else {
-      // No editor to take focus. Blur still commits the title.
-      field?.remove();
+      early?.recover();
       title.blur();
     }
   };
@@ -113,7 +114,7 @@ export function ItemPage({ id }: { id: string }) {
     Api.get(id)
       .then((r) => setSnap({ meta: r.item, access: r.access, files: r.files }))
       .catch((e) => {
-        draft?.field.remove();
+        if (!snap) draft?.recover();
         if (isGoneError(e)) setMissing(true);
         // A 401 is the app's to handle (login, or the session-expired banner).
         else if (!(e instanceof ApiError && e.status === 401)) toastError(e);
@@ -138,8 +139,7 @@ export function ItemPage({ id }: { id: string }) {
         if (isGoneError(e)) setMissing(true);
         else toastError(e);
         sessionFailed.current = true;
-        pendingBody.current?.remove();
-        draft?.field.remove();
+        pendingBody.current?.recover();
       });
     if (me) warmSearch(me);
     return () => {
@@ -150,8 +150,8 @@ export function ItemPage({ id }: { id: string }) {
 
   useEffect(() => {
     if (missing) {
-      draft?.field.remove();
-      pendingBody.current?.remove();
+      draft?.recover();
+      pendingBody.current?.recover();
       session?.destroy();
       clearSearch();
     }
@@ -320,9 +320,10 @@ export function ItemPage({ id }: { id: string }) {
                 onProgress={setUploading}
                 onFocusReady={(focus) => {
                   focusBody.current = focus;
-                  const field = pendingBody.current;
-                  if (focus && field && field === document.activeElement) focus(field.value);
-                  field?.remove();
+                  const body = pendingBody.current;
+                  if (!focus || !body) return;
+                  if (focus(body.field.value, body.field === document.activeElement)) body.finish();
+                  else body.recover();
                   pendingBody.current = null;
                 }}
               />
@@ -390,11 +391,11 @@ function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
   meta: OwnerItemMeta;
   onChange: (m: OwnerItemMeta) => void;
   fresh: boolean;
-  draft?: DraftTitle;
+  draft?: NoteDraft;
   readOnly: boolean;
-  onDone: (title: HTMLTextAreaElement, field?: HTMLTextAreaElement) => void;
+  onDone: (title: HTMLTextAreaElement, early?: NoteDraft) => void;
 }) {
-  const [title, setTitle] = useState(() => draft && !readOnly
+  const [title, setTitle] = useState(() => draft?.field.isConnected && !readOnly
     ? (draft.title ?? draft.field.value).replace(/\s*\n\s*/g, " ") : meta.title);
   const ref = useRef<HTMLTextAreaElement>(null);
   const saving = useRef(0);
@@ -412,16 +413,19 @@ function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
     const el = ref.current!;
     if (draft) {
       const { field } = draft;
-      if (!readOnly && document.activeElement === field) {
-        if (draft.title !== undefined) {
-          void save();
-          onDone(el, field);
-          return;
-        }
+      if (!field.isConnected) return;
+      if (readOnly) return draft.recover();
+      if (draft.title !== undefined) {
+        void save();
+        draft.title = ""; // The title now has its own save and navigation guard.
+        onDone(el, draft);
+        return;
+      }
+      if (document.activeElement === field) {
         el.focus();
         el.setSelectionRange(field.selectionStart, field.selectionEnd, field.selectionDirection);
-      } else if (!readOnly) void save();
-      field.remove();
+      } else void save();
+      draft.finish();
     } else if (fresh && !readOnly) {
       el.focus();
       el.select();
@@ -457,6 +461,7 @@ function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
       onChange((await Api.patch(meta.id, { title: t })).item);
     } catch (e) {
       toastError(e);
+      if (fresh) recoverText(t);
       setTitle(meta.title);
     } finally {
       saving.current--;

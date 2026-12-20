@@ -125,7 +125,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   onUploaded: () => void;
   onProgress: (p: UploadProgress | null) => void;
   /** Enter in the title, including text typed before the editor mounted. */
-  onFocusReady?: (focus: ((text?: string) => void) | null) => void;
+  onFocusReady?: (focus: ((text?: string, focus?: boolean) => boolean) | null) => void;
 }) {
   const [source, setSource] = useState(false);
   const [tools, setTools] = useState<Tools | null>(null);
@@ -257,11 +257,14 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
     };
     scroller?.addEventListener("click", onBlankClick);
-    onFocusReady?.((text) => {
-      view.focus();
-      if (text && writable()) {
+    onFocusReady?.((text, focus = true) => {
+      if (text && !writable()) return false;
+      // A blur cancels the keyboard handoff, not the edit.
+      if (focus) view.focus();
+      if (text) {
         view.dispatch({ changes: { from: 0, insert: text }, selection: { anchor: text.length }, userEvent: "input.type" });
-      } else view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+      } else if (focus) view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+      return true;
     });
     return () => {
       onFocusReady?.(null);

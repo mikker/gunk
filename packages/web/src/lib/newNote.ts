@@ -1,6 +1,9 @@
+import { recoverText } from "../ui/DraftRecovery";
+import { guardUnsaved } from "./unsaved";
+
 // iOS only opens the keyboard for focus inside the tap. Keep an editable
 // textarea outside the routed tree until the real title can take focus.
-function focusField(label: string) {
+function focusField(label: "Body" | "Title") {
   const field = document.createElement("textarea");
   field.spellcheck = false;
   field.setAttribute("aria-label", label);
@@ -9,7 +12,26 @@ function focusField(label: string) {
   });
   document.body.append(field);
   field.focus({ preventScroll: true });
-  return field;
+  const draft: NoteDraft = {
+    field,
+    title: label === "Body" ? "" : undefined,
+    finish() {
+      unguard();
+      field.remove();
+    },
+    recover() {
+      if (field.isConnected) recoverText(text());
+      draft.finish();
+    },
+  };
+  const text = () => {
+    const title = draft.title ?? field.value;
+    const body = draft.title === undefined ? "" : field.value;
+    return [title === "Untitled" ? "" : title, body].filter(Boolean).join("\n\n");
+  };
+  // Only the synchronous dashboard → item handoff may leave with this draft.
+  const unguard = guardUnsaved(() => pending?.draft !== draft && !!text());
+  return draft;
 }
 
 export function beginBody() {
@@ -17,11 +39,11 @@ export function beginBody() {
 }
 
 export function beginTitle() {
-  const field = focusField("Title");
+  const draft = focusField("Title");
+  const { field } = draft;
   field.value = "Untitled";
   field.maxLength = 200;
   field.select();
-  const draft: DraftTitle = { field };
   // Once Enter commits the title, subsequent keystrokes belong to the body.
   field.onkeydown = (e) => {
     if (e.isComposing) return;
@@ -40,10 +62,10 @@ export function beginTitle() {
   return draft;
 }
 
-export type DraftTitle = { field: HTMLTextAreaElement; title?: string };
-let pending: { id: string; draft: DraftTitle } | undefined;
+export type NoteDraft = { field: HTMLTextAreaElement; title?: string; finish(): void; recover(): void };
+let pending: { id: string; draft: NoteDraft } | undefined;
 
-export function passTitle(id: string, draft: DraftTitle) {
+export function passTitle(id: string, draft: NoteDraft) {
   pending = { id, draft };
 }
 

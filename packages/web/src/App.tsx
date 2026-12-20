@@ -5,6 +5,7 @@ import { devicePage, invitePage, itemPage, type Loader, reloadForNewBuild, setti
 import { checkSession, getMe, setMe, toMe, useAuth, useMe } from "./lib/me";
 import { matchPath, navigate, PUBLIC_PAGES, useLocation } from "./lib/router";
 import { hasUnsaved } from "./lib/unsaved";
+import { DraftRecovery } from "./ui/DraftRecovery";
 import { Dashboard } from "./pages/Dashboard";
 import { Login, nextPath } from "./pages/Login";
 import { Missing } from "./pages/Missing";
@@ -125,6 +126,7 @@ export function App() {
         </div>
       )}
       <SearchEnabled.Provider value={!expired}>{page}</SearchEnabled.Provider>
+      <DraftRecovery />
       <ConfirmHost />
       <ToastHost />
     </>
