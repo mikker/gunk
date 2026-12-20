@@ -724,6 +724,21 @@ body {
   .item-page { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   .login { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
+/* The iOS app (ios/) is an installed app too, but its WKWebView never matches
+   display-mode: standalone: it marks the dashboard's pages <html data-host="ios">
+   instead. Its page runs under the status bar, so the sticky bar reaches up
+   behind it rather than letting the feed scroll there; and the format bar
+   already sits above the home indicator (FormatTools.tsx puts it at the
+   document's bottom, inside the body's padding), so it adds none of its own. */
+:root[data-host="ios"], [data-host="ios"] body { overscroll-behavior: none; }
+[data-host="ios"] .item-page { height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+[data-host="ios"] .login { min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+[data-host="ios"] .dash-bar {
+  height: calc(56px + env(safe-area-inset-top));
+  margin-top: calc(-1 * env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+}
+[data-host="ios"] .format-bar { padding-bottom: 2px; }
 
 /* iOS zooms into focused fields under 16px. CodeMirror's editable body
    inherits --doc-size through its shadow root. */
