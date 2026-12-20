@@ -27,16 +27,31 @@ for (const mobile of [true, false]) test.describe(mobile ? "touch" : "desktop", 
       await expect.poll(() => bar.evaluate(b => b.getBoundingClientRect().bottom)).toBe(340);
       await expect.poll(() => line.evaluate(l => l.getBoundingClientRect().bottom)).toBeLessThan(292);
       await expect(bar.getByRole("button").last()).toBeInViewport({ratio:1});
+      // Standalone WebKit can report a shorter innerHeight without resizing
+      // the layout viewport. Model a containing block around the editor too.
+      await page.locator(".doc-scroll").evaluate(el => el.style.contain = "layout");
       await page.evaluate(() => {
+        Object.defineProperty(window, "innerHeight", { configurable:true, value:236 });
         Object.defineProperty(visualViewport, "height", { configurable:true, value:236 });
         visualViewport!.dispatchEvent(new Event("resize"));
       });
+      const bottom = () => bar.evaluate(b => b.getBoundingClientRect().bottom);
+      await expect.poll(bottom).toBe(236);
       await expect.poll(() => line.evaluate(l => l.getBoundingClientRect().bottom)).toBeLessThan(188);
+      // Safari pans to the caret without another resize.
       await page.evaluate(() => {
+        Object.defineProperty(visualViewport, "offsetTop", { configurable:true, value:80 });
+        visualViewport!.dispatchEvent(new Event("scroll"));
+      });
+      await expect.poll(bottom).toBe(316);
+      await page.locator(".doc-scroll").evaluate(el => el.style.removeProperty("contain"));
+      await page.evaluate(() => {
+        Reflect.deleteProperty(window, "innerHeight");
+        Reflect.deleteProperty(visualViewport!, "offsetTop");
         Object.defineProperty(visualViewport, "height", { configurable:true, value:340 });
         visualViewport!.dispatchEvent(new Event("resize"));
       });
-      await expect.poll(() => bar.evaluate(b => b.getBoundingClientRect().bottom)).toBe(340);
+      await expect.poll(bottom).toBe(340);
       await page.locator(".doc-scroll").evaluate(el => el.scrollTop = 0);
       await keyboard.press("Shift+Home");
       if (shots) await page.screenshot({path:`${shots}/mobile.png`, clip:{x:0,y:0,width:320,height:340}});

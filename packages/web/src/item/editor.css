@@ -21,10 +21,11 @@
   .insert-ref { display: none; }
   .doc-stamp:has(+ .markdown-mode + button.insert-ref) { padding-right: 72px; }
   .format-bar {
-    position: fixed; z-index: 20; bottom: 0; left: 0; right: 0;
+    position: absolute; z-index: 20; top: 0; left: 0;
     display: flex; justify-content: center; padding: 2px 0 max(2px, env(safe-area-inset-bottom));
     background: var(--card); border-top: 1px solid var(--border);
   }
+  .format-bar[data-raised] { padding-bottom: 2px; }
   .format-bar button {
     flex: 1; max-width: 58px; display: grid; place-items: center; height: 44px;
     background: none; border: 0; border-radius: var(--radius); font-size: 16px;

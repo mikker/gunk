@@ -1,5 +1,6 @@
 import { Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { createPortal } from "preact/compat";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../ui/icons";
 import { commands, format, isReference, referenceModes, slashAt, type Command } from "./formatting";
@@ -98,12 +99,16 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
         const doc = scroll.getBoundingClientRect();
         const bottom = Math.min(doc.bottom, viewport.offsetTop + viewport.height);
         const inset = doc.bottom - bottom;
-        if (bar.current) {
-          bar.current.style.bottom = `${window.innerHeight - bottom}px`;
-          bar.current.style.left = `${doc.left}px`;
-          bar.current.style.right = `${window.innerWidth - doc.right}px`;
+        // Use page coordinates outside the scrolling query container. On iOS
+        // innerHeight need not match the containing block of a fixed bar.
+        const toolbar = bar.current;
+        if (toolbar) {
+          toolbar.toggleAttribute("data-raised", inset > 0);
+          toolbar.style.left = `${window.scrollX + doc.left}px`;
+          toolbar.style.width = `${doc.width}px`;
         }
-        const height = bar.current?.offsetHeight ?? 0;
+        const height = toolbar?.offsetHeight ?? 0;
+        if (toolbar) toolbar.style.top = `${window.scrollY + bottom - height}px`;
         if (!height && !inset && !menu && !picking) {
           scroll.style.removeProperty("--keyboard-space");
           return;
@@ -121,6 +126,7 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
     reveal();
     viewport.addEventListener("resize", reveal);
     viewport.addEventListener("scroll", reveal);
+    window.addEventListener("scroll", reveal);
     view.contentDOM.addEventListener("input", reveal);
     view.contentDOM.addEventListener("keyup", reveal);
     return () => {
@@ -128,6 +134,7 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
       observer.disconnect();
       viewport.removeEventListener("resize", reveal);
       viewport.removeEventListener("scroll", reveal);
+      window.removeEventListener("scroll", reveal);
       view.contentDOM.removeEventListener("input", reveal);
       view.contentDOM.removeEventListener("keyup", reveal);
       scroll.style.removeProperty("--keyboard-space");
@@ -142,10 +149,10 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
       </div>)}
     </div>
   </CaretPopup>;
-  return <div ref={bar} class="format-bar" role="toolbar" aria-label="Markdown" onMouseDown={e => e.preventDefault()}>
+  return createPortal(<div ref={bar} class="format-bar" role="toolbar" aria-label="Markdown" onMouseDown={e => e.preventDefault()}>
     {buttons.map(command => (links || command !== "link") && <button type="button" key={command} aria-label={command === "headings" ? "Headings" : commands[command]}
       onClick={() => run(command)}>{command === "headings" ? <b>H</b> : <Glyph command={command} />}</button>)}
-  </div>;
+  </div>, document.body);
 }
 
 function CaretPopup({ view, close, children }: {
