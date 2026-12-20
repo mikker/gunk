@@ -100,3 +100,9 @@ claude mcp add --transport http gunk https://gunk.work/mcp --header "Authorizati
 { "mcpServers": { "gunk": { "type": "http", "url": "https://gunk.work/mcp",
   "headers": { "Authorization": "Bearer gk_…" } } } }
 ```
+
+## iPhone app
+
+`ios/` is a small native wrapper: the dashboard of one Gunk server
+(gunk.work or your own, over HTTPS) in a full-screen web view. Building it
+and sending it to TestFlight: [docs/ios-app.md](docs/ios-app.md).

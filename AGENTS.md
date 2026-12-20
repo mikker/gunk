@@ -14,6 +14,7 @@ packages/
   cli/      @gunk/cli: the `gunk` CLI + SKILL.md
   templates/ @gunk/templates: starter apps (`gunk new --template`, the dashboard's New canvas). No runtime deps.
 tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
+ios/        the iPhone app: an XcodeGen project around a WKWebView (not a bun package; docs/ios-app.md)
 ```
 
 Packages import shared as `@gunk/shared` (TypeScript source, no build step).
