@@ -64,10 +64,12 @@ test("the item page fills the screen without scrolling, the format bar right abo
   // Editing on a touch screen: the format bar sits on the document's bottom, with no
   // home-indicator padding of its own on top of the body's.
   await page.locator(".cm-content").click();
-  const bar = page.locator(".format-bar");
-  await expect(bar).toBeVisible();
-  await expect.poll(async () => Math.round((await bar.boundingBox())!.y + (await bar.boundingBox())!.height)).toBe(SAFE_BOTTOM);
-  expect((await bar.boundingBox())!.height).toBeLessThan(INSETS.bottom + 20);
+  await expect(page.locator(".format-bar")).toBeVisible();
+  await expect.poll(async () => {
+    const bar = await box(page, ".format-bar");
+    return Math.round(bar.y + bar.height);
+  }).toBe(SAFE_BOTTOM);
+  expect((await box(page, ".format-bar")).height).toBeLessThan(INSETS.bottom + 20);
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.context().close();
 });
