@@ -51,7 +51,7 @@ for (const width of [390, 1200]) test.describe(`inline app at ${width}`, () => {
       await expect(peas).toBeChecked();
       await expect.poll(() => a.text(item.id)).toContain(formatReference(target.id, "Garden rota", "app", start - 64));
       await page.locator(".cm-line").first().click();
-      await page.keyboard.press("Control+z");
+      await page.keyboard.press("ControlOrMeta+z");
       await expect.poll(() => a.text(item.id)).toContain(ref);
     }
     await page.locator(".cm-line").first().tap();
@@ -148,7 +148,7 @@ for (const mode of ["app", "embed"] as const) test(`resize ${mode} in place and 
   const shots = process.env.GUNK_E2E_SHOTS;
   if (shots) await page.screenshot({path:`${shots}/resize-${mode}.png`});
   await page.locator(".cm-line").first().click();
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => a.text(item.id)).toBe(markdown(start - 48));
   await page.reload();
   if (mode === "app") await card.getByText("Run app").click();
