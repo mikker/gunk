@@ -31,7 +31,7 @@ struct Connection: View {
 }
 
 /// The hosted Gunk, offered on first run. Any other server is typed in.
-let hostedAddress = "gunk.work"
+private let hostedAddress = "gunk.work"
 
 // Store only HTTPS origins, never a link, token or credentials. A pasted dashboard address (`…/_/`) is taken as its origin.
 func origin(_ input: String) -> URL? {

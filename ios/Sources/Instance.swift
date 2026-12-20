@@ -28,19 +28,13 @@ struct Instance: View {
             Page(origin: origin,
                  dark: { shell.dark = $0 },
                  linkFailed: { linkError = $0 },
-                 failed: { message in
-                     NSLog("Gunk: %@", message)
-                     failure = message
-                 },
+                 failed: { failure = $0 },
                  opened: { view in
                      popupFailure = nil
                      popup = Popup(view: view)
                  },
                  closed: { popup = nil },
-                 popupFailed: { message in
-                     NSLog("Gunk: %@", message)
-                     popupFailure = message
-                 })
+                 popupFailed: { popupFailure = $0 })
             .ignoresSafeArea()
             .alert("Couldn’t open link", isPresented: linkAlert(inSheet: false)) {
                 Button("OK", role: .cancel) {}
@@ -244,7 +238,7 @@ private struct Page: UIViewRepresentable {
                   url.host != nil, url.user == nil, url.password == nil else {
                 NSLog("Gunk: blocked navigation")
                 // Nothing loaded yet: the address itself redirected away.
-                if webView === view && webView.url == nil { page.failed("The address redirects outside this server.") }
+                if webView === view && webView.url == nil { fail(webView, "The address redirects outside this server.") }
                 else { page.linkFailed("Only web links you tap can open outside Gunk.") }
                 return
             }
@@ -257,6 +251,7 @@ private struct Page: UIViewRepresentable {
         }
 
         private func fail(_ webView: WKWebView, _ message: String) {
+            NSLog("Gunk: %@", message)
             if webView === view { page.failed(message) } else if webView === popup { page.popupFailed(message) }
         }
 
@@ -279,6 +274,7 @@ private struct Page: UIViewRepresentable {
             }
             let popup = WKWebView(frame: .zero, configuration: configuration)
             prepare(popup)
+            // A closed sheet's sign-in state may linger under the same identifier: start clean.
             signIns[ObjectIdentifier(popup)] = nil
             self.popup = popup
             page.opened(popup)
