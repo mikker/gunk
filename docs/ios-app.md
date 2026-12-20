@@ -34,9 +34,15 @@ canvas from a template), a file, and **Log in again** when the session expired w
 unsaved. A new window from a dashboard document (a main frame of the server's own origin, under
 `/_/`) to the server opens in a **sheet**: a second web view WebKit makes from the first one's
 configuration, so it shares its cookies, rules and host mark. Done (or `window.close()`) closes
-it, the page beneath as it was. Its Safari button opens the sheet's page in Safari, which is
-where an app can be added to the Home Screen (the Add to Home Screen panel's Open app lands
-here). One sheet at a time: a new window from the sheet loads in the sheet.
+it, the page beneath as it was. Unlike the page, the sheet keeps to the safe area: what it shows
+may be an artifact, which needn't pad for the home indicator. Its **Open in Browser** button
+hands iOS the address the dashboard opened, before any redirect, which is where an app can be
+added to the Home Screen: for the Add to Home Screen panel's private Open app, that's the
+`/_/open/<id>` relaunch page, which the browser opens under its own session, not the
+capability it redirects to in the sheet. (Opened as a blank window that the dashboard then
+pointed at a capability, it's the sheet's current address.) One sheet at a time: a new window
+from the sheet loads in the sheet, and the Change Address quick action closes the sheet before
+Addresses opens.
 
 **Artifacts** are untrusted: every response under `/c/` and `/s/` carries the CSP sandbox (PLAN
 D4, §4.3), so their documents have an opaque origin, and the dashboard frames them with the same
@@ -45,6 +51,12 @@ sandbox. They get nothing native: no bridge, no sheet. In a frame they navigate 
 their link taps go to iOS if `http(s)` and tapped; nothing automatic. The sheet is decided by the
 frame that asked, not the URL: an artifact's frame has an opaque security origin and isn't under
 `/_/`, so `window.open('/_/…')` from an artifact goes to Safari, not into the signed-in app.
+As the page or the sheet's page, an artifact (a document with an opaque security origin, or
+under `/c/` or `/s/`) can't navigate into `/_/` either: not directly, and not by a redirect
+(the response is checked too); back and forward still can. Its `alert`, `confirm` and
+`prompt` show as native alerts titled "This page says" (an opaque origin has no host; the
+dashboard's say its host), so it can't pass its words off as the app's; each answers exactly
+once, and one that can't be shown answers as dismissed.
 
 ## GitHub sign-in
 
@@ -52,14 +64,21 @@ The session cookie must land in the web view's own store, so `ASWebAuthenticatio
 (which has its own) won't do: the OAuth round trip (`packages/server/src/oauth.ts`) runs in the
 web view's main frame. It's the only time a main frame leaves the server, and only like this:
 
-1. The login page's **Continue with GitHub** goes to `/api/auth/github` on the server. Only
-   then is a sign-in armed, for that web view and that one navigation.
-2. The server's redirect must be to an HTTPS page whose `redirect_uri` is this server's
-   `/api/auth/github/callback`: GitHub's authorize page on `GITHUB_BASE_URL` (github.com, or
-   an Enterprise Server). Its host is then the one host allowed.
-3. GitHub's own pages on that host load in place: sign-in, two-factor, the authorize prompt.
-   Responses from it pass whatever their status: they're GitHub's pages, with a way back.
-4. Any return to the server (the callback, or swiping back) ends it. GitHub redirects to
+1. The provider comes from the server, never from a URL: the app reads
+   `githubAuthorizeUrl` from `GET /api/auth/providers` (GitHub's authorize endpoint on
+   `GITHUB_BASE_URL`: github.com, or an Enterprise Server) when the page loads. Without one
+   (no GitHub sign-in, an `http:` base, or the server unreachable) a sign-in is refused, with an
+   alert, and the app asks again for the next try.
+2. **Continue with GitHub** on a dashboard document (a main frame of the server's own origin
+   under `/_/`: the login page, invite, settings) goes to `/api/auth/github`. Only then is a
+   sign-in armed, for that web view. Nothing else arms it: not an artifact, not GitHub.
+3. The first stop off the server must be that authorize endpoint: its origin, port included,
+   and path. From then on that origin, and only it, loads in place: GitHub's sign-in,
+   two-factor and authorize pages. Responses from it pass whatever their status: they're
+   GitHub's pages, with a way back. A response is checked by origin alone, since WebKit may
+   show one (GitHub's sign-in page, say) without asking about the redirects before it.
+4. Any return to the server (the callback, or swiping back) ends it, and so does a load that
+   fails or is cancelled while no GitHub page is showing. GitHub redirects to
    `/api/auth/github/callback`, which sets the cookie and redirects into the dashboard.
 
 Anything off that host during sign-in is handled as everywhere: a tapped link goes to iOS
@@ -84,8 +103,9 @@ artifact's (opaque origin) or GitHub's. `styles.css` applies the standalone rule
 and two more: the dashboard's sticky bar reaches up behind the status bar (the feed doesn't
 scroll there), and the editor's format bar, which `FormatTools.tsx` already puts on the
 document's bottom inside the body's padding, adds no home-indicator padding of its own.
-`tests/browser/ios-host.spec.ts` checks it in Chromium with emulated insets (59 pt top, 34 pt
-bottom, 393×852).
+`tests/browser/ios-host.spec.ts` checks that CSS in Chromium with emulated insets (59 pt top,
+34 pt bottom, 393×852), setting the mark itself. It checks no native code: the script, the
+navigation rules, the sheet and the keyboard are on the device checklist below.
 
 The editor's format bar follows the visual viewport above the keyboard (`FormatTools.tsx`), as
 in Safari; the web view ignores the keyboard's safe area too, and dismisses it interactively.
@@ -150,17 +170,24 @@ it as destination and press ⌘R. Check automatic signing shows the right team. 
 with a home indicator, in light and dark:
 
 - First run: Use gunk.work, and a self-hosted address; relaunch goes straight in.
-- Sign in with the owner or email password, and with GitHub (password and two-factor); swipe
-  back from GitHub's page to the login page; sign in again and check it persists after a relaunch.
+- Sign in with the owner or email password, and with GitHub (password and two-factor), against
+  a real server's 302s: this is the one check of the OAuth round trip in WKWebView. Swipe back
+  from GitHub's page to the login page; sign in again and check it persists after a relaunch.
+  In Safari → Develop, `document.documentElement.dataset.host` is `"ios"` on the dashboard
+  and unset in an app and on GitHub's pages.
 - The status bar's text reads; the dashboard's bar sits behind the status bar as the feed
   scrolls; the page doesn't rubber-band away from the bar.
 - An item: the bar under the status bar, the document scrolls inside, nothing under the home
   indicator. Type: the keyboard comes up with the format bar right on it (no gap the height of
   the home indicator), the caret stays above both; rotate; dismiss the keyboard by dragging.
-- Open an app from the dashboard and from an item: it opens in the sheet; it runs; Done returns
-  to the page as it was; the Safari button opens it in Safari.
+- Open an app from the dashboard and from an item: it opens in the sheet, clear of the home
+  indicator; it runs; Done returns to the page as it was. From the Add to Home Screen panel's
+  private Open app, Open in Browser opens the `/_/open/<id>` address, not a `/c/` one.
+- With the sheet up, long-press the icon → Change Address: the sheet closes, Addresses opens.
 - In an app (an artifact), tap an external link and a `target=_blank` one: Safari. A script's
-  `location` change to another site, or `window.open` without a tap, does nothing.
+  `location` change to another site, or `window.open` without a tap, does nothing. Its
+  `location = "/_/"` (or `"/"`, which redirects there) is refused. Its `alert`, `confirm`
+  and `prompt` show as "This page says", and `confirm`'s OK answers `true`.
 - An external link in a note's preview: Safari. A `mailto:` link: refused.
 - Turn on Airplane Mode and relaunch: the failure screen; Retry; Change Address.
 - Change Address from the icon; switch; relaunch into the chosen one.

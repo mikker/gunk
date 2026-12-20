@@ -19,9 +19,14 @@ struct Instance: View {
             } actions: {
                 Button("Retry") { self.failure = nil }
                     .buttonStyle(.borderedProminent)
-                Button("Change Address") { shell.showsAddresses = true }
+                Button("Change Address") { shell.showAddresses() }
             }
-            .onAppear { shell.dark = nil }
+            .onAppear {
+                shell.dark = nil
+                // The page's sheet went with the page: not to come back over a new one on Retry.
+                popup = nil
+                shell.popupClosed()
+            }
         } else {
             // Edge to edge: the page pads itself with env(safe-area-inset-*) (viewport-fit=cover), and follows the
             // visual viewport above the keyboard, so SwiftUI keeps no safe area or keyboard inset of its own.
@@ -29,9 +34,10 @@ struct Instance: View {
                  dark: { shell.dark = $0 },
                  linkFailed: { linkError = $0 },
                  failed: { failure = $0 },
-                 opened: { view in
+                 opened: { opened in
                      popupFailure = nil
-                     popup = Popup(view: view)
+                     popup = opened
+                     shell.closePopup = { popup = nil }
                  },
                  closed: { popup = nil },
                  popupFailed: { popupFailure = $0 })
@@ -39,7 +45,10 @@ struct Instance: View {
             .alert("Couldn’t open link", isPresented: linkAlert(inSheet: false)) {
                 Button("OK", role: .cancel) {}
             } message: { Text(linkError ?? "") }
-            .sheet(item: $popup, onDismiss: { popupFailure = nil }) { popup in popupSheet(popup) }
+            .sheet(item: $popup, onDismiss: {
+                popupFailure = nil
+                shell.popupClosed()
+            }) { popup in popupSheet(popup) }
         }
     }
 
@@ -50,15 +59,17 @@ struct Instance: View {
                 if let popupFailure {
                     ContentUnavailableView("Couldn’t open page", systemImage: "network.slash", description: Text(popupFailure))
                 } else {
-                    // Below the bar, over the home indicator: the page pads the bottom itself.
-                    WebViewHost(view: popup.view).ignoresSafeArea(edges: .bottom)
+                    // Within the safe area: the sheet may show an artifact, which needn't pad for the home indicator.
+                    WebViewHost(view: popup.view)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Where an app can be added to the Home Screen, or run on its own.
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { openInSafari(popup.view.url) } label: { Label("Open in Safari", systemImage: "safari") }
+                    Button { openInBrowser(popup.opened ?? popup.view.url) } label: {
+                        Label("Open in Browser", systemImage: "safari")
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { self.popup = nil } }
             }
@@ -73,9 +84,14 @@ struct Instance: View {
         Binding(get: { linkError != nil && (popup != nil) == inSheet }, set: { if !$0 { linkError = nil } })
     }
 
-    private func openInSafari(_ url: URL?) {
-        guard let url, url.scheme?.lowercased() == "https" else { return }
-        UIApplication.shared.open(url)
+    private func openInBrowser(_ url: URL?) {
+        guard let url, url.scheme?.lowercased() == "https" else {
+            linkError = "This page has no address to open yet."
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if !opened { linkError = "iOS couldn’t open this page." }
+        }
     }
 }
 
@@ -84,6 +100,10 @@ struct Instance: View {
 struct Popup: Identifiable {
     let id = UUID()
     let view: WKWebView
+    /// The address the dashboard opened, before any redirect: for a Home Screen app, its private relaunch page
+    /// (/_/open/…), which the browser opens under its own session, not the capability it redirects to here.
+    /// Nil for a blank window the dashboard then pointed at a page itself.
+    let opened: URL?
 }
 
 /// Shows a web view made elsewhere: the popup's, which WebKit asked for.
@@ -93,12 +113,36 @@ private struct WebViewHost: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
 
+/// What the server's GET /api/auth/providers says that the app needs.
+private struct Providers: Decodable {
+    let githubAuthorizeUrl: String?
+}
+
+/// Calls a WebKit completion handler exactly once: with the answer, or with the fallback if it goes unanswered
+/// (the alert never shown, or gone), as WebKit requires.
+private final class Reply<Value> {
+    private var handler: ((Value) -> Void)?
+    private let fallback: Value
+
+    init(_ fallback: Value, _ handler: @escaping (Value) -> Void) {
+        self.fallback = fallback
+        self.handler = handler
+    }
+
+    func send(_ value: Value) {
+        handler?(value)
+        handler = nil
+    }
+
+    deinit { handler?(fallback) }
+}
+
 private struct Page: UIViewRepresentable {
     let origin: URL
     let dark: (Bool?) -> Void
     let linkFailed: (String) -> Void
     let failed: (String) -> Void
-    let opened: (WKWebView) -> Void
+    let opened: (Popup) -> Void
     let closed: () -> Void
     let popupFailed: (String) -> Void
 
@@ -139,14 +183,19 @@ private struct Page: UIViewRepresentable {
         private weak var view: WKWebView?
         private weak var popup: WKWebView?
         private var ground: NSKeyValueObservation?
+        /// GitHub's authorize endpoint, from the server's own /api/auth/providers (GITHUB_BASE_URL): the one provider a
+        /// sign-in may go to. Nil until fetched, or with no GitHub sign-in; then a sign-in is refused.
+        private var authorize: URL?
         /// GitHub sign-ins under way, by web view: see `continuesSignIn`.
         private var signIns: [ObjectIdentifier: SignIn] = [:]
         private enum SignIn {
-            /// Heading for /api/auth/github: the next stop may be GitHub.
+            /// Heading for /api/auth/github from the dashboard: the next stop may be the authorize endpoint.
             case starting
-            /// On GitHub, at this host, until back on the server.
-            case at(String)
+            /// On the provider's origin, until back on the server.
+            case onProvider
         }
+        /// Web views whose main-frame navigation under way an artifact started: see `isArtifact`.
+        private var fromArtifact: Set<ObjectIdentifier> = []
 
         init(page: Page) { self.page = page }
 
@@ -181,52 +230,91 @@ private struct Page: UIViewRepresentable {
                 let dark: Bool? = known ? 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5 : nil
                 DispatchQueue.main.async { self?.page.dark(dark) }
             }
+            fetchSignInProvider()
         }
 
-        // The server's own origin: HTTPS, its host and port.
-        private func isSameOrigin(scheme: String?, host: String?, port: Int?) -> Bool {
-            scheme?.lowercased() == "https" && host?.lowercased() == page.origin.host &&
-                (port ?? 443) == (page.origin.port ?? 443)
+        // HTTPS on `origin`'s host and port: the server's own origin, or the sign-in provider's.
+        private func isOrigin(_ origin: URL?, scheme: String?, host: String?, port: Int?) -> Bool {
+            guard let origin, let expected = origin.host?.lowercased() else { return false }
+            return scheme?.lowercased() == "https" && host?.lowercased() == expected && (port ?? 443) == (origin.port ?? 443)
         }
 
-        private func isSameOrigin(_ url: URL?) -> Bool { isSameOrigin(scheme: url?.scheme, host: url?.host, port: url?.port) }
+        private func isSameOrigin(_ url: URL?) -> Bool {
+            isOrigin(page.origin, scheme: url?.scheme, host: url?.host, port: url?.port)
+        }
 
-        // A document of the dashboard's, the only kind that opens a sheet: a main frame with the server's own security
-        // origin (an artifact's is opaque, even at the same address, as the server sandboxes every artifact response),
-        // under /_/ (artifacts are served under /c/ and /s/).
+        private func isProvider(_ url: URL?) -> Bool {
+            url?.user == nil && url?.password == nil &&
+                isOrigin(authorize, scheme: url?.scheme, host: url?.host, port: url?.port)
+        }
+
+        private func isDashboardPath(_ url: URL?) -> Bool {
+            let path = url?.path ?? ""
+            return path == "/_" || path.hasPrefix("/_/")
+        }
+
+        // A document of the dashboard's, the only kind that opens a sheet or starts a sign-in: a main frame with the
+        // server's own security origin (an artifact's is opaque, even at the same address, as the server sandboxes every
+        // artifact response), under /_/ (artifacts are served under /c/ and /s/).
         private func isDashboard(_ frame: WKFrameInfo) -> Bool {
             let security = frame.securityOrigin
+            return frame.isMainFrame && isSameOrigin(frame.request.url) && isDashboardPath(frame.request.url) &&
+                isOrigin(page.origin, scheme: security.protocol, host: security.host,
+                         port: security.port == 0 ? nil : security.port)
+        }
+
+        // A document an artifact runs: one with an opaque security origin (no host), or one under /c/ or /s/ on the
+        // server. It may go anywhere on the server but into the signed-in dashboard (/_/), as the page or the sheet's.
+        private func isArtifact(_ frame: WKFrameInfo) -> Bool {
             let path = frame.request.url?.path ?? ""
-            return frame.isMainFrame && isSameOrigin(frame.request.url) && (path == "/_" || path.hasPrefix("/_/")) &&
-                isSameOrigin(scheme: security.protocol, host: security.host, port: security.port == 0 ? nil : security.port)
+            return frame.securityOrigin.host.isEmpty ||
+                (isSameOrigin(frame.request.url) && (path.hasPrefix("/c/") || path.hasPrefix("/s/")))
+        }
+
+        // The provider's authorize endpoint, from the server itself: never from a URL a page or redirect offers.
+        private func fetchSignInProvider() {
+            guard let url = URL(string: "api/auth/providers", relativeTo: page.origin)?.absoluteURL else { return }
+            var request = URLRequest(url: url)
+            request.httpShouldHandleCookies = false
+            Task { [request] in
+                guard let result = try? await URLSession.shared.data(for: request),
+                      let http = result.1 as? HTTPURLResponse, http.statusCode == 200, self.isSameOrigin(http.url),
+                      let providers = try? JSONDecoder().decode(Providers.self, from: result.0),
+                      let authorize = providers.githubAuthorizeUrl.flatMap({ URL(string: $0) }),
+                      authorize.scheme?.lowercased() == "https", authorize.host != nil,
+                      authorize.user == nil, authorize.password == nil else { return }
+                self.authorize = authorize
+            }
         }
 
         // GitHub sign-in (oauth.ts) runs in the page, so its session cookie lands in this web view's store
         // (ASWebAuthenticationSession has a store of its own): the server's /api/auth/github redirects to GitHub's
         // authorize page, GitHub's own pages follow (sign-in, two-factor, authorize), and GitHub redirects back to
-        // /api/auth/github/callback. That round trip is the only one a main frame makes off the server: it starts only on
-        // the redirect out of /api/auth/github, to an HTTPS page whose redirect_uri is this server's callback; stays on
-        // that one host (github.com, or Enterprise Server's); and ends on any return to the server.
-        private func continuesSignIn(_ url: URL, in key: ObjectIdentifier) -> Bool {
-            guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
-                  url.user == nil, url.password == nil else { return false }
+        // /api/auth/github/callback. That round trip is the only one a main frame makes off the server: it is armed only
+        // by a dashboard document going to /api/auth/github; its first stop off the server must be the authorize endpoint
+        // the server itself names (origin, port and path); it stays on that origin; and it ends on any return to the
+        // server, or when a load fails with no provider page showing. A response is checked by origin only: WebKit may
+        // show it without asking about the redirects before it, and GitHub's sign-in page isn't the authorize path.
+        private func continuesSignIn(at url: URL?, in key: ObjectIdentifier, isResponse: Bool) -> Bool {
             switch signIns[key] {
             case .starting?:
-                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                let callback = query.first { $0.name == "redirect_uri" }?.value.flatMap { URL(string: $0) }
-                guard isSameOrigin(callback), callback?.path == "/api/auth/github/callback" else { return false }
-                signIns[key] = .at(host)
+                guard isProvider(url), isResponse || url?.path == authorize?.path else { return false }
+                signIns[key] = .onProvider
                 return true
-            case .at(let current)?:
-                return host == current
+            case .onProvider?:
+                return isProvider(url)
             case nil:
                 return false
             }
         }
 
-        private func isSigningIn(at url: URL?, in key: ObjectIdentifier) -> Bool {
-            guard case .at(let host)? = signIns[key] else { return false }
-            return url?.scheme?.lowercased() == "https" && url?.host?.lowercased() == host
+        // A main-frame load ended (finished or failed): an artifact's is over, and so is a sign-in, unless the page
+        // still shows the provider's pages (a sign-in goes on from one of them).
+        private func navigationEnded(in webView: WKWebView) {
+            let key = ObjectIdentifier(webView)
+            fromArtifact.remove(key)
+            if case .onProvider? = signIns[key], isProvider(webView.url) { return }
+            signIns[key] = nil
         }
 
         // Hands a web link the user tapped to iOS, from the dashboard, an artifact or GitHub's pages; anything else
@@ -274,10 +362,12 @@ private struct Page: UIViewRepresentable {
             }
             let popup = WKWebView(frame: .zero, configuration: configuration)
             prepare(popup)
-            // A closed sheet's sign-in state may linger under the same identifier: start clean.
-            signIns[ObjectIdentifier(popup)] = nil
+            // A closed sheet's state may linger under the same identifier: start clean.
+            let key = ObjectIdentifier(popup)
+            signIns[key] = nil
+            fromArtifact.remove(key)
             self.popup = popup
-            page.opened(popup)
+            page.opened(Popup(view: popup, opened: isSameOrigin(url) ? url : nil))
             return popup
         }
 
@@ -295,11 +385,33 @@ private struct Page: UIViewRepresentable {
                 return
             }
             let key = ObjectIdentifier(webView)
+            // Optional, whatever WebKit's header says: there is no source frame for the app's own loads.
+            let source = action.sourceFrame as WKFrameInfo?
+            var byArtifact = false
+            if let source, action.navigationType != .backForward, action.navigationType != .reload {
+                byArtifact = isArtifact(source)
+            }
+            if byArtifact { fromArtifact.insert(key) } else { fromArtifact.remove(key) }
+
             if isSameOrigin(url) {
-                // On the server: any sign-in is over, and one may start.
-                signIns[key] = url.path == "/api/auth/github" ? .starting : nil
+                // On the server: any sign-in is over, and the dashboard may start one.
+                signIns[key] = nil
+                if byArtifact && isDashboardPath(url) {
+                    decisionHandler(.cancel)
+                    page.linkFailed("Apps can’t open Gunk’s own pages.")
+                    return
+                }
+                if url.path == "/api/auth/github", let source, isDashboard(source) {
+                    guard authorize != nil else {
+                        fetchSignInProvider()
+                        decisionHandler(.cancel)
+                        page.linkFailed("Couldn’t get this server’s GitHub sign-in settings. Try again.")
+                        return
+                    }
+                    signIns[key] = .starting
+                }
                 decisionHandler(.allow)
-            } else if continuesSignIn(url, in: key) {
+            } else if continuesSignIn(at: url, in: key, isResponse: false) {
                 decisionHandler(.allow)
             } else {
                 signIns[key] = nil
@@ -315,23 +427,40 @@ private struct Page: UIViewRepresentable {
                 return
             }
             let key = ObjectIdentifier(webView)
-            if !isSameOrigin(http.url) && !isSigningIn(at: http.url, in: key) {
+            if isSameOrigin(http.url) {
+                signIns[key] = nil
+                if fromArtifact.contains(key) && isDashboardPath(http.url) {
+                    // An artifact's navigation a redirect took into the dashboard.
+                    decisionHandler(.cancel)
+                    page.linkFailed("Apps can’t open Gunk’s own pages.")
+                } else if webView === view && http.statusCode >= 400 {
+                    // The page's own errors; a sheet shows its own error page and has Done.
+                    decisionHandler(.cancel)
+                    fail(webView, "Unexpected response: HTTP \(http.statusCode).")
+                } else {
+                    decisionHandler(.allow)
+                }
+            } else if continuesSignIn(at: http.url, in: key, isResponse: true) {
+                // GitHub's pages, whatever their status: they have a way back.
+                decisionHandler(.allow)
+            } else {
+                signIns[key] = nil
                 decisionHandler(.cancel)
                 fail(webView, "Unexpected response from outside this server.")
-            } else if webView === view && isSameOrigin(http.url) && http.statusCode >= 400 {
-                // The page's own errors; a sheet, or GitHub, shows its own error page and has a way back.
-                decisionHandler(.cancel)
-                fail(webView, "Unexpected response: HTTP \(http.statusCode).")
-            } else {
-                decisionHandler(.allow)
             }
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            navigationEnded(in: webView)
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            navigationEnded(in: webView)
             report(error, in: webView)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            navigationEnded(in: webView)
             report(error, in: webView)
         }
 
@@ -345,6 +474,50 @@ private struct Page: UIViewRepresentable {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             fail(webView, "The web view stopped running.")
+        }
+
+        // JavaScript's alert, confirm and prompt, over whatever is on screen: titled with the asking document's host, or
+        // "This page" for an artifact's (an opaque origin), so no page passes its words off as the app's.
+        private func dialog(_ message: String, from frame: WKFrameInfo) -> UIAlertController {
+            let host = frame.securityOrigin.host
+            return UIAlertController(title: host.isEmpty ? "This page says" : "\(host) says", message: message,
+                                     preferredStyle: .alert)
+        }
+
+        // Unshown (no window, or another presentation under way), the alert goes, and its Reply answers the fallback.
+        private func present(_ alert: UIAlertController, over webView: WKWebView) {
+            var top = webView.window?.rootViewController
+            while let presented = top?.presentedViewController { top = presented }
+            top?.present(alert, animated: true)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            let reply = Reply<Void>((), { _ in completionHandler() })
+            let alert = dialog(message, from: frame)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in reply.send(()) })
+            present(alert, over: webView)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            let reply = Reply<Bool>(false, completionHandler)
+            let alert = dialog(message, from: frame)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply.send(false) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in reply.send(true) })
+            present(alert, over: webView)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+            let reply = Reply<String?>(nil, completionHandler)
+            let alert = dialog(prompt, from: frame)
+            alert.addTextField { $0.text = defaultText }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply.send(nil) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+                reply.send(alert?.textFields?.first?.text ?? "")
+            })
+            present(alert, over: webView)
         }
     }
 }

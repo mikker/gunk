@@ -26,9 +26,30 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 final class Shell: ObservableObject {
     static let addressesShortcut = "addresses"
     @Published var showsAddresses = false
+    /// Closes the page's sheet, while one is up. One sheet at a time: Addresses waits for it to go.
+    var closePopup: (() -> Void)?
+    private var addressesAfterPopup = false
     /// Whether the page's ground is dark; nil until it has one, or with no page. Only the status bar reads it.
     var dark: Bool? { didSet { if dark != oldValue { darkChanged?() } } }
     var darkChanged: (() -> Void)?
+
+    func showAddresses() {
+        guard let closePopup else {
+            showsAddresses = true
+            return
+        }
+        addressesAfterPopup = true
+        closePopup()
+    }
+
+    /// The page's sheet is gone: Addresses next, if they waited for it.
+    func popupClosed() {
+        closePopup = nil
+        if addressesAfterPopup {
+            addressesAfterPopup = false
+            showsAddresses = true
+        }
+    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -51,7 +72,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func perform(_ item: UIApplicationShortcutItem) -> Bool {
         guard item.type == Shell.addressesShortcut else { return false }
-        shell.showsAddresses = true
+        shell.showAddresses()
         return true
     }
 }
