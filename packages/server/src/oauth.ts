@@ -49,6 +49,15 @@ function config(c: Ctx): { clientId: string; secret: string; base: string; api: 
   };
 }
 
+/** GitHub's authorize endpoint, where /api/auth/github sends the browser; undefined without GitHub sign-in. */
+export function githubAuthorizeUrl(c: Ctx): string | undefined {
+  return c.githubClientId?.trim() ? authorizeUrl(config(c).base) : undefined;
+}
+
+function authorizeUrl(base: string): string {
+  return `${base}/login/oauth/authorize`;
+}
+
 function redirectUri(c: Ctx): string {
   return `${c.origin}/api/auth/github/callback`;
 }
@@ -90,7 +99,7 @@ export async function githubStart(c: Ctx): Promise<Response> {
 
   const settings = await indexStub(c.env).getSettings();
   const scope = ["read:user", "user:email", ...(settings.allowedGithubOrgs.length > 0 ? ["read:org"] : [])].join(" ");
-  const url = new URL(`${cfg.base}/login/oauth/authorize`);
+  const url = new URL(authorizeUrl(cfg.base));
   url.searchParams.set("client_id", cfg.clientId);
   url.searchParams.set("redirect_uri", redirectUri(c));
   url.searchParams.set("scope", scope);

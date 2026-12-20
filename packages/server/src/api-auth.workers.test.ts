@@ -342,7 +342,7 @@ describe("GitHub sign-in", () => {
 
 describe("providers", () => {
   it("says what the login page offers", async () => {
-    expect(await body(await call("/api/auth/providers"))).toEqual({ github: true, password: true, legacyPassword: true, orgName: expect.any(String) });
+    expect(await body(await call("/api/auth/providers"))).toEqual({ github: true, githubAuthorizeUrl: "https://github.test/login/oauth/authorize", password: true, legacyPassword: true, orgName: expect.any(String) });
   });
 });
 

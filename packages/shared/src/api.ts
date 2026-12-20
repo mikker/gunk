@@ -46,6 +46,8 @@ export type SessionResponse = SessionInfo | SignedOut;
 export type AuthProviders = {
   /** GitHub sign-in is configured. */
   github: boolean;
+  /** Where GitHub sign-in starts (GITHUB_BASE_URL's authorize endpoint), if configured: the iOS app lets its web view go there and nowhere else. */
+  githubAuthorizeUrl?: string;
   password: true;
   /** OWNER_PASSWORD is set: a login without an email signs in as the legacy owner. */
   legacyPassword: boolean;

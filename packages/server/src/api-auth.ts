@@ -1,6 +1,6 @@
 // Signing in and out (PLAN-AUTH §2): /api/session, /api/auth/* and /api/me*.
 //
-//   GET    /api/auth/providers         { github, password: true, legacyPassword, orgName }
+//   GET    /api/auth/providers         { github, githubAuthorizeUrl?, password: true, legacyPassword, orgName }
 //   POST   /api/auth/login             { email?, password } -> SessionInfo + Set-Cookie
 //   POST   /api/session                the same (alias for CLIs from before PLAN-AUTH)
 //   GET    /api/session                SessionInfo, or { authenticated: false }
@@ -45,6 +45,7 @@ import {
 } from "@gunk/shared";
 import { clientIp, isHttps, loginOriginProblem, sameSecret } from "./auth";
 import { type Ctx, indexStub, json, readJsonObject, unwrap } from "./context";
+import { githubAuthorizeUrl } from "./oauth";
 import { actsAsAdmin, authenticate, type Authed, maybeAuthenticate, principalFrom, requireUser } from "./principals";
 
 /** The device flow's poll interval, seconds (PLAN-AUTH §2.6). */
@@ -349,6 +350,7 @@ export async function providers(c: Ctx): Promise<Response> {
   const settings = await indexStub(c.env).getSettings();
   return json({
     github: !!c.githubClientId,
+    githubAuthorizeUrl: githubAuthorizeUrl(c),
     password: true,
     legacyPassword: !!c.env.OWNER_PASSWORD,
     orgName: settings.orgName,
