@@ -410,7 +410,11 @@ private struct Page: UIViewRepresentable {
             // Optional, whatever WebKit's header says: there is no source frame for the app's own loads.
             let source = action.sourceFrame as WKFrameInfo?
             var byArtifact = false
-            if let source, action.navigationType != .backForward, action.navigationType != .reload {
+            // The app's own first load comes from the web view's empty main frame (about:blank, an opaque origin) before
+            // there is any history: that's not an artifact.
+            let firstLoad = source?.isMainFrame == true && source?.webView === webView &&
+                webView.backForwardList.currentItem == nil
+            if let source, !firstLoad, action.navigationType != .backForward, action.navigationType != .reload {
                 byArtifact = isArtifact(source)
             }
             if byArtifact { fromArtifact.insert(key) } else { fromArtifact.remove(key) }
