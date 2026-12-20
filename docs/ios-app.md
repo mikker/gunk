@@ -226,6 +226,10 @@ xcodebuild -exportArchive -archivePath "$PWD/.build/Gunk.xcarchive" \
   -allowProvisioningUpdates
 ```
 
+   Or run `ios/testflight.sh`: it archives with a time-based build number (no `project.yml`
+   edit needed) and uploads with the App Store Connect API key in
+   `~/.appstoreconnect/config.env` when there is one, else Xcode's account.
+
 3. Wait for processing in App Store Connect → TestFlight. The app declares no non-exempt
    encryption (`ITSAppUsesNonExemptEncryption`), so there's no export compliance question. Add
    the build to an internal group and invite testers. Install via TestFlight. For external
