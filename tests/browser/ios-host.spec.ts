@@ -1,9 +1,11 @@
-// The web UI as the iOS app (ios/) shows it: an iPhone viewport whose page runs
+// The web UI's CSS for the iOS app (ios/): an iPhone viewport whose page runs
 // edge to edge under the status bar and home indicator (safe-area insets,
-// emulated over CDP), and <html data-host="ios">, set as the app's document-start
-// script sets it. WKWebView never matches display-mode: standalone, so these
-// pages lean on that attribute: nothing taller than the screen, nothing under
-// the status bar or the home indicator, and no inset added twice.
+// emulated over CDP), with <html data-host="ios"> set on the top document as a
+// fixture. WKWebView never matches display-mode: standalone, so these pages lean
+// on that attribute: nothing taller than the screen, nothing under the status
+// bar or the home indicator, and no inset added twice. Only the CSS: the app's
+// own script, its navigation rules and the keyboard are checked on a device
+// (docs/ios-app.md).
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { api, base, logIn } from "./env";
@@ -11,25 +13,20 @@ import { api, base, logIn } from "./env";
 const VIEWPORT = { width: 393, height: 852 }; // iPhone 15 / 16
 const INSETS = { top: 59, bottom: 34, left: 0, right: 0 };
 
-/** A phone page with the app's insets and host attribute; logged in if asked. */
+/** A phone page with the app's insets; logged in if asked. */
 async function iosPage(browser: Browser, signedIn: boolean): Promise<Page> {
   const context = await browser.newContext({ viewport: VIEWPORT, isMobile: true, hasTouch: true });
   if (signedIn) await logIn(context);
-  // ios/Sources/Instance.swift's hostScript, for this test server's http origin. WebKit runs
-  // it once the document element exists; Chromium may run it sooner, hence the observer.
-  await context.addInitScript(() => {
-    if (self.origin !== location.origin || !(location.pathname === "/_" || location.pathname.startsWith("/_/"))) return;
-    const mark = () => (document.documentElement.dataset.host = "ios");
-    if (document.documentElement) mark();
-    else
-      new MutationObserver((_, o) => {
-        if (document.documentElement) mark(), o.disconnect();
-      }).observe(document, { childList: true });
-  });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: INSETS });
   return page;
+}
+
+/** Opens a dashboard page and marks it as the app's host. */
+async function open(page: Page, path: string): Promise<void> {
+  await page.goto(base() + path);
+  await page.evaluate(() => (document.documentElement.dataset.host = "ios"));
 }
 
 const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
@@ -38,9 +35,8 @@ const SAFE_BOTTOM = VIEWPORT.height - INSETS.bottom;
 
 test("the login page fits between the status bar and the home indicator", async ({ browser }) => {
   const page = await iosPage(browser, false);
-  await page.goto(base() + "/_/login");
+  await open(page, "/_/login");
   await expect(page.getByLabel("Password")).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-host", "ios");
   expect(await scrollHeight(page)).toBe(VIEWPORT.height);
   const card = await box(page, ".login-card");
   expect(card.y).toBeGreaterThanOrEqual(INSETS.top);
@@ -52,16 +48,15 @@ test("the item page fills the screen without scrolling, the format bar right abo
   const body = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of a long note.`).join("\n\n");
   const { id } = (await api().create({ title: "iOS host", body })).item;
   const page = await iosPage(browser, true);
-  await page.goto(base() + "/_/items/" + id);
+  await open(page, "/_/items/" + id);
   await expect(page.locator(".cm-content")).toContainText("Line 1 of");
-  await expect(page.locator("html")).toHaveAttribute("data-host", "ios");
   // The page itself never scrolls (the document does, inside it): no bar pushed under the status bar.
   expect(await scrollHeight(page)).toBe(VIEWPORT.height);
   expect((await box(page, ".item-bar")).y).toBe(INSETS.top);
   const doc = await box(page, ".doc-scroll");
   expect(doc.y + doc.height).toBe(SAFE_BOTTOM);
 
-  // Editing on a touch screen: the format bar sits on the document's bottom, with no
+  // Focused on a touch screen, the format bar shows: on the document's bottom, with no
   // home-indicator padding of its own on top of the body's.
   await page.locator(".cm-content").click();
   await expect(page.locator(".format-bar")).toBeVisible();
@@ -77,7 +72,7 @@ test("the item page fills the screen without scrolling, the format bar right abo
 test("the dashboard's bar reaches up behind the status bar, its controls below it", async ({ browser }) => {
   await api().create({ title: "iOS host dashboard" });
   const page = await iosPage(browser, true);
-  await page.goto(base() + "/_/");
+  await open(page, "/_/");
   await expect(page.getByRole("button", { name: "New note" }).first()).toBeVisible();
   // Enough feed to scroll, whatever else the run made.
   await page.evaluate(() => {
