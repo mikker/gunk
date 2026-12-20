@@ -8,6 +8,7 @@ import { canEditMeta } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
+import { beginBody, takeTitle, type DraftTitle } from "../lib/newNote";
 import { takeJumpOpen } from "../lib/jumpOpen";
 import { useMe } from "../lib/me";
 import { Jump } from "../ui/Jump";
@@ -67,6 +68,7 @@ export function ItemPage({ id }: { id: string }) {
     if (isNew) history.replaceState(history.state, "", location.pathname);
     return isNew;
   });
+  const [draft] = useState(() => takeTitle(id));
   // The item as `GET /api/items/:id` last said, its meta kept up to date by our own edits. Nothing that
   // depends on what we may do (the editor, the controls) shows before it.
   const [snap, setSnap] = useState<Snap | null>(null);
@@ -85,7 +87,24 @@ export function ItemPage({ id }: { id: string }) {
     setSideOpen(open);
     writeSide(open);
   };
-  const focusBody = useRef<(() => void) | null>(null);
+  const focusBody = useRef<((text?: string) => void) | null>(null);
+  const pendingBody = useRef<HTMLTextAreaElement | null>(null);
+  const sessionFailed = useRef(false);
+  useLayoutEffect(() => () => {
+    draft?.field.remove();
+    pendingBody.current?.remove();
+  }, []);
+  const moveToBody = (title: HTMLTextAreaElement, field?: HTMLTextAreaElement) => {
+    if (focusBody.current) focusBody.current();
+    else if (fresh && !sessionFailed.current) {
+      pendingBody.current?.remove();
+      pendingBody.current = field ?? beginBody();
+    } else {
+      // No editor to take focus. Blur still commits the title.
+      field?.remove();
+      title.blur();
+    }
+  };
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [pop, setPop] = useState<Pop>(null);
   const [uploading, setUploading] = useState<UploadProgress | null>(null);
@@ -94,6 +113,7 @@ export function ItemPage({ id }: { id: string }) {
     Api.get(id)
       .then((r) => setSnap({ meta: r.item, access: r.access, files: r.files }))
       .catch((e) => {
+        draft?.field.remove();
         if (isGoneError(e)) setMissing(true);
         // A 401 is the app's to handle (login, or the session-expired banner).
         else if (!(e instanceof ApiError && e.status === 401)) toastError(e);
@@ -117,6 +137,9 @@ export function ItemPage({ id }: { id: string }) {
       .catch((e) => {
         if (isGoneError(e)) setMissing(true);
         else toastError(e);
+        sessionFailed.current = true;
+        pendingBody.current?.remove();
+        draft?.field.remove();
       });
     if (me) warmSearch(me);
     return () => {
@@ -127,6 +150,8 @@ export function ItemPage({ id }: { id: string }) {
 
   useEffect(() => {
     if (missing) {
+      draft?.field.remove();
+      pendingBody.current?.remove();
       session?.destroy();
       clearSearch();
     }
@@ -280,7 +305,7 @@ export function ItemPage({ id }: { id: string }) {
               ) : <DocumentIconView icon={meta?.icon} hasIndexHtml={meta?.hasIndexHtml} size={24} />}
             </div>
             {meta ? (
-              <TitleInput meta={meta} onChange={setMeta} fresh={fresh} readOnly={!editMeta} onDone={() => focusBody.current?.()} />
+              <TitleInput meta={meta} onChange={setMeta} fresh={fresh} draft={draft} readOnly={!editMeta} onDone={moveToBody} />
             ) : (
               <div class="doc-title muted">…</div>
             )}
@@ -293,7 +318,13 @@ export function ItemPage({ id }: { id: string }) {
                 readOnly={!write}
                 onUploaded={reload}
                 onProgress={setUploading}
-                focusRef={focusBody}
+                onFocusReady={(focus) => {
+                  focusBody.current = focus;
+                  const field = pendingBody.current;
+                  if (focus && field && field === document.activeElement) focus(field.value);
+                  field?.remove();
+                  pendingBody.current = null;
+                }}
               />
             ) : (
               <p class="loading">Loading…</p>
@@ -355,14 +386,16 @@ function UploadStatus({ p }: { p: UploadProgress }) {
 }
 
 /** The title, typed inline at the top of the document. Enter saves and moves on to the body; Escape puts it back. */
-function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
+function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
   meta: OwnerItemMeta;
   onChange: (m: OwnerItemMeta) => void;
   fresh: boolean;
+  draft?: DraftTitle;
   readOnly: boolean;
-  onDone: () => void;
+  onDone: (title: HTMLTextAreaElement, field?: HTMLTextAreaElement) => void;
 }) {
-  const [title, setTitle] = useState(meta.title);
+  const [title, setTitle] = useState(() => draft && !readOnly
+    ? (draft.title ?? draft.field.value).replace(/\s*\n\s*/g, " ") : meta.title);
   const ref = useRef<HTMLTextAreaElement>(null);
   const saving = useRef(0);
   useEffect(() => guardUnsaved(() => saving.current > 0 || title !== meta.title), [title, meta.title]);
@@ -375,11 +408,26 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   };
-  useEffect(() => {
-    if (fresh) {
-      ref.current?.focus();
-      ref.current?.select();
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (draft) {
+      const { field } = draft;
+      if (!readOnly && document.activeElement === field) {
+        if (draft.title !== undefined) {
+          void save();
+          onDone(el, field);
+          return;
+        }
+        el.focus();
+        el.setSelectionRange(field.selectionStart, field.selectionEnd, field.selectionDirection);
+      } else if (!readOnly) void save();
+      field.remove();
+    } else if (fresh && !readOnly) {
+      el.focus();
+      el.select();
     }
+  }, []);
+  useEffect(() => {
     // Split and drawers also change the available line length without a window resize.
     let width = 0;
     const observer = new ResizeObserver(([entry]) => {
@@ -391,7 +439,11 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => setTitle(meta.title), [meta.title]);
+  const previousTitle = useRef(meta.title);
+  useEffect(() => {
+    if (previousTitle.current !== meta.title) setTitle(meta.title);
+    previousTitle.current = meta.title;
+  }, [meta.title]);
   useLayoutEffect(fit, [title]);
   const save = async () => {
     if (cancelled.current) {
@@ -427,12 +479,11 @@ function TitleInput({ meta, onChange, fresh, readOnly, onDone }: {
         const el = e.currentTarget;
         if (e.key === "Enter" && !e.isComposing) {
           e.preventDefault();
-          el.blur();
-          onDone();
+          onDone(el);
         }
         if (e.key === "ArrowDown" && el.selectionStart === el.value.length) {
           e.preventDefault();
-          onDone();
+          onDone(el);
         }
         if (e.key === "Escape") {
           setTitle(meta.title);

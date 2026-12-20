@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 import { SECRETS } from "../lib/server";
-import { api, base, fromPreview } from "./env";
+import { api, base, fromPreview, logIn } from "./env";
 
 test("log in, create a note, type, and the text reaches the API", async ({ page }) => {
   const errors: string[] = [];
@@ -60,4 +60,74 @@ test("log in, create a note, type, and the text reaches the API", async ({ page 
   await expect(editor).toContainText(`${typed.replace("Typed in", "Typed into")}!`);
 
   expect(errors).toEqual([]);
+});
+
+test.describe("New note on touch screens", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("focuses inside the tap and keeps early typing through navigation", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    const button = page.getByRole("button", { name: "New note" }).first();
+    // A bubbling listener sees focus before even a resolved promise could resume.
+    await button.evaluate((el) => {
+      el.addEventListener("click", () => {
+        el.dataset.tapFocus = document.activeElement?.tagName;
+      });
+    });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/items", async (route) => {
+      if (route.request().method() === "POST") await pending;
+      await route.continue();
+    });
+    await button.tap();
+    await expect(button).toHaveAttribute("data-tap-focus", "TEXTAREA");
+    await page.keyboard.type("Early text");
+    await page.keyboard.press("ArrowLeft");
+    release();
+    const title = page.locator("textarea.doc-title");
+    await expect(title).toBeFocused();
+    await page.keyboard.type("!");
+    await expect(title).toHaveValue("Early tex!t");
+    await expect(page.getByLabel("Title")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".cm-content")).toBeFocused();
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    await expect.poll(async () => (await api().json<{ item: { title: string } }>("GET", `/api/items/${id}`)).item.title)
+      .toBe("Early tex!t");
+  });
+
+  test("Enter before creation finishes separates the title and body", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    await page.route("**/api/items", async (route) => {
+      if (route.request().method() === "POST") {
+        await page.keyboard.type("Early title");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("Early body");
+      }
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "New note" }).first().tap();
+    await expect(page.locator(".cm-content")).toBeFocused();
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    await expect.poll(() => api().text(id)).toBe("Early body");
+    await expect.poll(async () => (await api().json<{ item: { title: string } }>("GET", `/api/items/${id}`)).item.title)
+      .toBe("Early title");
+  });
+
+  test("failed creation drops focus and allows a clean retry", async ({ page, context }) => {
+    await logIn(context);
+    await page.goto(base() + "/_/");
+    const button = page.getByRole("button", { name: "New note" }).first();
+    await page.route("**/api/items", (route) => route.abort(), { times: 1 });
+    await button.tap();
+    await expect(button).toBeEnabled();
+    await expect(page.getByLabel("Title", { exact: true })).toHaveCount(0);
+    await button.tap();
+    await expect(page.locator("textarea.doc-title")).toBeFocused();
+    await page.keyboard.type("Retry");
+    await expect(page.getByLabel("Title")).toHaveValue("Retry");
+  });
 });

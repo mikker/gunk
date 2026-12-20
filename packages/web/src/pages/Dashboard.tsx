@@ -2,11 +2,12 @@ import { DocumentIconView } from "../ui/DocumentIcon";
 // Dashboard feed: notes open the item; apps open live, with details beside the menu.
 
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
 import { Api, type CreateInput, linkUrl, type ListParams, openBest } from "../lib/api";
 import { copyText } from "../lib/clipboard";
 import { relativeTime, shortUntil } from "../lib/format";
+import { beginTitle, passTitle, takeTitle } from "../lib/newNote";
 import { loadItemPage } from "../lib/lazy";
 import { type Me, useMe } from "../lib/me";
 import { Jump } from "../ui/Jump";
@@ -121,13 +122,29 @@ export function Dashboard() {
   /** Filtered to a team: new items go to it, editable by the team (PLAN-AUTH §4.1). */
   const newIn = (): Partial<CreateInput> => (team ? { teamId: team, teamAccess: "write" } : {});
 
+  const starting = useRef<ReturnType<typeof beginTitle> | null>(null);
+  useLayoutEffect(() => () => starting.current?.field.remove(), []);
+
   const newNote = async () => {
+    if (creating) return;
+    const draft = beginTitle();
+    starting.current = draft;
     setCreating(true);
+    // Warm the chunk so ItemPage can claim the field in the navigation commit.
+    const page = loadItemPage().catch(() => null);
     try {
       const { item } = await Api.create({ title: "Untitled", ...newIn() });
+      await page;
+      if (!draft.field.isConnected) return;
+      starting.current = null;
+      passTitle(item.id, draft);
       navigate(`/items/${item.id}?new`);
+      // Blocked navigation, login redirect or chunk failure: nobody claimed it.
+      queueMicrotask(() => takeTitle(item.id)?.field.remove());
     } catch (e) {
+      draft.field.remove();
       toastError(e);
+    } finally {
       setCreating(false);
     }
   };
@@ -258,7 +275,7 @@ export function Dashboard() {
               <Button onClick={clearFilters}>Clear filters</Button>
             ) : (
               <div class="empty-actions">
-                <Button variant="primary" icon="plus" onClick={newNote}>
+                <Button variant="primary" icon="plus" onClick={newNote} disabled={creating}>
                   New note
                 </Button>
                 {TEMPLATES.map((t) => (

@@ -117,15 +117,15 @@ const multilineTyping = EditorView.domEventHandlers({
 
 const mode = new Compartment();
 
-export function Editor({ session, files, readOnly = false, onUploaded, onProgress, focusRef }: {
+export function Editor({ session, files, readOnly = false, onUploaded, onProgress, onFocusReady }: {
   session: ItemSession;
   files: readonly FileEntry[];
   /** View only: the caller may not write the body. Fixed for the editor's life (remount to change it). */
   readOnly?: boolean;
   onUploaded: () => void;
   onProgress: (p: UploadProgress | null) => void;
-  /** Set to a function that puts the caret at the start of the body (Enter in the title). */
-  focusRef?: { current: (() => void) | null };
+  /** Enter in the title, including text typed before the editor mounted. */
+  onFocusReady?: (focus: ((text?: string) => void) | null) => void;
 }) {
   const [source, setSource] = useState(false);
   const [tools, setTools] = useState<Tools | null>(null);
@@ -257,13 +257,14 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
     };
     scroller?.addEventListener("click", onBlankClick);
-    if (focusRef)
-      focusRef.current = () => {
-        view.focus();
-        view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
-      };
+    onFocusReady?.((text) => {
+      view.focus();
+      if (text && writable()) {
+        view.dispatch({ changes: { from: 0, insert: text }, selection: { anchor: text.length }, userEvent: "input.type" });
+      } else view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+    });
     return () => {
-      if (focusRef) focusRef.current = null;
+      onFocusReady?.(null);
       scroller?.removeEventListener("click", onBlankClick);
       controls.reset();
       controller.close();
