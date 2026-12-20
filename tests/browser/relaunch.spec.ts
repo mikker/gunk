@@ -5,7 +5,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { importSigningKey, signCapability } from "@gunk/shared";
-import { invitePerson, type Person, rand } from "../lib/auth";
+import { clientIpHeaders, invitePerson, type Person, rand } from "../lib/auth";
 import { fakeGithubClient } from "../lib/fake-github";
 import { SECRETS } from "../lib/server";
 import { api, base } from "./env";
@@ -16,6 +16,11 @@ const LEVEL = `<!doctype html><html><head><meta charset="utf-8"><title>Level</ti
 
 /** A phone-sized window: the home-screen case. */
 test.use({ viewport: { width: 390, height: 760 } });
+
+// Parallel sign-ins should not share the suite's per-client login quota.
+test.beforeEach(async ({ page }) => {
+  await page.setExtraHTTPHeaders(clientIpHeaders());
+});
 
 let owner: Person;
 let id: string;
