@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WebKit
 
@@ -31,6 +32,7 @@ struct Instance: View {
             // Edge to edge: the page pads itself with env(safe-area-inset-*) (viewport-fit=cover), and follows the
             // visual viewport above the keyboard, so SwiftUI keeps no safe area or keyboard inset of its own.
             Page(origin: origin,
+                 sheetOpen: popup != nil,
                  dark: { shell.dark = $0 },
                  linkFailed: { linkError = $0 },
                  failed: { failure = $0 },
@@ -66,11 +68,7 @@ struct Instance: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Where an app can be added to the Home Screen, or run on its own.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { openInBrowser(popup.opened ?? popup.view.url) } label: {
-                        Label("Open in Browser", systemImage: "safari")
-                    }
-                }
+                ToolbarItem(placement: .topBarLeading) { OpenInBrowser(popup: popup, open: openInBrowser) }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { self.popup = nil } }
             }
         }
@@ -84,11 +82,7 @@ struct Instance: View {
         Binding(get: { linkError != nil && (popup != nil) == inSheet }, set: { if !$0 { linkError = nil } })
     }
 
-    private func openInBrowser(_ url: URL?) {
-        guard let url, url.scheme?.lowercased() == "https" else {
-            linkError = "This page has no address to open yet."
-            return
-        }
+    private func openInBrowser(_ url: URL) {
         UIApplication.shared.open(url) { opened in
             if !opened { linkError = "iOS couldn’t open this page." }
         }
@@ -104,6 +98,26 @@ struct Popup: Identifiable {
     /// (/_/open/…), which the browser opens under its own session, not the capability it redirects to here.
     /// Nil for a blank window the dashboard then pointed at a page itself.
     let opened: URL?
+}
+
+/// Hands the sheet's page to the browser: the address the dashboard opened, else the page's own once it has a web
+/// one. Disabled until there is one (a blank window the dashboard hasn't pointed anywhere yet).
+private struct OpenInBrowser: View {
+    let popup: Popup
+    let open: (URL) -> Void
+    @State private var current: URL?
+
+    private var url: URL? {
+        guard let url = popup.opened ?? current, let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme) else { return nil }
+        return url
+    }
+
+    var body: some View {
+        Button { if let url = url { open(url) } } label: { Label("Open in Browser", systemImage: "safari") }
+            .disabled(url == nil)
+            .onReceive(popup.view.publisher(for: \.url)) { current = $0 }
+    }
 }
 
 /// Shows a web view made elsewhere: the popup's, which WebKit asked for.
@@ -139,6 +153,7 @@ private final class Reply<Value> {
 
 private struct Page: UIViewRepresentable {
     let origin: URL
+    let sheetOpen: Bool
     let dark: (Bool?) -> Void
     let linkFailed: (String) -> Void
     let failed: (String) -> Void
@@ -163,7 +178,9 @@ private struct Page: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        if !sheetOpen { context.coordinator.sheetClosed() }
+    }
 
     // Marks the dashboard's own documents <html data-host="ios">: styles.css fits them to the screen by it, as it does an
     // installed web app by display-mode: standalone, which never matches in a web view. Not an artifact's document
@@ -179,9 +196,9 @@ private struct Page: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         private let page: Page
-        /// The page's web view, and the sheet's while there is one.
+        /// The page's web view, and the sheet's while there is one (held until `sheetClosed`, so it's known to be gone).
         private weak var view: WKWebView?
-        private weak var popup: WKWebView?
+        private var popup: WKWebView?
         private var ground: NSKeyValueObservation?
         /// GitHub's authorize endpoint, from the server's own /api/auth/providers (GITHUB_BASE_URL): the one provider a
         /// sign-in may go to. Nil until fetched, or with no GitHub sign-in; then a sign-in is refused.
@@ -362,10 +379,6 @@ private struct Page: UIViewRepresentable {
             }
             let popup = WKWebView(frame: .zero, configuration: configuration)
             prepare(popup)
-            // A closed sheet's state may linger under the same identifier: start clean.
-            let key = ObjectIdentifier(popup)
-            signIns[key] = nil
-            fromArtifact.remove(key)
             self.popup = popup
             page.opened(Popup(view: popup, opened: isSameOrigin(url) ? url : nil))
             return popup
@@ -373,6 +386,15 @@ private struct Page: UIViewRepresentable {
 
         func webViewDidClose(_ webView: WKWebView) {
             if webView === popup { page.closed() }
+        }
+
+        // The sheet is gone (Done, a swipe, window.close()): forget its web view, and what it was doing.
+        func sheetClosed() {
+            guard let popup else { return }
+            let key = ObjectIdentifier(popup)
+            signIns[key] = nil
+            fromArtifact.remove(key)
+            self.popup = nil
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -433,8 +455,9 @@ private struct Page: UIViewRepresentable {
                     // An artifact's navigation a redirect took into the dashboard.
                     decisionHandler(.cancel)
                     page.linkFailed("Apps can’t open Gunk’s own pages.")
-                } else if webView === view && http.statusCode >= 400 {
-                    // The page's own errors; a sheet shows its own error page and has Done.
+                } else if webView === view && webView.backForwardList.currentItem == nil && http.statusCode >= 400 {
+                    // The app itself not coming up: the first load of /_/ (and its redirects). Later, the server's own
+                    // error page shows, with a way back: a sign-in that failed, a removed app, a link no longer shared.
                     decisionHandler(.cancel)
                     fail(webView, "Unexpected response: HTTP \(http.statusCode).")
                 } else {

@@ -29,6 +29,13 @@ Anything a page does by itself (a script's `location`, a redirect, a form) and e
 scheme (`tel:`, `itms-apps:`, another app's) is refused, with a short alert. The one exception
 is GitHub sign-in, below.
 
+**Errors.** An HTTP error replaces the page with the native failure screen (Retry, Change
+Address) only when the app itself doesn't come up: the first load of `/_/` (and its redirects)
+in that web view. After that, the server's own error pages show in place, with a way back: a GitHub sign-in that
+failed (the callback's redirect to the login page with `?error=`), a removed app under `/c/`, an
+expired `/_/open/<id>` relaunch page, a link no longer shared under `/s/`. A load that fails to
+connect (offline, say) still shows the failure screen, as does the web view's process ending.
+
 **New windows.** The dashboard opens some pages in a new tab: an app (Open, Open app, a new
 canvas from a template), a file, and **Log in again** when the session expired with edits
 unsaved. A new window from a dashboard document (a main frame of the server's own origin, under
@@ -40,7 +47,8 @@ hands iOS the address the dashboard opened, before any redirect, which is where 
 added to the Home Screen: for the Add to Home Screen panel's private Open app, that's the
 `/_/open/<id>` relaunch page, which the browser opens under its own session, not the
 capability it redirects to in the sheet. (Opened as a blank window that the dashboard then
-pointed at a capability, it's the sheet's current address.) One sheet at a time: a new window
+pointed at a capability, it's the sheet's current address; the button is disabled until there is
+an `http(s)` one.) One sheet at a time: a new window
 from the sheet loads in the sheet, and the Change Address quick action closes the sheet before
 Addresses opens.
 
@@ -190,6 +198,8 @@ with a home indicator, in light and dark:
   and `prompt` show as "This page says", and `confirm`'s OK answers `true`.
 - An external link in a note's preview: Safari. A `mailto:` link: refused.
 - Turn on Airplane Mode and relaunch: the failure screen; Retry; Change Address.
+- A removed app's `/c/` link, or a GitHub sign-in cancelled on GitHub: the server's own error
+  page (or the login page saying why), not the failure screen; swipe back.
 - Change Address from the icon; switch; relaunch into the chosen one.
 
 ### TestFlight
