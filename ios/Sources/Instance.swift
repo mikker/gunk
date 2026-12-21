@@ -213,8 +213,17 @@ private struct Page: UIViewRepresentable {
         }
         /// Web views whose main-frame navigation under way an artifact started: see `isArtifact`.
         private var fromArtifact: Set<ObjectIdentifier> = []
+        /// When each web view's process was last started again: see `webViewWebContentProcessDidTerminate`.
+        private var restarts: [ObjectIdentifier: Date] = [:]
+        /// Web views whose process ended while the app was in the background, to start again once it's in front.
+        private var ended: Set<ObjectIdentifier> = []
 
-        init(page: Page) { self.page = page }
+        init(page: Page) {
+            self.page = page
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(enteredForeground),
+                                                   name: UIApplication.willEnterForegroundNotification, object: nil)
+        }
 
         // The same for the page's web view and the sheet's.
         func prepare(_ view: WKWebView) {
@@ -394,6 +403,8 @@ private struct Page: UIViewRepresentable {
             let key = ObjectIdentifier(popup)
             signIns[key] = nil
             fromArtifact.remove(key)
+            restarts[key] = nil
+            ended.remove(key)
             self.popup = nil
         }
 
@@ -499,8 +510,40 @@ private struct Page: UIViewRepresentable {
             fail(webView, ns.localizedDescription)
         }
 
+        // iOS ends a web view's process when it needs the memory, mostly while the app is in the background: start it
+        // again on the page it showed, as Safari does, once the app is in front (in the background it would only be
+        // ended again). Only if the last restart was a while ago, so a page that brings its process down each time it
+        // loads ends on the error, with Retry, rather than in a loop.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            fail(webView, "The web view stopped running.")
+            let key = ObjectIdentifier(webView)
+            signIns[key] = nil
+            fromArtifact.remove(key)
+            if UIApplication.shared.applicationState == .background {
+                NSLog("Gunk: web view process ended in the background")
+                ended.insert(key)
+                return
+            }
+            restart(webView)
+        }
+
+        private func restart(_ webView: WKWebView) {
+            let key = ObjectIdentifier(webView)
+            let now = Date()
+            guard webView.url != nil || webView === view,
+                  restarts[key].map({ now.timeIntervalSince($0) >= 30 }) ?? true else {
+                fail(webView, "The web view stopped running.")
+                return
+            }
+            restarts[key] = now
+            NSLog("Gunk: web view process ended; reloading")
+            if webView.url != nil { webView.reload() } else { webView.load(URLRequest(url: page.home)) }
+        }
+
+        // Back in front: start again the web views whose process ended meanwhile.
+        @objc private func enteredForeground() {
+            let views = [view, popup].compactMap { $0 }.filter { ended.contains(ObjectIdentifier($0)) }
+            ended.removeAll()
+            for webView in views { restart(webView) }
         }
 
         // JavaScript's alert, confirm and prompt, over whatever is on screen: titled with the asking document's host, or
