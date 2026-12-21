@@ -99,7 +99,7 @@ async function gunk(args: string[], opts: { stdin?: string; env?: Record<string,
       PATH: process.env.PATH ?? "",
       HOME: work,
       GUNK_CONFIG: join(work, "config.json"),
-      SUPEREGO_THREAD: THREAD,
+      GUNK_THREAD: THREAD,
       ...opts.env,
     },
   });

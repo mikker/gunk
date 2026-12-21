@@ -58,7 +58,7 @@ export type LinkAccess = "none" | "read" | "write";
 
 export type Attribution = {
   actor: string;        // "owner" | "token:<name>" | "guest:<short-hash>"
-  harness?: string;     // "cli" | "mcp" | "web" | "superego" | ...
+  harness?: string;     // "cli" | "mcp" | "web" | whatever a client names itself
   thread?: string;
 };
 

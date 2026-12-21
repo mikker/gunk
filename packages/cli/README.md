@@ -44,7 +44,7 @@ gunk help                               # every command; `gunk <cmd> --help` for
 - `login` without `--token` reads the password from a prompt, `--password-stdin`, or `GUNK_PASSWORD`, then creates
   an `admin` API token (`--scope rw|ro` for less) named `cli-<host>-<random>`.
 - Attribution: every request sends `Gunk-Harness: cli` (`GUNK_HARNESS` overrides), and `Gunk-Thread` from
-  `GUNK_THREAD` or `SUPEREGO_THREAD` when set.
+  `GUNK_THREAD` when set.
 - `append` is PLAN §7's `push` for JSON arrays, renamed so it doesn't clash with `push` for files (`push-data` is an
   alias).
 - `push` skips symlinks that lead outside the pushed folder (with a warning) and symlink loops. `--sync` is for folders

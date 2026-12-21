@@ -17,19 +17,14 @@ export class ApiError extends Error {
   }
 }
 
-/** Env vars that name the agent thread a command runs in, first match wins. */
-export const THREAD_VARS = ["GUNK_THREAD", "SUPEREGO_THREAD"] as const;
-
-/** Gunk-Harness and Gunk-Thread (only when well-formed: printable ASCII, no spaces). */
+/**
+ * Gunk-Harness and Gunk-Thread (only when well-formed: printable ASCII, no spaces). Only Gunk's own variables: a
+ * harness that wants its thread attributed sets GUNK_THREAD for the commands it runs.
+ */
 export function attributionHeaders(env: Env = process.env): Record<string, string> {
   const h: Record<string, string> = { "Gunk-Harness": clean(env.GUNK_HARNESS, 64) ?? "cli" };
-  for (const v of THREAD_VARS) {
-    const t = clean(env[v], 128);
-    if (t) {
-      h["Gunk-Thread"] = t;
-      break;
-    }
-  }
+  const thread = clean(env.GUNK_THREAD, 128);
+  if (thread) h["Gunk-Thread"] = thread;
   return h;
 }
 

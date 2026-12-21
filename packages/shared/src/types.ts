@@ -28,7 +28,7 @@ export type Attribution = {
   actor: string;
   /** Display name at write time, when the actor is a person (PLAN-AUTH §1.3). */
   name?: string;
-  /** "cli" | "mcp" | "web" | "superego" | ... */
+  /** "cli" | "mcp" | "web" | whatever a client names itself. */
   harness?: string;
   thread?: string;
 };

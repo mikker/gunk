@@ -7,9 +7,8 @@ import { COMMANDS, main } from "./main";
 
 test("attribution headers", () => {
   expect(attributionHeaders({})).toEqual({ "Gunk-Harness": "cli" });
-  expect(attributionHeaders({ SUPEREGO_THREAD: "t123" })).toEqual({ "Gunk-Harness": "cli", "Gunk-Thread": "t123" });
-  expect(attributionHeaders({ GUNK_THREAD: "a", SUPEREGO_THREAD: "b" })["Gunk-Thread"]).toBe("a");
-  expect(attributionHeaders({ SUPEREGO_THREAD: "has space" })["Gunk-Thread"]).toBeUndefined();
+  expect(attributionHeaders({ GUNK_THREAD: "t123" })).toEqual({ "Gunk-Harness": "cli", "Gunk-Thread": "t123" });
+  expect(attributionHeaders({ GUNK_THREAD: "has space" })["Gunk-Thread"]).toBeUndefined();
 });
 
 test("pointer and file paths in URLs", () => {
