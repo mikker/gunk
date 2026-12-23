@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { actorName, docStamp, formatBytes, hueIndex, relativeTime, shortUntil } from "./format";
+import { actorName, docStamp, formatBytes, hueIndex, relativeTime, shortAgo, shortUntil } from "./format";
 
 test("formatBytes", () => {
   expect(formatBytes(512)).toBe("512 B");
@@ -54,4 +54,16 @@ test("actorName", () => {
   expect(actorName("user:usr_ada")).toBe("Someone");
   expect(actorName("token:ci")).toBe("ci");
   expect(actorName("guest:3fa2")).toBe("Guest 3fa2");
+});
+
+test("shortAgo", () => {
+  const now = Date.parse("2026-01-10T12:00:00Z");
+  expect(shortAgo("2026-01-10T11:59:30Z", now)).toBe("now");
+  expect(shortAgo("2026-01-10T12:00:30Z", now)).toBe("now");
+  expect(shortAgo("2026-01-10T11:55:00Z", now)).toBe("5m");
+  expect(shortAgo("2026-01-10T09:00:00Z", now)).toBe("3h");
+  expect(shortAgo("2026-01-08T12:00:00Z", now)).toBe("2d");
+  expect(shortAgo("2025-12-20T12:00:00Z", now)).toBe("3w");
+  expect(shortAgo("2025-09-01T12:00:00Z", now)).toBe("4mo");
+  expect(shortAgo("2024-12-01T12:00:00Z", now)).toBe("1y");
 });

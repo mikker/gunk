@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inline, parseExcerpt, plain } from "./excerpt";
+import { excerptLine, inline, parseExcerpt, plain } from "./excerpt";
 
 test("blocks: headings, paragraphs, lists, quotes, code, rules", () => {
   const md = "# Plan\n\nOne line\nwrapped.\n\n## Next\n\n- a\n  - b\n- [x] done\n1. first\n\n> quoted\n> more\n\n```\nx < y\n```\n\n---";
@@ -40,4 +40,11 @@ test("markup stays text", () => {
 test("empty", () => {
   expect(parseExcerpt("")).toEqual([]);
   expect(parseExcerpt("   \n\n")).toEqual([]);
+});
+
+test("excerptLine: one line of text, title heading, code and rules dropped", () => {
+  expect(excerptLine("# Plan\n\nShip **it**.\n\n- [x] one\n- two\n\n```\ncode\n```\n\n---\n\n> end", "plan")).toBe("Ship it. one · two · end");
+  expect(excerptLine("", "x")).toBe("");
+  expect(excerptLine("word ".repeat(100), "", 20)).toBe("word word word word…");
+  expect(excerptLine("## Goals\n\nFast.", "")).toBe("Goals · Fast.");
 });

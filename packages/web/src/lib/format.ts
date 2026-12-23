@@ -79,3 +79,15 @@ export function docStamp(
   const by = who === "You" ? "" : ` by ${who}`;
   return `${created ? "Created" : "Updated"} ${relativeTime(created ? m.createdAt : m.updatedAt, now)}${by}`;
 }
+
+/** Short age for a dense list: "now", "5m", "3h", "2d", "3w", "4mo", "1y". */
+export function shortAgo(iso: string, now: number = Date.now()): string {
+  const ms = Math.max(0, now - Date.parse(iso));
+  if (ms < 60_000) return "now";
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
+  if (ms < 7 * 86_400_000) return `${Math.floor(ms / 86_400_000)}d`;
+  if (ms < 30 * 86_400_000) return `${Math.floor(ms / (7 * 86_400_000))}w`;
+  if (ms < 365 * 86_400_000) return `${Math.floor(ms / (30 * 86_400_000))}mo`;
+  return `${Math.floor(ms / (365 * 86_400_000))}y`;
+}

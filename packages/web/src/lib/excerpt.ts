@@ -129,3 +129,20 @@ export function inline(text: string, style: Omit<Inline, "text"> = {}): Inline[]
   }
   return out;
 }
+
+/** The excerpt as one line of plain text, for a list row: blocks' text joined, code and rules left out. */
+export function excerptLine(md: string, title = "", max = 160): string {
+  const parts: string[] = [];
+  let len = 0;
+  for (const b of parseExcerpt(md, title)) {
+    if (b.kind === "code" || b.kind === "hr") continue;
+    const t = plain(b.text).replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    parts.push(t);
+    len += t.length + 1;
+    if (len >= max) break;
+  }
+  // A sentence ends itself; a heading or list item gets a dot after it.
+  const line = parts.reduce((acc, t) => (acc ? `${acc}${/[.!?:;…]$/.test(acc) ? " " : " · "}${t}` : t), "");
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
