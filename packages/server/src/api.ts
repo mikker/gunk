@@ -51,6 +51,8 @@ import {
   type Principal,
   type ShareInput,
 } from "@gunk/shared";
+import { handleAgent } from "./agent-api";
+import { handleAgentKeys } from "./agent-keys-api";
 import { parseIcon } from "./document-icon";
 import { itemLinks } from "./api-links";
 import { handleAdmin, liveTeam } from "./api-admin";
@@ -141,6 +143,15 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return createItem(c, a);
     case "items.list":
       return listItems(c, a);
+    case "agent.prompt":
+    case "agent.transcript":
+    case "agent.abort":
+    case "agent.ws":
+    case "agent.signal":
+      return handleAgent(route, c, a);
+    case "agent.key":
+    case "settings.agent":
+      return handleAgentKeys(route, c, a);
   }
 
   const id = await resolveItem(c, route.item);

@@ -6,6 +6,8 @@
 //            to test the Worker on its own.
 //   item-do  the real ItemDO with a recording IndexDO stand-in
 //            (src/testing/entry.ts), to test ItemDO on its own.
+//   agent    the real Worker with AgentDO on pi-ai's faux model
+//            (src/testing/agent-entry.ts), for agent.workers.test.ts.
 //   limits   the real Worker with the storage limits overridden through
 //            MAX_*_BYTES (LIMIT_ENV), as a deployment would set them.
 
@@ -16,6 +18,7 @@ export const TEST_SECRETS = {
   OWNER_PASSWORD: "test-password",
   BOOTSTRAP_TOKEN: "gk_test_bootstrap",
   SIGNING_KEY: "test-signing-key-0123456789abcdef",
+  AGENT_KEY_SECRET: "test-agent-key-secret-0123456789abcdef",
 };
 
 /**
@@ -49,7 +52,7 @@ export default defineConfig({
             miniflare: { bindings: { ...TEST_SECRETS, ...GITHUB_ENV } },
           }),
         ],
-        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts"] },
+        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts", "src/agent.workers.test.ts"] },
       },
       {
         plugins: [
@@ -69,6 +72,16 @@ export default defineConfig({
           }),
         ],
         test: { name: "limits", include: ["src/limits.workers.test.ts"] },
+      },
+      {
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            main: "./src/testing/agent-entry.ts",
+            miniflare: { bindings: TEST_SECRETS },
+          }),
+        ],
+        test: { name: "agent", include: ["src/agent.workers.test.ts"], testTimeout: 60_000 },
       },
     ],
   },
