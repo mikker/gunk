@@ -3,9 +3,9 @@ import { parseList, pickSection, sections, slugify } from "./settings";
 
 test("sections by who you are", () => {
   const ids = (m: Parameters<typeof sections>[0]) => sections(m).map((s) => s.id);
-  expect(ids({ admin: false, teams: {} })).toEqual(["profile", "tokens", "teams"]);
-  expect(ids({ admin: false, teams: { t: "owner" } })).toEqual(["profile", "tokens", "teams", "invites"]);
-  expect(ids({ admin: true, teams: {} })).toEqual(["profile", "tokens", "teams", "users", "invites", "org"]);
+  expect(ids({ admin: false, teams: {} })).toEqual(["profile", "tokens", "agent", "teams"]);
+  expect(ids({ admin: false, teams: { t: "owner" } })).toEqual(["profile", "tokens", "agent", "teams", "invites"]);
+  expect(ids({ admin: true, teams: {} })).toEqual(["profile", "tokens", "agent", "teams", "users", "invites", "org"]);
 });
 
 test("pickSection", () => {

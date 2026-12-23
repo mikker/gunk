@@ -3,6 +3,10 @@
 
 import { linkRoot } from "@gunk/shared";
 import type {
+  AgentKeyInput,
+  AgentKeyStatus,
+  AgentSettingsPatchInput,
+  AgentSettingsView,
   ApiTokenRecord,
   AuthProviders,
   CapabilityRole,
@@ -153,6 +157,14 @@ export const Api = {
 
   settings: () => api<SettingsResponse>("/api/settings"),
   patchSettings: (patch: Partial<OrgSettings>) => api<SettingsResponse>("/api/settings", { method: "PATCH", json: patch }),
+
+  agentKey: () => api<AgentKeyStatus>("/api/agent/key"),
+  putAgentKey: (input: Partial<AgentKeyInput>) => api<AgentKeyStatus>("/api/agent/key", { method: "PUT", json: input }),
+  deleteAgentKey: () => api<AgentKeyStatus>("/api/agent/key", { method: "DELETE" }),
+  agentSettings: () => api<AgentSettingsView>("/api/settings/agent"),
+  putOrgAgentKey: (input: Partial<AgentKeyInput>) => api<AgentSettingsView>("/api/settings/agent", { method: "PUT", json: input }),
+  deleteOrgAgentKey: () => api<AgentSettingsView>("/api/settings/agent", { method: "DELETE" }),
+  patchAgentSettings: (patch: AgentSettingsPatchInput) => api<AgentSettingsView>("/api/settings/agent", { method: "PATCH", json: patch }),
 
   tokens: async (all = false) => (await api<TokensResponse>(all ? "/api/tokens?all=1" : "/api/tokens")).tokens,
   createToken: (input: TokenInput) => api<{ token: string; record: ApiTokenRecord }>("/api/tokens", { method: "POST", json: input }),

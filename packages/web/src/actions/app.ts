@@ -104,7 +104,7 @@ export const appActions = [
     run: () => navigate("/settings"),
   }),
   // Each settings page you may see: the admin's only for admins.
-  ...(["profile", "tokens", "teams", "users", "invites", "org"] as const).map((id) =>
+  ...(["profile", "tokens", "agent", "teams", "users", "invites", "org"] as const).map((id) =>
     defineAction({
       id: `settings.${id}`,
       title: (ctx) => `Settings: ${(ctx.me && sections(ctx.me).find((s) => s.id === id)?.label) ?? id}`,

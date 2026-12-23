@@ -3,24 +3,26 @@
 import { SLUG_MAX_LENGTH } from "@gunk/shared";
 import type { Me } from "./me";
 
-export type SectionId = "profile" | "tokens" | "teams" | "users" | "invites" | "org";
+export type SectionId = "profile" | "tokens" | "agent" | "teams" | "users" | "invites" | "org";
 export type Section = { id: SectionId; label: string };
 
 export const SECTION_ICONS = {
   profile: "pencil",
   tokens: "key",
+  agent: "sparkle",
   teams: "users",
   users: "globe",
   invites: "link",
   org: "settings",
 } as const satisfies Record<SectionId, string>;
 
-/** What `me` sees: everyone their profile, tokens and teams; admins the org's people and settings; team owners invites. */
+/** What `me` sees: everyone their profile, tokens, agent key and teams; admins the org's people and settings; team owners invites. */
 export function sections(me: Pick<Me, "admin" | "teams">): Section[] {
   const teamOwner = Object.values(me.teams).includes("owner");
   return [
     { id: "profile", label: "Profile" },
     { id: "tokens", label: "API tokens" },
+    { id: "agent", label: "Agent" },
     { id: "teams", label: "Teams" },
     ...(me.admin ? [{ id: "users" as const, label: "Users" }] : []),
     ...(me.admin || teamOwner ? [{ id: "invites" as const, label: "Invites" }] : []),

@@ -917,3 +917,6 @@ body {
 .device-ip { margin: -4px 0 4px; font-family: var(--mono); font-size: 12px; }
 .popover.share-pop { width: 420px; }
 .share-row .segmented { flex-wrap: nowrap; }
+.set-secret { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.set-row > input.set-money { flex: none; width: 12ch; }
+.settings-main > form + .set-section { border-top: 1px solid var(--card-border); padding-top: 24px; }
