@@ -24,7 +24,7 @@ const itemPage = (over: Partial<ItemSubject> = {}): ActionContext =>
   ({ route: { name: "item", id: "it_1" }, me: me(), item: subject({ page: ui, ...over }) });
 
 const doc = (id: string, title: string): DocumentHit =>
-  ({ id, title, icon: null, excerpt: "", slug: null, tags: [], hasIndexHtml: false, expiresAt: null });
+  ({ id, title, excerpt: "", slug: null, tags: [], hasIndexHtml: false, expiresAt: null });
 const docs = [doc("a", "Share notes"), doc("b", "Garden")];
 const keys = (rows: ReturnType<typeof paletteRows>) => rows.map((r) => r.key);
 
