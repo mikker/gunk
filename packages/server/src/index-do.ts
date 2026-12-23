@@ -15,15 +15,18 @@
 //                            table, not items.slug, is what makes slugs unique.
 //   users, identities, teams, team_members, invites, device_codes, settings
 //                            directory.ts
+//   agent_keys, agent_spend  the agent's keys and budget ledger: agent-key-store.ts
 
 import { DurableObject } from "cloudflare:workers";
 import {
+  type AgentBudget,
   type AgentKey,
   type AgentKeyInfo,
   type AgentKeyInput,
   type AgentKeyOwner,
-  type AgentSettings,
-  type AgentSettingsPatch,
+  type AgentKeyStatus,
+  type AgentSettingsPatchInput,
+  type AgentSettingsView,
   type ApiTokenRecord,
   b64urlDecode,
   b64urlEncode,
@@ -69,6 +72,10 @@ import {
   utf8,
   type Viewer,
 } from "@gunk/shared";
+import { cleanBudget, cleanKeyInput, last4, monthOf } from "./agent-key-input";
+import * as keys from "./agent-key-store";
+import { NO_AGENT_KEY, ownerTag, type StoredKey } from "./agent-key-store";
+import { type Keyring, keyring, MIN_SECRET_LENGTH, seal, unseal } from "./agent-secrets";
 import * as dir from "./directory";
 import type { Env } from "./env";
 import { migrate, SCHEMA, searchKey } from "./index-schema";
@@ -120,8 +127,6 @@ type TokenSqlRow = {
 };
 
 const now = () => new Date().toISOString();
-
-const NO_AGENT_KEY: AgentKeyInfo = { set: false, last4: null, baseUrl: null, model: null, updatedAt: null };
 
 export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   private readonly sql: SqlStorage;
@@ -653,32 +658,161 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 
   // -------------------------------------------------------------------------
-  // The agent's keys (PLAN-AGENT §1). STUBS until the Keys lane: no key is ever
-  // stored, so agentKey() is null and AgentDO falls back to ANTHROPIC_API_KEY
-  // (agent-keys.ts).
+  // The agent's keys (PLAN-AGENT §1, agent-key-store.ts). Keys are sealed here
+  // (agent-secrets.ts) and only agentKey()/meteredAgentKey() return one in
+  // plaintext, to AgentDO. Without AGENT_KEY_SECRET nothing can be stored or
+  // read, and the agent is off.
 
-  async agentKey(_uid: string): Promise<AgentKey | null> {
-    return null;
+  #ring: { secret: string | undefined; ring: Promise<Keyring | null> } | null = null;
+
+  /** The keyring for AGENT_KEY_SECRET, derived once per secret. */
+  private keyring(): Promise<Keyring | null> {
+    const secret = this.env.AGENT_KEY_SECRET;
+    if (this.#ring && this.#ring.secret === secret) return this.#ring.ring;
+    const ring = keyring(secret);
+    void ring.then((r) => {
+      if (!r && secret) console.error(`AGENT_KEY_SECRET is set but a secret in it is shorter than ${MIN_SECRET_LENGTH} characters: the agent is off`);
+    });
+    this.#ring = { secret, ring };
+    return ring;
   }
 
-  async agentKeyInfo(_owner: AgentKeyOwner): Promise<AgentKeyInfo> {
-    return NO_AGENT_KEY;
+  /** A stored key in plaintext; re-sealed under the current secret when an older one sealed it. Null if unreadable. */
+  private async openKey(ring: Keyring, owner: AgentKeyOwner, stored: StoredKey): Promise<string | null> {
+    const plain = await unseal(ring, stored.sealed, ownerTag(owner));
+    if (plain === null) {
+      console.error(`agent key of ${ownerTag(owner)} can't be decrypted with AGENT_KEY_SECRET (sealed by ${stored.sealed.kid})`);
+      return null;
+    }
+    if (stored.sealed.kid !== ring.current.kid) {
+      const sealed = await seal(ring, plain, ownerTag(owner));
+      this.tx(() => {
+        // Only if it wasn't replaced meanwhile.
+        const now = keys.getKey(this.sql, owner);
+        if (now && now.sealed.ct === stored.sealed.ct) keys.putKey(this.sql, owner, { ...now, sealed });
+      });
+    }
+    return plain;
   }
 
-  async setAgentKey(_owner: AgentKeyOwner, _input: AgentKeyInput): Promise<RpcResult<AgentKeyInfo>> {
-    return err("not_implemented", "agent keys are not implemented yet");
+  /**
+   * The key `uid`'s agent runs on: the user's own, else the org's while
+   * orgKeyForAll and within the user's monthly budget on it. `totalUsd` is the
+   * user's AgentDO's spend so far (pi.usage): given, it is metered (agent-key-store.ts).
+   */
+  private async resolveAgentKey(uid: string, totalUsd: number | null): Promise<{ key: AgentKey | null; overBudget: AgentBudget | null }> {
+    const none = { key: null, overBudget: null };
+    const ring = await this.keyring();
+    const config = keys.getConfig(this.sql);
+    if (!ring || !config.enabled || !dir.principal(this.sql, uid)) return none;
+
+    let key: AgentKey | null = null;
+    const own = keys.getKey(this.sql, { kind: "user", uid });
+    const ownPlain = own && (await this.openKey(ring, { kind: "user", uid }, own));
+    if (own && ownPlain) key = { source: "user", provider: "anthropic", apiKey: ownPlain, baseUrl: own.baseUrl, model: own.model };
+    else if (config.orgKeyForAll) {
+      const org = keys.getKey(this.sql, { kind: "org" });
+      const orgPlain = org && (await this.openKey(ring, { kind: "org" }, org));
+      if (org && orgPlain) key = { source: "org", provider: "anthropic", apiKey: orgPlain, baseUrl: org.baseUrl, model: org.model };
+    }
+
+    return this.tx(() => {
+      const nowMs = Date.now();
+      const spent = totalUsd === null ? keys.orgSpend(this.sql, uid, nowMs) : keys.meter(this.sql, uid, totalUsd, nowMs);
+      const limit = keys.getConfig(this.sql).monthlyBudgetUsd;
+      const overBudget = key?.source === "org" && limit !== null && spent >= limit ? { month: monthOf(nowMs), limitUsd: limit, spentUsd: spent } : null;
+      const resolved = overBudget ? null : key;
+      if (totalUsd !== null) keys.recordSource(this.sql, uid, resolved?.source ?? null);
+      return { key: resolved, overBudget };
+    });
   }
 
-  async deleteAgentKey(_owner: AgentKeyOwner): Promise<RpcResult<AgentKeyInfo>> {
-    return err("not_implemented", "agent keys are not implemented yet");
+  async agentKey(uid: string): Promise<AgentKey | null> {
+    return (await this.resolveAgentKey(uid, null)).key;
   }
 
-  async getAgentSettings(): Promise<AgentSettings> {
-    return { enabled: true, orgKeyForAll: true, orgKey: NO_AGENT_KEY };
+  /** Not in IndexDORpc: agentKey() for a model request, metered against the org key's monthly budget. */
+  async meteredAgentKey(uid: string, totalUsd: number): Promise<{ key: AgentKey | null; overBudget: AgentBudget | null }> {
+    if (!Number.isFinite(totalUsd) || totalUsd < 0) throw new Error("meteredAgentKey: totalUsd must be a non-negative number");
+    return this.resolveAgentKey(uid, totalUsd);
   }
 
-  async patchAgentSettings(_patch: AgentSettingsPatch): Promise<RpcResult<AgentSettings>> {
-    return err("not_implemented", "agent settings are not implemented yet");
+  async agentKeyInfo(owner: AgentKeyOwner): Promise<AgentKeyInfo> {
+    return keys.infoOf(keys.getKey(this.sql, owner));
+  }
+
+  /** Not in IndexDORpc: GET /api/agent/key, without the model catalog (the Worker adds it). */
+  async agentKeyStatus(uid: string): Promise<Omit<AgentKeyStatus, "models" | "defaultModel">> {
+    const ring = await this.keyring();
+    const { key } = await this.resolveAgentKey(uid, null);
+    const config = keys.getConfig(this.sql);
+    const orgKeyShared = config.orgKeyForAll && keys.getKey(this.sql, { kind: "org" }) !== null;
+    const nowMs = Date.now();
+    return {
+      ...keys.infoOf(keys.getKey(this.sql, { kind: "user", uid })),
+      active: key?.source ?? null,
+      available: ring !== null,
+      enabled: config.enabled,
+      orgKeyShared,
+      budget: orgKeyShared && config.monthlyBudgetUsd !== null
+        ? { month: monthOf(nowMs), limitUsd: config.monthlyBudgetUsd, spentUsd: keys.orgSpend(this.sql, uid, nowMs) }
+        : null,
+    };
+  }
+
+  async setAgentKey(owner: AgentKeyOwner, input: AgentKeyInput): Promise<RpcResult<AgentKeyInfo>> {
+    const ring = await this.keyring();
+    if (!ring) return err("not_implemented", "the server can't store agent keys: AGENT_KEY_SECRET isn't set", { reason: "no_agent_key_secret" });
+    if (owner.kind === "user" && !dir.getUser(this.sql, owner.uid)) return err("not_found", "no such user");
+    const clean = cleanKeyInput(input, owner);
+    if (!clean.ok) return clean;
+    const { apiKey, baseUrl, model } = clean.value;
+    const sealed = apiKey === null ? null : await seal(ring, apiKey, ownerTag(owner));
+    return this.tx(() => {
+      const stored = keys.getKey(this.sql, owner);
+      if (!sealed) {
+        // Without a key: change the model of the stored one. A new endpoint needs the key again, so a key never goes somewhere its owner didn't send it.
+        if (!stored) return err<AgentKeyInfo>("bad_request", "apiKey is required");
+        if (stored.baseUrl !== baseUrl) return err<AgentKeyInfo>("bad_request", "a new baseUrl needs the apiKey again");
+      }
+      const next: StoredKey = sealed
+        ? { sealed, last4: last4(apiKey!), baseUrl, model, updatedAt: now() }
+        : { ...stored!, model, updatedAt: now() };
+      keys.putKey(this.sql, owner, next);
+      return ok(keys.infoOf(next));
+    });
+  }
+
+  async deleteAgentKey(owner: AgentKeyOwner): Promise<RpcResult<AgentKeyInfo>> {
+    this.tx(() => keys.deleteKey(this.sql, owner));
+    return ok(NO_AGENT_KEY);
+  }
+
+  async getAgentSettings(): Promise<Omit<AgentSettingsView, "models" | "defaultModel">> {
+    const config = keys.getConfig(this.sql);
+    return {
+      enabled: config.enabled,
+      orgKeyForAll: config.orgKeyForAll,
+      monthlyBudgetUsd: config.monthlyBudgetUsd,
+      orgKey: keys.infoOf(keys.getKey(this.sql, { kind: "org" })),
+      available: (await this.keyring()) !== null,
+    };
+  }
+
+  async patchAgentSettings(patch: AgentSettingsPatchInput): Promise<RpcResult<Omit<AgentSettingsView, "models" | "defaultModel">>> {
+    const clean: Partial<keys.AgentConfig> = {};
+    for (const k of ["enabled", "orgKeyForAll"] as const) {
+      if (patch[k] === undefined) continue;
+      if (typeof patch[k] !== "boolean") return err("bad_request", `${k} must be a boolean`);
+      clean[k] = patch[k];
+    }
+    if (patch.monthlyBudgetUsd !== undefined) {
+      const b = cleanBudget(patch.monthlyBudgetUsd);
+      if (!b.ok) return b;
+      clean.monthlyBudgetUsd = b.value;
+    }
+    this.tx(() => keys.patchConfig(this.sql, clean));
+    return ok(await this.getAgentSettings());
   }
 
   // -------------------------------------------------------------------------

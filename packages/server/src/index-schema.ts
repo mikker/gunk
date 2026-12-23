@@ -15,6 +15,9 @@
 //
 //   4  Unicode search keys for fields SQLite cannot lowercase.
 //   5  Optional document icon, stored as JSON.
+//   6  The agent's keys (PLAN-AGENT §1): agent_keys (a user's own model key,
+//      sealed), agent_spend (each user's spend on the org key this month). The
+//      org key and the agent settings are settings rows (agent-key-store.ts).
 //
 // Every step sniffs before it acts, so migrate() is idempotent and cheap to run
 // on every wake. The version is kept in `schema_info` (workerd refuses
@@ -22,7 +25,7 @@
 
 import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
-export const INDEX_SCHEMA_VERSION = 5;
+export const INDEX_SCHEMA_VERSION = 6;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
@@ -125,6 +128,23 @@ CREATE TABLE IF NOT EXISTS device_codes(
 );
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS schema_info(version INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_keys(
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  ciphertext TEXT NOT NULL,
+  iv TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  last4 TEXT NOT NULL,
+  base_url TEXT,
+  model TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_spend(
+  user_id TEXT PRIMARY KEY,
+  month TEXT NOT NULL,
+  org_usd REAL NOT NULL,
+  last_total REAL NOT NULL,
+  last_source TEXT
+);
 `;
 
 /** Settings rows every database starts with (PLAN-AUTH §1.2). */

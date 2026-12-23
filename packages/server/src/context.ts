@@ -105,7 +105,7 @@ export function itemStub(env: Env, id: string): ItemDORpc {
 }
 
 /** IndexDO's helpers beyond the frozen IndexDORpc (lookups for the Worker's permission checks). */
-export type IndexExtras = Pick<IndexDO, "getToken" | "getInvite" | "passwordHashOf" | "verifiedEmailUser" | "markEmailVerified" | "teamLive">;
+export type IndexExtras = Pick<IndexDO, "getToken" | "getInvite" | "passwordHashOf" | "verifiedEmailUser" | "markEmailVerified" | "teamLive" | "meteredAgentKey" | "agentKeyStatus">;
 
 export function indexStub(env: Env): IndexDORpc & IndexExtras {
   return env.INDEX.get(env.INDEX.idFromName(INDEX_DO_NAME)) as unknown as IndexDORpc & IndexExtras;
