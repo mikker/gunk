@@ -20,6 +20,7 @@ export * from "./http";
 export * from "./protocol";
 export * from "./rpc";
 export * from "./agent";
+export * from "./agent-live";
 export * from "./access";
 export * from "./api";
 export * from "./references";
