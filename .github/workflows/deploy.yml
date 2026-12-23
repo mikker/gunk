@@ -31,6 +31,9 @@ jobs:
       - run: bun run typecheck
       - run: bun run test
       - run: bun run smoke
+      # The agent end to end on wrangler dev: a run through the real Anthropic provider against a
+      # fake Messages API, and one killed mid-request that the alarm resumes. No key, no network.
+      - run: bun run agent:runtimes -- --wrangler
       - name: Update existing production Worker
         run: bun run deploy:cloudflare --existing-only
         env:
