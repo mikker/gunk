@@ -11,10 +11,13 @@ import type { ModelRef } from "@earendil-works/pi-durable";
 import { createModels, createProvider, type MutableModels } from "@earendil-works/pi-ai/models";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { ANTHROPIC_MODELS } from "@earendil-works/pi-ai/providers/anthropic.models";
-import type { AgentKey } from "@gunk/shared";
+import type { AgentKey, AgentModelOption } from "@gunk/shared";
 import { AgentNoKeyError } from "./agent-keys";
 
 export const DEFAULT_MODEL = { provider: "anthropic", modelId: "claude-sonnet-4-6" } as const satisfies ModelRef;
+
+/** The models a key may name: the catalog the provider below runs. */
+export const AGENT_MODELS: AgentModelOption[] = Object.values(ANTHROPIC_MODELS).map((m) => ({ id: m.id, name: m.name }));
 
 /** The model a conversation runs on with `key`: the key's own choice, else the default. */
 export function modelFor(key: AgentKey | null): ModelRef {
