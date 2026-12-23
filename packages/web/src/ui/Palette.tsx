@@ -1,90 +1,134 @@
-import { DocumentIconView } from "./DocumentIcon";
+// ⌘K: find a document or run an action, in one list. Empty, it offers what applies
+// here (this document's actions first, then making things), then recent documents;
+// typing ranks both together (actions/rank.ts); `>` lists actions only.
+
 import { Dialog } from "@base-ui/react/dialog";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { SearchEnabled, useDocumentSearch } from "../lib/documentSearch";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { type Action, type ActionContext, currentContext, iconOf, runAction, subscribeContext, titleOf } from "../actions";
+import { ariaKeys, formatKeys, isMac } from "../actions/keys";
+import { setPaletteOpen, usePaletteOpen } from "../actions/palette";
+import { parseQuery } from "../actions/rank";
+import { paletteRows, type Row } from "../actions/rows";
+import { useDocumentSearch } from "../lib/documentSearch";
 import { useJumpOpen } from "../lib/jumpOpen";
 import { navigate } from "../lib/router";
-import { Button } from "./kit";
+import { DocumentIconView } from "./DocumentIcon";
 import { Icon } from "./icons";
-import "./jump.css";
+import { Button } from "./kit";
+import "./palette.css";
 
-export function Jump({ current }: { current?: string }) {
-  return useContext(SearchEnabled) ? <Switcher current={current} /> : null;
+const LABEL = "Find or run a command";
+const PALETTE_KEYS = "mod+k";
+
+/** The header's button for ⌘K. */
+export function PaletteTrigger() {
+  const open = usePaletteOpen();
+  return (
+    <button type="button" class="btn btn-ghost palette-trigger" aria-label={LABEL} aria-haspopup="dialog" aria-expanded={open}
+      aria-keyshortcuts={ariaKeys(PALETTE_KEYS)} title={`${LABEL} (${formatKeys(PALETTE_KEYS, isMac)})`}
+      onClick={() => runAction("app.palette")}>
+      <Icon name="search" /><span>Find</span>
+    </button>
+  );
 }
 
-function Switcher({ current }: { current?: string }) {
-  const [open, setOpen] = useState(false);
+/** The dialog, once for the app. `docs`: false while search is off (an expired session): actions only. */
+export function Palette({ docs }: { docs: boolean }) {
+  const open = usePaletteOpen();
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
+  // An action runs once the dialog has closed and given focus back, so what it opens or focuses keeps it.
+  const pending = useRef<Action | null>(null);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.key.toLowerCase() !== "k") return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat) setOpen(o => !o);
-    };
-    const close = () => setOpen(false);
-    addEventListener("keydown", key, true);
+    const close = () => setPaletteOpen(false);
     addEventListener("blur", close);
     return () => {
-      removeEventListener("keydown", key, true);
       removeEventListener("blur", close);
+      setPaletteOpen(false);
     };
   }, []);
   useEffect(() => { if (!open) setQ(""); }, [open]);
-  return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger className="btn btn-ghost jump-trigger" aria-label="Jump to document" aria-keyshortcuts="Meta+k Control+k" title="Jump to document (⌘/Ctrl K)">
-      <Icon name="search" /><span>Jump</span>
-    </Dialog.Trigger>
-    <Dialog.Portal>
-      <Dialog.Backdrop className="dialog-backdrop" />
-      <Dialog.Popup className="dialog jump" aria-label="Jump to document" initialFocus={input}>
-        {open && <Results current={current} input={input} q={q} setQ={setQ} close={() => setOpen(false)} />}
-      </Dialog.Popup>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => setPaletteOpen(o)} onOpenChangeComplete={(o) => {
+      const a = pending.current;
+      pending.current = null;
+      if (!o && a) runAction(a.id);
+    }}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="dialog-backdrop" />
+        <Dialog.Popup className="dialog palette" aria-label={LABEL} initialFocus={input}>
+          {open && <Results docs={docs} input={input} q={q} setQ={setQ} close={() => setPaletteOpen(false)}
+            run={(a) => { pending.current = a; setPaletteOpen(false); }} />}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
 
-function Results({current, input, q, setQ, close}: {
-  current?: string; input: {current: HTMLInputElement | null}; q: string; setQ: (q: string) => void; close: () => void;
+function useLiveContext(): ActionContext {
+  const [, tick] = useState(0);
+  useEffect(() => subscribeContext(() => tick((n) => n + 1)), []);
+  return currentContext();
+}
+
+function Results({ docs, input, q, setQ, close, run }: {
+  docs: boolean;
+  input: { current: HTMLInputElement | null };
+  q: string;
+  setQ: (q: string) => void;
+  close: () => void;
+  run: (a: Action) => void;
 }) {
-  const { hits, loading, failed } = useDocumentSearch(q, current);
+  const ctx = useLiveContext();
+  const current = ctx.route.name === "item" ? ctx.route.id : undefined;
+  const { q: query, actionsOnly } = parseQuery(q);
+  const { hits, loading, failed } = useDocumentSearch(actionsOnly ? "" : query, current, 20, false, !docs || actionsOnly);
+  const rows = paletteRows(q, ctx, hits);
   const [selected, select] = useState("");
-  const index = Math.max(0, hits.findIndex(r => r.id === selected));
-  const active = hits[index];
-  const handoff = useJumpOpen(current ? active?.id : undefined, !!q || !!selected);
+  const index = Math.max(0, rows.findIndex((r) => r.key === selected));
+  const active = rows[index];
+  const activeDoc = active?.kind === "doc" ? active.hit.id : undefined;
+  const handoff = useJumpOpen(current ? activeDoc : undefined, !!q || !!selected);
   useLayoutEffect(() => {
-    document.getElementById(`jump-${index}`)?.scrollIntoView({block:"nearest"});
-  }, [index, active?.id]);
-  const pick = (id: string) => {
-    handoff(id);
+    document.getElementById(`palette-${index}`)?.scrollIntoView({ block: "nearest" });
+  }, [index, active?.key]);
+  const pick = (row: Row) => {
+    if (row.kind === "action") return run(row.action);
+    handoff(row.hit.id);
     close();
-    navigate(`/items/${encodeURIComponent(id)}`);
+    navigate(`/items/${encodeURIComponent(row.hit.id)}`);
   };
   return <>
-    <div class="jump-field">
+    <div class="palette-field">
       <Icon name="search" />
-      <input ref={input} role="combobox" aria-label="Jump to document" placeholder="Jump to…" autoComplete="off"
-        aria-expanded="true" aria-controls="jump-list" aria-autocomplete="list" enterKeyHint="go"
-        aria-activedescendant={active ? `jump-${index}` : undefined} value={q}
-        onInput={e => { setQ(e.currentTarget.value); select(""); }}
-        onKeyDown={e => {
+      <input ref={input} role="combobox" aria-label={LABEL} placeholder="Find or run a command…" autoComplete="off"
+        aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" enterKeyHint="go"
+        aria-activedescendant={active ? `palette-${index}` : undefined} value={q}
+        onInput={(e) => { setQ(e.currentTarget.value); select(""); }}
+        onKeyDown={(e) => {
           if (!active || e.isComposing) return;
-          if (e.key === "Enter") { e.preventDefault(); pick(active.id); }
+          if (e.key === "Enter") { e.preventDefault(); pick(active); }
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
-            select(hits[(index + hits.length + (e.key === "ArrowDown" ? 1 : -1)) % hits.length]!.id);
+            select(rows[(index + rows.length + (e.key === "ArrowDown" ? 1 : -1)) % rows.length]!.key);
           }
         }} />
       <Button variant="ghost" icon="close" aria-label="Close" onClick={close} />
     </div>
-    <div id="jump-list" role="listbox" aria-label="Documents" aria-busy={loading}>
-      {hits.map((r,i) => <div key={r.id} id={`jump-${i}`} role="option" aria-selected={index === i}
-        onMouseDown={e => e.preventDefault()} onClick={() => pick(r.id)}>
-        <DocumentIconView icon={r.icon} hasIndexHtml={r.hasIndexHtml} /><span>{r.title || "Untitled"}</span>
-        {r.slug && <small>{r.slug}</small>}
-      </div>)}
+    <div id="palette-list" role="listbox" aria-label="Results" aria-busy={loading}>
+      {rows.map((r, i) => (
+        <div key={r.key} id={`palette-${i}`} role="option" aria-selected={index === i} class={r.kind === "action" ? "palette-action" : undefined}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)}>
+          {r.kind === "action" ? <>
+            <Icon name={iconOf(r.action, ctx)} /><span>{titleOf(r.action, ctx)}</span>
+            {r.action.keys && <kbd>{formatKeys(r.action.keys, isMac)}</kbd>}
+          </> : <>
+            <DocumentIconView icon={r.hit.icon} hasIndexHtml={r.hit.hasIndexHtml} /><span>{r.hit.title || "Untitled"}</span>
+            {r.hit.slug && <small>{r.hit.slug}</small>}
+          </>}
+        </div>
+      ))}
     </div>
-    {!active && <div class="muted" role="status">{failed ? "Search failed" : loading ? "Searching…" : "No documents found"}</div>}
+    {!active && <div class="muted" role="status">{failed ? "Search failed" : loading ? "Searching…" : "No matches"}</div>}
   </>;
 }

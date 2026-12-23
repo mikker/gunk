@@ -27,7 +27,7 @@ for (const success of [true, false]) {
       });
       await expect.poll(() => api().text(item.id)).toContain("Uploading note.txt");
       await page.keyboard.press("Control+k");
-      await page.getByRole("combobox", { name: "Jump to document" }).fill(target);
+      await page.getByRole("combobox", { name: "Find or run a command" }).fill(target);
       await page.getByRole("option", { name: target }).click();
       await expect(page.getByText(/Wait for your edits/)).toBeVisible();
       await expect(page).toHaveURL(url);

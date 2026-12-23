@@ -13,8 +13,8 @@ test("jump from mobile feed and editor, restore each scroll position and close o
     ws.on("close", () => sockets--);
   });
   await page.goto(base() + "/_/");
-  const trigger = page.getByRole("button", {name: "Jump to document"});
-  const input = page.getByRole("combobox", {name: "Jump to document"});
+  const trigger = page.getByRole("button", {name: "Find or run a command"});
+  const input = page.getByRole("combobox", {name: "Find or run a command"});
   await trigger.click();
   await expect(input).toBeFocused();
   await input.fill(titles[0]!);
@@ -52,7 +52,7 @@ test("unsynced editor refuses a switch and browser back", async ({page, context}
   await editor.focus();
   await page.keyboard.type("unsynced");
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", {name:"Jump to document"}).fill(b.item.title);
+  await page.getByRole("combobox", {name:"Find or run a command"}).fill(b.item.title);
   await page.getByRole("option", {name:b.item.title}).click();
   await expect(page.getByText(/Wait for your edits/)).toBeVisible();
   await page.goBack();
@@ -76,14 +76,14 @@ test("Jump warms only the capability and reads fresh metadata on selection", asy
   await expect(page.locator(".cm-content")).toBeVisible();
   await expect.poll(() => sockets).toBe(2);
   await page.keyboard.press("Control+k");
-  const input = page.getByRole("combobox", {name: "Jump to document"});
+  const input = page.getByRole("combobox", {name: "Find or run a command"});
   await input.fill(b.item.title);
   await expect.poll(() => opens).toBe(1);
   expect(reads).toBe(0);
   expect(sockets).toBe(2);
   // A refreshed result list can temporarily displace the warmed hit.
   await input.fill(crypto.randomUUID());
-  await expect(page.getByText("No documents found")).toBeVisible();
+  await expect(page.getByText("No matches")).toBeVisible();
   await input.fill(b.item.title);
   await expect(page.getByRole("option", { name: b.item.title })).toBeVisible();
   await input.press("Enter");

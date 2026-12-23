@@ -4,7 +4,7 @@ import { DocumentIconView, DocumentIconPicker } from "../ui/DocumentIcon";
 
 import type { FileEntry, OwnerItemMeta, ResolvedAccess } from "@gunk/shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { canEditMeta } from "../lib/access";
+import { canEditMeta, canManage } from "../lib/access";
 import { Api, ApiError } from "../lib/api";
 import { isGoneError } from "../lib/gone";
 import { docStamp, shortUntil } from "../lib/format";
@@ -12,10 +12,11 @@ import { beginBody, takeTitle, type NoteDraft } from "../lib/newNote";
 import { recoverText } from "../ui/DraftRecovery";
 import { takeJumpOpen } from "../lib/jumpOpen";
 import { useMe } from "../lib/me";
-import { Jump } from "../ui/Jump";
+import { PaletteTrigger } from "../ui/Palette";
+import { actionMenuItems, type ItemPageUi, type ItemSubject, runAction, useActionPart } from "../actions";
 import { rememberDocument, clearSearch, forgetDocument, warmSearch } from "../lib/documentSearch";
 import { guardUnsaved } from "../lib/unsaved";
-import { useRestoreScroll, linkClick } from "../lib/router";
+import { useRestoreScroll, linkClick, navigate } from "../lib/router";
 import { ArtifactFrame, type ItemView, ViewSwitch } from "../item/AppView";
 import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
@@ -109,6 +110,7 @@ export function ItemPage({ id }: { id: string }) {
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [pop, setPop] = useState<Pop>(null);
   const [uploading, setUploading] = useState<UploadProgress | null>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
 
   const reload = () =>
     Api.get(id)
@@ -180,6 +182,53 @@ export function ItemPage({ id }: { id: string }) {
     if (!meta?.hasIndexHtml) setView("Document");
   }, [meta?.hasIndexHtml]);
 
+  const access = snap?.access ?? null;
+  const files = snap?.files ?? [];
+  const write = access?.write ?? false;
+  const editMeta = access ? canEditMeta(access) : false;
+
+  const entry = meta?.hasIndexHtml && files.find((file) => file.path === "index.html");
+  const appReady = entry && root;
+  const mode = appReady ? view : "Document";
+  const showSide = mode === "Document" && sideOpen;
+
+  // What the bar, its menu, the keys and ⌘K do here (actions/item.ts).
+  const ui: ItemPageUi = {
+    files: files.length,
+    drawer,
+    side: showSide,
+    view: appReady ? mode : null,
+    root,
+    setDrawer,
+    setSide,
+    setView,
+    open: (panel) => setPop(panel),
+    rename: () => {
+      const el = titleRef.current;
+      if (!el) return;
+      el.focus();
+      el.select();
+    },
+  };
+  const subject: ItemSubject | undefined = meta && access && !missing ? {
+    id,
+    title: meta.title,
+    pinned: meta.pinned,
+    expiresAt: meta.expiresAt,
+    linkAccess: meta.linkAccess,
+    hasIndexHtml: meta.hasIndexHtml,
+    manage: canManage(access),
+    editMeta,
+    patch: (p) => setSnap((s) => s && { ...s, meta: { ...s.meta, ...p } }),
+    removed: () => {
+      forgetDocument(id);
+      navigate("/");
+    },
+    page: ui,
+  } : undefined;
+  useActionPart("item", subject);
+  const run = (actionId: string) => runAction(actionId, { item: subject });
+
   if (missing) return <Missing what="item" />;
 
   const onMeta = (m: OwnerItemMeta) => {
@@ -190,22 +239,10 @@ export function ItemPage({ id }: { id: string }) {
     if (accessChanged) void reload();
   };
 
-  const access = snap?.access ?? null;
-  const files = snap?.files ?? [];
-  const write = access?.write ?? false;
-  const editMeta = access ? canEditMeta(access) : false;
-
-  const entry = meta?.hasIndexHtml && files.find((file) => file.path === "index.html");
-  const appReady = entry && root;
-  const mode = appReady ? view : "Document";
-  const showSide = mode === "Document" && sideOpen;
   const secondary = [
-    { icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files",
-      onSelect: () => setDrawer(drawer === "files" ? null : "files") },
-    { icon: "history" as const, label: "History", active: drawer === "history",
-      onSelect: () => setDrawer(drawer === "history" ? null : "history") },
-    { icon: "panel" as const, label: showSide ? "Hide preview" : "Show preview", active: showSide,
-      onSelect: () => setSide(!showSide) },
+    { id: "item.files", icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files" },
+    { id: "item.history", icon: "history" as const, label: "History", active: drawer === "history" },
+    { id: "item.preview", icon: "panel" as const, label: showSide ? "Hide preview" : "Show preview", active: showSide },
   ];
   const title = meta ? meta.title || "Untitled" : "…";
   const statusLabel = status === "connected" ? "Live" : status === "connecting" ? "Connecting…" : "Offline, reconnecting…";
@@ -227,8 +264,8 @@ export function ItemPage({ id }: { id: string }) {
         <span class={`dot ${status}`} title={statusLabel} aria-label={statusLabel} role="status" />
         {uploading && <UploadStatus p={uploading} />}
         <div class="spacer" />
-        {appReady && <ViewSwitch view={mode} onChange={setView} />}
-        <Jump current={id} />
+        {appReady && <ViewSwitch view={mode} onChange={(v) => run(`item.view.${v.toLowerCase()}`)} />}
+        <PaletteTrigger />
         {session && <Peers session={session} sock={session.json} />}
         {snap && meta && access && (
           <div class="bar-actions">
@@ -268,14 +305,14 @@ export function ItemPage({ id }: { id: string }) {
             >
               <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
-            {secondary.map(({ icon, label, active, onSelect }) => (
+            {secondary.map(({ id: actionId, icon, label, active }) => (
               <Button key={icon} variant="ghost" icon={icon} class={`bar-secondary${active ? " is-on" : ""}`}
-                onClick={onSelect} title={icon === "files" ? "Files" : label} aria-label={icon === "panel" ? "Preview" : label}
+                onClick={() => run(actionId)} title={icon === "files" ? "Files" : label} aria-label={icon === "panel" ? "Preview" : label}
                 aria-pressed={icon === "panel" ? active : undefined}>
                 {icon === "files" && files.length ? String(files.length) : null}
               </Button>
             ))}
-            <Menu label="More actions" triggerClass="bar-overflow" items={secondary} />
+            <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.map((x) => x.id), { item: subject })} />
             {meta.hasIndexHtml && (
               <Popover
                 open={pop === "install"}
@@ -305,7 +342,7 @@ export function ItemPage({ id }: { id: string }) {
               ) : <DocumentIconView icon={meta?.icon} hasIndexHtml={meta?.hasIndexHtml} size={24} />}
             </div>
             {meta ? (
-              <TitleInput meta={meta} onChange={setMeta} fresh={fresh} draft={draft} readOnly={!editMeta} onDone={moveToBody} />
+              <TitleInput inputRef={titleRef} meta={meta} onChange={setMeta} fresh={fresh} draft={draft} readOnly={!editMeta} onDone={moveToBody} />
             ) : (
               <div class="doc-title muted">…</div>
             )}
@@ -348,7 +385,7 @@ export function ItemPage({ id }: { id: string }) {
                   Data
                 </button>
               </div>
-              <Button variant="ghost" icon="close" class="pane-close" aria-label="Hide preview" title="Hide preview" onClick={() => setSide(false)} />
+              <Button variant="ghost" icon="close" class="pane-close" aria-label="Hide preview" title="Hide preview" onClick={() => run("item.preview")} />
             </div>
             <div class="pane-scroll">
               {session && (pane === "preview" ? <Preview key={session.id} editable={write} session={session} root={root} /> : <DataPanel sock={session.json} />)}
@@ -387,7 +424,8 @@ function UploadStatus({ p }: { p: UploadProgress }) {
 }
 
 /** The title, typed inline at the top of the document. Enter saves and moves on to the body; Escape puts it back. */
-function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
+function TitleInput({ inputRef, meta, onChange, fresh, draft, readOnly, onDone }: {
+  inputRef: { current: HTMLTextAreaElement | null };
   meta: OwnerItemMeta;
   onChange: (m: OwnerItemMeta) => void;
   fresh: boolean;
@@ -397,7 +435,7 @@ function TitleInput({ meta, onChange, fresh, draft, readOnly, onDone }: {
 }) {
   const [title, setTitle] = useState(() => draft?.field.isConnected && !readOnly
     ? (draft.title ?? draft.field.value).replace(/\s*\n\s*/g, " ") : meta.title);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = inputRef;
   const saving = useRef(0);
   useEffect(() => guardUnsaved(() => saving.current > 0 || title !== meta.title), [title, meta.title]);
   // Escape blurs without saving: the blur handler still sees the edited title.

@@ -1,20 +1,14 @@
 // The header's avatar (PLAN-AUTH §4.4, A10: initials, no remote images) and
 // its menu: who you are, Settings, Log out.
 
-import { Api } from "../lib/api";
-import { setMe, useMe } from "../lib/me";
-import { navigate } from "../lib/router";
+import { actionMenuItems } from "../actions";
+import { useMe } from "../lib/me";
 import { Avatar } from "./Avatar";
 import { Menu } from "./kit";
 
 export function UserMenu() {
   const me = useMe();
   if (!me) return null;
-
-  const logout = async () => {
-    await Api.logout().catch(() => {});
-    setMe(null);
-  };
 
   return (
     <Menu
@@ -30,10 +24,7 @@ export function UserMenu() {
           {me.admin && <span class="muted">Admin</span>}
         </div>
       }
-      items={[
-        { label: "Settings", icon: "settings", onSelect: () => navigate("/settings") },
-        { label: "Log out", icon: "logout", onSelect: () => void logout() },
-      ]}
+      items={actionMenuItems(["app.settings", "app.logout"])}
     />
   );
 }

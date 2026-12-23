@@ -4,19 +4,19 @@ import { DocumentIconView } from "../ui/DocumentIcon";
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
-import { Api, type CreateInput, linkUrl, type ListParams, openBest } from "../lib/api";
-import { copyText } from "../lib/clipboard";
+import { actionMenuItems, type DashboardPart, type ItemSubject, type Lifecycle, runAction, useActionPart } from "../actions";
+import { abandonNewNote, useCreating } from "../actions/create";
+import { Api, type ListParams } from "../lib/api";
 import { relativeTime, shortUntil } from "../lib/format";
-import { beginTitle, passTitle, takeTitle } from "../lib/newNote";
 import { loadItemPage } from "../lib/lazy";
 import { type Me, useMe } from "../lib/me";
-import { Jump } from "../ui/Jump";
+import { PaletteTrigger } from "../ui/Palette";
 import { forgetDocument, seedSearch } from "../lib/documentSearch";
-import { currentEntry, linkClick, useRestoreScroll, navigate } from "../lib/router";
+import { currentEntry, linkClick, useRestoreScroll } from "../lib/router";
 import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
-import { createFromTemplate, preloadTemplate, TEMPLATES } from "../lib/templates";
+import { preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
-import { Button, confirmDialog, Menu, Select, toast, toastError } from "../ui/kit";
+import { Button, Menu, Select, toastError } from "../ui/kit";
 import { Avatar } from "../ui/Avatar";
 import { UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
@@ -24,7 +24,6 @@ import { AppPreview } from "./AppPreview";
 import { Excerpt } from "./Excerpt";
 
 type AccessFilter = "any" | LinkAccess;
-type Lifecycle = "all" | "pinned" | "expiring";
 
 /** The switcher's choices: All, Mine, your teams, Org, and Everything for admins. */
 function scopeOptions(me: Me): { value: ScopeKey; label: string }[] {
@@ -68,7 +67,7 @@ export function Dashboard() {
   const [items, setItems] = useState<ListRow[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
-  const [creating, setCreating] = useState(false);
+  const creating = useCreating();
   const seq = useRef(0);
   const params = useMemo((): ListParams => {
     const p: ListParams = scopeParams(scope);
@@ -119,75 +118,27 @@ export function Dashboard() {
 
   const visible = useMemo(() => (life === "expiring" ? items?.filter((i) => i.expiresAt) : items) ?? null, [items, life]);
 
-  /** Filtered to a team: new items go to it, editable by the team (PLAN-AUTH §4.1). */
-  const newIn = (): Partial<CreateInput> => (team ? { teamId: team, teamAccess: "write" } : {});
-
-  const starting = useRef<ReturnType<typeof beginTitle> | null>(null);
-  useLayoutEffect(() => () => starting.current?.recover(), []);
-
-  const newNote = async () => {
-    if (creating) return;
-    const draft = beginTitle();
-    starting.current = draft;
-    setCreating(true);
-    // Warm the chunk so ItemPage can claim the field in the navigation commit.
-    const page = loadItemPage().catch(() => null);
-    try {
-      const { item } = await Api.create({ title: "Untitled", ...newIn() });
-      await page;
-      if (!draft.field.isConnected) return;
-      starting.current = null;
-      passTitle(item.id, draft);
-      navigate(`/items/${item.id}?new`);
-      // Blocked navigation, login redirect or chunk failure: nobody claimed it.
-      queueMicrotask(() => takeTitle(item.id)?.recover());
-    } catch (e) {
-      draft.recover();
-      toastError(e);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  /**
-   * A new item from a template: the app opens in a new tab (opened now, so it isn't blocked as a popup), and this
-   * tab goes to the item.
-   */
-  const newFromTemplate = async (name: string) => {
-    const tab = window.open("about:blank", "_blank");
-    setCreating(true);
-    try {
-      const item = await createFromTemplate(name, newIn());
-      if (tab) {
-        const { url } = await Api.open(item.id, "write");
-        tab.opener = null;
-        tab.location.href = url;
-      }
-      navigate(`/items/${item.id}`);
-    } catch (e) {
-      tab?.close();
-      toastError(e);
-      setCreating(false);
-    }
-  };
-
-  const fromTemplate = TEMPLATES.map((t) => ({
-    label: `New ${t.title.toLowerCase()}`,
-    icon: "canvas" as const,
-    hint: t.description,
-    onSelect: () => void newFromTemplate(t.name),
-  }));
+  useLayoutEffect(() => abandonNewNote, []);
 
   const update = (id: string, patch: Partial<ListRow>) =>
     setItems((xs) => xs?.map((x) => (x.id === id ? { ...x, ...patch } : x)) ?? null);
 
   const filtered = !!(q || tag || access !== "any" || life !== "all");
-  const clearFilters = () => {
-    setQ("");
-    setTag("");
-    setAccess("any");
-    setLife("all");
+  const part: DashboardPart = {
+    team,
+    life,
+    setLife,
+    filtered,
+    clearFilters: () => {
+      setQ("");
+      setTag("");
+      setAccess("any");
+      setLife("all");
+    },
   };
+  useActionPart("dashboard", part);
+  const run = (id: string) => runAction(id, { dashboard: part });
+  const fromTemplate = actionMenuItems(TEMPLATES.map((t) => `template.${t.name}`), { dashboard: part });
 
   return (
     <div class="dash">
@@ -197,7 +148,7 @@ export function Dashboard() {
           <span>Gunk</span>
         </a>
         <div class="spacer" />
-        <Jump />
+        <PaletteTrigger />
         <label class="search">
           <Icon name="search" />
           <input
@@ -209,7 +160,7 @@ export function Dashboard() {
           />
         </label>
         <span class="split">
-          <Button variant="primary" icon="plus" onClick={newNote} disabled={creating} aria-label="New note">
+          <Button variant="primary" icon="plus" onClick={() => run("note.new")} disabled={creating} aria-label="New note">
             <span class="label">New note</span>
           </Button>
           <Menu
@@ -238,7 +189,7 @@ export function Dashboard() {
               ["pinned", "Pinned", "pin"],
               ["expiring", "Expiring", "hourglass"],
             ] as const).map(([value, label, icon]) => (
-              <button type="button" role="radio" aria-checked={life === value} onClick={() => setLife(value)}>
+              <button type="button" role="radio" aria-checked={life === value} onClick={() => run(`dashboard.${value}`)}>
                 <Icon name={icon} />
                 {label}
               </button>
@@ -272,14 +223,14 @@ export function Dashboard() {
             <Logo size={40} />
             <p>{filtered ? "Nothing matches." : "No gunk yet. Make a note, or push something with the CLI."}</p>
             {filtered ? (
-              <Button onClick={clearFilters}>Clear filters</Button>
+              <Button onClick={() => run("dashboard.clearFilters")}>Clear filters</Button>
             ) : (
               <div class="empty-actions">
-                <Button variant="primary" icon="plus" onClick={newNote} disabled={creating}>
+                <Button variant="primary" icon="plus" onClick={() => run("note.new")} disabled={creating}>
                   New note
                 </Button>
                 {TEMPLATES.map((t) => (
-                  <Button icon="canvas" title={t.description} onClick={() => void newFromTemplate(t.name)} disabled={creating}>
+                  <Button icon="canvas" title={t.description} onClick={() => run(`template.${t.name}`)} disabled={creating}>
                     New {t.title.toLowerCase()}
                   </Button>
                 ))}
@@ -321,60 +272,19 @@ function Card({ item, me, onChange, onDeleted }: {
   const editMeta = !me || (access !== null && canEditMeta(access));
   const showOwner = !!me && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null);
 
-  const togglePin = async () => {
-    const pinned = !item.pinned;
-    onChange({ pinned, expiresAt: pinned ? null : item.expiresAt });
-    try {
-      const r = await Api.patch(item.id, pinned ? { pinned: true, ttl: null } : { pinned: false });
-      onChange({ pinned: r.item.pinned, expiresAt: r.item.expiresAt });
-    } catch (e) {
-      onChange({ pinned: item.pinned, expiresAt: item.expiresAt });
-      toastError(e);
-    }
+  const subject: ItemSubject = {
+    id: item.id,
+    title: item.title,
+    pinned: item.pinned,
+    expiresAt: item.expiresAt,
+    linkAccess: item.linkAccess,
+    hasIndexHtml: app,
+    manage,
+    editMeta,
+    patch: onChange,
+    removed: onDeleted,
   };
-
-  const copyLink = async (kind: "view" | "edit") => {
-    try {
-      const { item: meta } = await Api.get(item.id);
-      const url = linkUrl(kind === "view" ? meta.viewToken : meta.editToken);
-      if (!url) return toast("This item isn't shared.");
-      toast((await copyText(url)) ? `${kind === "view" ? "View" : "Edit"} link copied` : `Couldn't copy. The link is ${url}`);
-    } catch (e) {
-      toastError(e);
-    }
-  };
-
-  const open = async () => {
-    // Opened synchronously so the popup isn't blocked, then pointed at the capability.
-    const w = window.open("about:blank", "_blank");
-    try {
-      const { url } = await openBest(item.id);
-      if (w) {
-        w.opener = null;
-        w.location.href = url;
-      } else window.location.href = url;
-    } catch (e) {
-      w?.close();
-      toastError(e);
-    }
-  };
-
-  const remove = async () => {
-    const ok = await confirmDialog({
-      title: `Delete "${item.title || "Untitled"}"?`,
-      body: "This deletes its body, data and files for good. Its links stop working.",
-      confirm: "Delete",
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await Api.remove(item.id);
-      onDeleted();
-      toast("Deleted");
-    } catch (e) {
-      toastError(e);
-    }
-  };
+  const open = () => runAction("item.open", { item: subject });
 
   const [menu, setMenu] = useState(false);
   const title = item.title || "Untitled";
@@ -405,21 +315,17 @@ function Card({ item, me, onChange, onDeleted }: {
         <Menu
           label={`Actions for ${title}`}
           onOpenChange={setMenu}
-          items={[
-            ...(app ? [{ label: "Details & files", icon: "files" as const, onSelect: () => navigate(`/items/${item.id}`) }] : []),
-            { label: item.pinned ? "Unpin" : "Pin", icon: "pin", disabled: !editMeta, onSelect: togglePin },
-            { label: "Copy view link", icon: "link", disabled: !manage || item.linkAccess === "none", onSelect: () => void copyLink("view") },
-            { label: "Copy edit link", icon: "pencil", disabled: !manage || item.linkAccess !== "write", onSelect: () => void copyLink("edit") },
-            { label: app ? "Open app" : "Open page", icon: "external", onSelect: () => void open() },
-            { label: "Delete", icon: "trash", danger: true, disabled: !manage, onSelect: () => void remove() },
-          ]}
+          items={actionMenuItems(
+            ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.open", "item.delete"],
+            { item: subject },
+          )}
         />
       </div>
       <h2 class="card-title">
         <DocumentIconView icon={item.icon} hasIndexHtml={app} size={20} />
         {app ? (
           // The app, in a new tab. A button: where it goes is minted on click.
-          <button type="button" class="card-link" title="Open app" onClick={() => void open()}>
+          <button type="button" class="card-link" title="Open app" onClick={open}>
             {title}
           </button>
         ) : (

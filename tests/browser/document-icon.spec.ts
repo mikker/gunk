@@ -59,9 +59,9 @@ test("choose, persist and remove document icons", async ({ page, context }) => {
   await expect(page.locator(".crumb-here .emoji")).toHaveText("🐙");
   await page.goto(`${base()}/_/`);
   await expect(page.locator(".card-title").filter({ hasText: item.title }).locator(".emoji")).toHaveText("🐙");
-  await page.locator(".jump-trigger").click();
+  await page.locator(".palette-trigger").click();
   await page.getByRole("combobox").fill(item.title);
-  await expect(page.locator("#jump-list .emoji")).toHaveText("🐙");
+  await expect(page.locator("#palette-list .emoji")).toHaveText("🐙");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(url);
   const buffer = await trigger.screenshot();

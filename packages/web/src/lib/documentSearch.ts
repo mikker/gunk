@@ -50,15 +50,15 @@ export function matches(rows: DocumentHit[], query: string, exclude?: string, li
     .sort((a,b) => score(a) - score(b)).slice(0, limit);
 }
 
-/** Mount while picking. Local results are provisional; a response replaces, never unions. */
-export function useDocumentSearch(query: string, exclude?: string, limit = 20, appsOnly = false) {
+/** Mount while picking. Local results are provisional; a response replaces, never unions. `off`: no documents. */
+export function useDocumentSearch(query: string, exclude?: string, limit = 20, appsOnly = false, off = false) {
   const owner = useMe();
   const q = query.trim();
   const [result, setResult] = useState<{owner: Me; q: string; appsOnly: boolean; rows: DocumentHit[]; failed: boolean}>();
   const epoch = generation;
   useEffect(() => {
     setResult(undefined);
-    if (!owner) return;
+    if (!owner || off) return;
     const controller = new AbortController();
     const valid = () => !controller.signal.aborted && owner === getMe() && epoch === generation;
     const timer = setTimeout(async () => {
@@ -75,7 +75,8 @@ export function useDocumentSearch(query: string, exclude?: string, limit = 20, a
       }
     }, q ? 100 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [owner, q, appsOnly, epoch]);
+  }, [owner, q, appsOnly, epoch, off]);
+  if (off) return { hits: [] as DocumentHit[], loading: false, failed: false };
   const response = result?.owner === owner && result?.q === q && result.appsOnly === appsOnly ? result : null;
   const local = cache && cache.owner === owner && cache.until > Date.now() ? cache.rows : [];
   const rows = response?.rows ?? local;

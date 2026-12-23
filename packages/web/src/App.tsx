@@ -13,6 +13,14 @@ import { Offline } from "./pages/Offline";
 import { Relaunch } from "./pages/Relaunch";
 import { clearSearch, SearchEnabled } from "./lib/documentSearch";
 import { Button, toast, ConfirmHost, ToastHost } from "./ui/kit";
+import { Palette } from "./ui/Palette";
+import { useKeyBindings } from "./actions";
+
+/** ⌘K and every action's keys, while signed in. */
+function Actions({ docs }: { docs: boolean }) {
+  useKeyBindings();
+  return <Palette docs={docs} />;
+}
 
 /** A page from its own chunk (lazy.ts). */
 function Lazy<P extends object>({ page, props }: { page: Loader<P>; props: P }) {
@@ -126,6 +134,7 @@ export function App() {
         </div>
       )}
       <SearchEnabled.Provider value={!expired}>{page}</SearchEnabled.Provider>
+      {auth === "in" && <Actions key={me?.uid} docs={!expired} />}
       <DraftRecovery />
       <ConfirmHost />
       <ToastHost />
