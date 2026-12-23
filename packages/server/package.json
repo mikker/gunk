@@ -14,9 +14,14 @@
     "smoke:workerd": "bun run build:web && bun scripts/smoke.ts --workerd",
     "smoke:celld": "bun run build:web && bun scripts/smoke.ts --celld",
     "test:workers": "bun run build:web && vitest run",
-    "build:web": "bun run --cwd ../web build"
+    "build:web": "bun run --cwd ../web build",
+    "agent:runtimes": "bun run build:web && bun scripts/agent-runtimes.ts"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-durable": "1.11.0",
+    "@earendil-works/pi-schema": "1.11.0",
     "@gunk/shared": "workspace:*",
     "fast-diff": "^1.3.0",
     "lib0": "^0.2.120",

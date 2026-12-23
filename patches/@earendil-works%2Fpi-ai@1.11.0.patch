@@ -1,0 +1,15 @@
+diff --git a/dist/utils/provider-env.js b/dist/utils/provider-env.js
+index c50f7d233be7a6470a9e98bf4c85fa062065bf12..c5f9ff7405589a8623b9fa99bf22bfa96a193f0b 100644
+--- a/dist/utils/provider-env.js
++++ b/dist/utils/provider-env.js
+@@ -16,7 +16,9 @@ function getBunSandboxEnvValue(name) {
+     if (procEnvCache === null) {
+         procEnvCache = new Map();
+         try {
+-            const { readFileSync } = require("node:fs");
++            // Gunk patch: no require("node:fs"), which bundlers hoist into a static import that
++            // Workers without nodejs_compat lack. Bun, the only runtime this path serves, has getBuiltinModule.
++            const { readFileSync } = process.getBuiltinModule("node:fs");
+             const data = readFileSync("/proc/self/environ", "utf-8");
+             for (const entry of data.split("\0")) {
+                 const idx = entry.indexOf("=");
