@@ -38,6 +38,7 @@ import {
   type AgentDORpc,
   type AgentKey,
   type AgentLiveServerMessage,
+  type AgentLiveState,
   type AgentPromptInput,
   type AgentPromptResult,
   type AgentSignalInput,
@@ -424,8 +425,9 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     this.#watchesOf(ws).set(item, w);
     this.#remember(ws, item, after ?? null);
     const conversation = await this.#existing(item);
-    if (conversation) await this.#start(ws, w, conversation);
-    // Else it starts with the item's first prompt (#startPending).
+    if (conversation) return this.#start(ws, w, conversation);
+    // None yet: an empty view now, so the client knows; the watch starts with the item's first prompt (#startPending).
+    send(ws, { type: "view", item, entries: [], before: null, live: IDLE, text: null });
   }
 
   async #start(ws: WebSocket, w: LiveWatch, conversation: Conversation): Promise<void> {
@@ -528,6 +530,8 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     send(ws, { type: "error", item, code: "not_found", message: "no such item" });
   }
 }
+
+const IDLE = { busy: false, tools: [], retry: null, runFailure: null, queued: [] } as const satisfies AgentLiveState;
 
 function send(ws: WebSocket, msg: AgentLiveServerMessage): void {
   try {

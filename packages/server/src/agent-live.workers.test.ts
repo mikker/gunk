@@ -82,8 +82,8 @@ describe("the agent's live socket", () => {
     await script(u.user.id, [{ tool: "edit_body", args: { oldText: "world", newText: "Gunk" } }, { text: "Done." }]);
     await body(await post(`/api/agent/items/${item.id}/prompt`, { content: "Greet Gunk" }, u.cookie), 202);
 
-    const view = await live.until((m) => m.type === "view");
-    expect(view).toMatchObject({ type: "view", item: item.id, before: null });
+    // An empty view at once, then the conversation's when its first prompt makes it.
+    expect(await live.until((m) => m.type === "view")).toMatchObject({ type: "view", item: item.id, entries: [], before: null, live: { busy: false } });
     await live.until((m) => idle(m) && entriesOf(live, item.id).some((e) => e.role === "assistant" && JSON.stringify(e.content).includes("Done.")));
     const entries = entriesOf(live, item.id);
     const all = allOf(live, item.id);
