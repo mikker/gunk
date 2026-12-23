@@ -3,6 +3,7 @@
 import type { Env } from "./env";
 import { handle } from "./router";
 
+export { AgentDO } from "./agent-do";
 export { IndexDO } from "./index-do";
 export { ItemDO } from "./item-do";
 
