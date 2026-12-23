@@ -6,6 +6,15 @@ import type { Me } from "./me";
 export type SectionId = "profile" | "tokens" | "teams" | "users" | "invites" | "org";
 export type Section = { id: SectionId; label: string };
 
+export const SECTION_ICONS = {
+  profile: "pencil",
+  tokens: "key",
+  teams: "users",
+  users: "globe",
+  invites: "link",
+  org: "settings",
+} as const satisfies Record<SectionId, string>;
+
 /** What `me` sees: everyone their profile, tokens and teams; admins the org's people and settings; team owners invites. */
 export function sections(me: Pick<Me, "admin" | "teams">): Section[] {
   const teamOwner = Object.values(me.teams).includes("owner");

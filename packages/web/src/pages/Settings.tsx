@@ -3,7 +3,7 @@
 
 import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
-import { pickSection, sections, type SectionId } from "../lib/settings";
+import { pickSection, SECTION_ICONS, sections, type SectionId } from "../lib/settings";
 import { Invites } from "../settings/Invites";
 import { Org } from "../settings/Org";
 import { Profile } from "../settings/Profile";
@@ -12,15 +12,6 @@ import { Tokens } from "../settings/Tokens";
 import { Users } from "../settings/Users";
 import { Icon, Logo } from "../ui/icons";
 import { UserMenu } from "../ui/UserMenu";
-
-const sectionIcons = {
-  profile: "pencil",
-  tokens: "key",
-  teams: "users",
-  users: "globe",
-  invites: "link",
-  org: "settings",
-} as const;
 
 export function Settings({ section }: { section: string | null }) {
   const me = useMe();
@@ -71,7 +62,7 @@ export function Settings({ section }: { section: string | null }) {
               aria-current={s.id === current ? "page" : undefined}
               onClick={(e) => linkClick(e, `/settings/${s.id}`)}
             >
-              <Icon name={sectionIcons[s.id]} />
+              <Icon name={SECTION_ICONS[s.id]} />
               {s.label}
             </a>
           ))}
