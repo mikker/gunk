@@ -225,6 +225,18 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   subpaths, never the root, which crashes under esbuild); `agent-keys.ts` the
   key resolver (IndexDO's key, else `agent_no_key`); `agent-api.ts` and
   `agent-keys-api.ts` the `/api/agent/*` and `/api/settings/agent` routes.
+- **Keys** (PLAN-AGENT §1): IndexDO stores them, sealed with AES-GCM under a
+  key HKDF-derived from `AGENT_KEY_SECRET` (`agent-secrets.ts`); the org key
+  and the agent's switches are `settings` rows, users' keys the `agent_keys`
+  table (`agent-key-store.ts`); input rules in `agent-key-input.ts`. Only
+  `IndexDO.agentKey`/`meteredAgentKey` return a key in plaintext, to AgentDO;
+  clients see `last4`. The user's key wins; the org's applies while
+  `orgKeyForAll`, within the optional per-user monthly budget (USD), metered
+  from pi-durable's `pi.usage` totals in `agent_spend`. Without
+  `AGENT_KEY_SECRET` nothing is stored and the agent is off. **Rotate** by
+  setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any unseals, and a
+  key read under OLD is re-sealed under NEW; drop OLD once every key was read
+  (or re-entered). AgentDO also refuses more than 30 prompts a minute per user.
 - `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
   on a real runtime with no key (a fake Messages API; on workerd, a fake key
   against api.anthropic.com), including a run killed mid-request that the
