@@ -17,11 +17,14 @@
   "durable_objects": {
     "bindings": [
       { "name": "ITEMS", "class_name": "ItemDO" },
-      { "name": "INDEX", "class_name": "IndexDO" }
+      { "name": "INDEX", "class_name": "IndexDO" },
+      // One per user, a pi-durable Harness (agent-do.ts; PLAN-AGENT G1).
+      { "name": "AGENTS", "class_name": "AgentDO" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["ItemDO", "IndexDO"] }
+    { "tag": "v1", "new_sqlite_classes": ["ItemDO", "IndexDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["AgentDO"] }
   ],
 
   "r2_buckets": [
@@ -44,6 +47,7 @@
   //   OWNER_PASSWORD        optional legacy owner password; empty = off
   //   BOOTSTRAP_TOKEN       break-glass admin bearer token
   //   SIGNING_KEY           HMAC key for IDs, capabilities and cookies
+  //   AGENT_KEY_SECRET      encrypts the agent's model keys at rest (PLAN-AGENT G6)
   //   GITHUB_CLIENT_SECRET  optional, with GITHUB_CLIENT_ID (below)
   //
   // GitHub OAuth (optional, not secret; PLAN-AUTH §2.3). Unset

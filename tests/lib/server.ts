@@ -20,6 +20,7 @@ export const SECRETS = {
   OWNER_PASSWORD: "e2e-owner-password",
   BOOTSTRAP_TOKEN: "gk_e2e_bootstrap_token",
   SIGNING_KEY: "e2e-signing-key-0123456789abcdef0123456789abcdef",
+  AGENT_KEY_SECRET: "e2e-agent-key-secret-0123456789abcdef0123456789",
 } as const;
 
 export type Server = { base: string; stop: () => Promise<void> };

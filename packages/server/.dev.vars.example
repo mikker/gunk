@@ -3,6 +3,7 @@
 OWNER_PASSWORD=change-me
 BOOTSTRAP_TOKEN=gk_dev_bootstrap_change_me
 SIGNING_KEY=dev-signing-key-change-me-0123456789abcdef
+AGENT_KEY_SECRET=dev-agent-key-secret-change-me-0123456789
 # Optional: the origin browsers use, when it differs from the request URL
 # (e.g. behind a TLS proxy). Empty: derived from each request.
 PUBLIC_ORIGIN=

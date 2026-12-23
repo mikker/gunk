@@ -633,7 +633,181 @@ export interface IndexDORpc {
   // Settings
   getSettings(): Promise<OrgSettings>;
   patchSettings(patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>>;
+
+  // The agent's keys (PLAN-AGENT §1). Encrypted at rest with AES-GCM under AGENT_KEY_SECRET; only
+  // agentKey() returns a key in plaintext, to AgentDO, never to a client.
+  /**
+   * The key `uid`'s agent runs with, read on every model request: the user's own, else the org's
+   * (while agentSettings.orgKeyForAll), else null. null too when the agent is off, or the user is
+   * unknown or disabled. AgentDO turns null into `agent_no_key`.
+   */
+  agentKey(uid: string): Promise<AgentKey | null>;
+  /** What a client may see of one key. */
+  agentKeyInfo(owner: AgentKeyOwner): Promise<AgentKeyInfo>;
+  /** Sets (replaces) a key. bad_request for an empty key or a base URL that isn't http(s). */
+  setAgentKey(owner: AgentKeyOwner, input: AgentKeyInput): Promise<RpcResult<AgentKeyInfo>>;
+  /** Removes a key. Idempotent. */
+  deleteAgentKey(owner: AgentKeyOwner): Promise<RpcResult<AgentKeyInfo>>;
+  getAgentSettings(): Promise<AgentSettings>;
+  patchAgentSettings(patch: AgentSettingsPatch): Promise<RpcResult<AgentSettings>>;
 }
 
 /** The IndexDO instance name. */
 export const INDEX_DO_NAME = "index";
+
+// ---------------------------------------------------------------------------
+// The built-in agent (PLAN-AGENT)
+
+/** A model key in plaintext. Only inside the server: IndexDO hands it to AgentDO for one model request. */
+export type AgentKey = {
+  /** Whose key it is. */
+  source: "user" | "org";
+  /** G7: Anthropic first; OpenAI-compatible endpoints later, on the same store. */
+  provider: "anthropic";
+  apiKey: string;
+  /** Another endpoint speaking the provider's API (a proxy); null = the provider's own. */
+  baseUrl: string | null;
+  /** A model ID; null = the agent's default. */
+  model: string | null;
+};
+
+/** Whose key: a user's own, or the organization's (admin). */
+export type AgentKeyOwner = { kind: "user"; uid: string } | { kind: "org" };
+
+/** What clients see of a stored key: never the key, only its last four characters. */
+export type AgentKeyInfo = {
+  set: boolean;
+  last4: string | null;
+  baseUrl: string | null;
+  model: string | null;
+  /** ISO 8601; null when not set. */
+  updatedAt: string | null;
+};
+
+/** PUT /api/agent/key, PUT /api/settings/agent. */
+export type AgentKeyInput = { apiKey: string; baseUrl?: string | null; model?: string | null };
+
+/** Org-wide agent settings (admin; PLAN-AGENT §1), beside OrgSettings in IndexDO's settings. */
+export type AgentSettings = {
+  /** false turns the agent off for everyone, keys or not. Default true. */
+  enabled: boolean;
+  /** Whether users without a key of their own run on the org key. Default true. */
+  orgKeyForAll: boolean;
+  orgKey: AgentKeyInfo;
+};
+
+export type AgentSettingsPatch = { enabled?: boolean; orgKeyForAll?: boolean };
+
+/** POST /api/agent/items/:item/prompt, after the Worker's checks (a person, write scope, a verified item ID). */
+export type AgentPromptInput = {
+  uid: string;
+  /** A verified item ID: the conversation is this item's (G2), and the tools touch only it (G4). */
+  itemId: string;
+  /**
+   * The scope the prompt came with. Stored with this submission: the tools of a run act with the
+   * lowest scope of the prompts it answers, "admin" capped to "rw" (G3).
+   */
+  scope: TokenScope;
+  content: string;
+  /** Safe retries: a repeated requestId finds the same submission. */
+  requestId?: string;
+};
+
+export type AgentPromptResult = { conversationId: number; submissionId: number };
+
+/** One transcript entry, flattened from pi-durable's. `content` is pi-ai's message content, as stored. */
+export type AgentEntry = {
+  id: number;
+  /** "pi.user", "pi.assistant", "pi.tool-result", "pi.system", "pi.reset", "pi.compaction", or ours ("gunk.*"). */
+  kind: string;
+  role?: "user" | "assistant" | "toolResult" | "system";
+  content?: Json;
+  /** toolResult: the tool and its call. */
+  toolName?: string;
+  toolCallId?: string;
+  /** toolResult: the call failed (refused, invalid, an ItemDO error). */
+  isError?: boolean;
+  /** toolResult: what the tool reported for the UI (an edit's revisions, for the drawer's diff and Undo). */
+  details?: Json;
+  /** assistant: the model request failed with this message. */
+  error?: string;
+  /** ms since the epoch. */
+  timestamp?: number;
+};
+
+export type AgentTranscript = {
+  itemId: string;
+  /** A run is going. */
+  busy: boolean;
+  /** Oldest first. */
+  entries: AgentEntry[];
+  /** Pass as `before` for the page before this one; null at the start of the conversation. */
+  before: number | null;
+  /** Why the newest run ended without an answer, until the next run starts (`agent_no_key`, `model_error`, …). */
+  runFailure: { reason: string; detail?: string } | null;
+};
+
+/** POST /api/agent/signal: an answer for a parked tool call (PLAN-AGENT §4). */
+export type AgentSignalInput = {
+  uid: string;
+  itemId: string;
+  /** The parked call's task, from the transcript. */
+  taskId: number;
+  /** The signal kind and key the call sleeps on. */
+  signal: string;
+  key: string;
+  value: Json;
+};
+
+export type AgentSignalResult = { status: "delivered" | "duplicate" | "invalid" | "closed" | "not_found" };
+
+/**
+ * Everything the Worker calls on AgentDO: one per user, env.AGENTS.idFromName(uid) (G1). The
+ * Worker authenticates, resolves the item, checks scope, and passes `uid`; AgentDO checks it is
+ * its own user and the item access itself, with a Grant rebuilt from IndexDO (G3).
+ * Implemented by `AgentDO` in packages/server/src/agent-do.ts.
+ */
+export interface AgentDORpc {
+  /**
+   * Any role on the item (tools need write to edit). Admits the prompt into the item's
+   * conversation and returns; the run goes on in the object. Errors: not_found / gone for the
+   * item, forbidden with details.reason "agent_no_key" when no key resolves.
+   */
+  prompt(input: AgentPromptInput): Promise<RpcResult<AgentPromptResult>>;
+  /** Any role on the item. The newest `limit` entries (default 100), or those before `before`. */
+  transcript(uid: string, itemId: string, page?: { limit?: number; before?: number }): Promise<RpcResult<AgentTranscript>>;
+  /** Stops the item's run and withdraws its queued prompts. No conversation yet: nothing to do. */
+  abort(uid: string, itemId: string): Promise<RpcResult<{ withdrawn: number }>>;
+  /** Delivers a parked call's answer (§4). */
+  signal(input: AgentSignalInput): Promise<RpcResult<AgentSignalResult>>;
+  /**
+   * GET /api/agent/ws: the WebSocket upgrade, which the Worker hands over with an
+   * AgentFetchContext attached (setAgentFetchContext). The socket watches conversations (§2).
+   */
+  fetch(request: Request): Promise<Response>;
+}
+
+/** Who a request handed to AgentDO.fetch acts for, after the Worker's checks. */
+export type AgentFetchContext = { uid: string; scope: TokenScope };
+
+/** Internal, like ITEM_FETCH_CONTEXT_HEADER: under INTERNAL_HEADER_PREFIX, which the Worker strips from incoming requests. */
+export const AGENT_FETCH_CONTEXT_HEADER = "x-gunk-agent-context";
+
+/** Returns a copy of `request` carrying `ctx`. */
+export function setAgentFetchContext(request: Request, ctx: AgentFetchContext): Request {
+  const r = new Request(request);
+  r.headers.set(AGENT_FETCH_CONTEXT_HEADER, b64urlEncode(utf8(JSON.stringify(ctx))));
+  return r;
+}
+
+/** Reads the context the Worker attached, or null. */
+export function getAgentFetchContext(request: Request): AgentFetchContext | null {
+  const raw = request.headers.get(AGENT_FETCH_CONTEXT_HEADER);
+  const bytes = raw ? b64urlDecode(raw) : null;
+  if (!bytes) return null;
+  try {
+    return JSON.parse(fromUtf8(bytes)) as AgentFetchContext;
+  } catch {
+    return null;
+  }
+}

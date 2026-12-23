@@ -46,9 +46,12 @@ const TOKEN_SCOPES = ["admin", "rw", "ro"] as const satisfies readonly TokenScop
 /** The longest an invite link may live. */
 const INVITE_MAX_TTL_MS = 30 * 86_400_000;
 
-type AdminRoute = Extract<
-  ApiRoute,
-  { name: `users.${string}` | `user.${string}` | `invites.${string}` | `invite.${string}` | `teams.${string}` | `team.${string}` | `settings.${string}` | `tokens.${string}` }
+type AdminRoute = Exclude<
+  Extract<
+    ApiRoute,
+    { name: `users.${string}` | `user.${string}` | `invites.${string}` | `invite.${string}` | `teams.${string}` | `team.${string}` | `settings.${string}` | `tokens.${string}` }
+  >,
+  { name: "settings.agent" } // agent-keys-api.ts
 >;
 
 export async function handleAdmin(route: AdminRoute, c: Ctx, a: Authed): Promise<Response> {

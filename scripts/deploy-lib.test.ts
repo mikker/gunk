@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cloudflareDomains, loadCloudflareEnv, requireProductionWorker } from "./deploy-lib";
+import { cloudflareDomains, ensureSecrets, loadCloudflareEnv, requireProductionWorker } from "./deploy-lib";
 
 test("OAuth loads only the account from disk and drops inherited API credentials", async () => {
   const dir = await mkdtemp(join(tmpdir(), "gunk-auth-"));
@@ -68,5 +68,20 @@ test("existing-only refuses absent Workers, API errors and mismatched production
   for (const binding of bindings) {
     const result = { bindings: bindings.filter(b => b !== binding) };
     await expect(verify({ success: true, result })).rejects.toThrow("Cannot verify");
+  }
+});
+
+test("AGENT_KEY_SECRET is generated once, beside secrets that already exist", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "gunk-secrets-"));
+  try {
+    const file = join(dir, "x.secrets");
+    await Bun.write(file, "OWNER_PASSWORD=\nBOOTSTRAP_TOKEN=gk_old\nSIGNING_KEY=old-key\n");
+    const first = await ensureSecrets(file);
+    expect(first).toMatchObject({ OWNER_PASSWORD: "", BOOTSTRAP_TOKEN: "gk_old", SIGNING_KEY: "old-key" });
+    expect(first.AGENT_KEY_SECRET).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await ensureSecrets(file)).toEqual(first);
+    expect(await Bun.file(file).text()).toContain(`AGENT_KEY_SECRET=${first.AGENT_KEY_SECRET}\n`);
+  } finally {
+    await rm(dir, { recursive: true });
   }
 });

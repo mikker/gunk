@@ -1,5 +1,6 @@
 // Bindings and secrets (wrangler.jsonc). FROZEN with the contracts in @gunk/shared.
 
+import type { AgentDO } from "./agent-do";
 import type { IndexDO } from "./index-do";
 import type { ItemDO } from "./item-do";
 
@@ -8,6 +9,8 @@ export interface Env {
   ITEMS: DurableObjectNamespace<ItemDO>;
   /** The single IndexDO, addressed by env.INDEX.idFromName(INDEX_DO_NAME). */
   INDEX: DurableObjectNamespace<IndexDO>;
+  /** One AgentDO per user, addressed by env.AGENTS.idFromName(uid) (PLAN-AGENT G1). */
+  AGENTS: DurableObjectNamespace<AgentDO>;
   /** File bytes, at filesKey(id, path). */
   FILES: R2Bucket;
   /** Built web UI (public/_/) and static files. */
@@ -26,6 +29,12 @@ export interface Env {
   BOOTSTRAP_TOKEN: string;
   /** HMAC key for IDs, capabilities and session cookies (importSigningKey). */
   SIGNING_KEY: string;
+  /**
+   * The key that encrypts the agent's model keys at rest (AES-GCM; PLAN-AGENT G6). Separate from
+   * SIGNING_KEY so it rotates without touching sessions. Optional: without it no key can be stored
+   * or read, and the agent is off. The deploy scripts generate it once, like the others.
+   */
+  AGENT_KEY_SECRET?: string;
 
   /**
    * Optional. The origin browsers use to reach this store, e.g.

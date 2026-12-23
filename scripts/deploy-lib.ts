@@ -51,8 +51,14 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };
 }
 
-export type Secrets = { OWNER_PASSWORD: string; BOOTSTRAP_TOKEN: string; SIGNING_KEY: string; GITHUB_CLIENT_SECRET?: string };
-const SECRET_KEYS = ["OWNER_PASSWORD", "BOOTSTRAP_TOKEN", "SIGNING_KEY"] as const;
+export type Secrets = {
+  OWNER_PASSWORD: string;
+  BOOTSTRAP_TOKEN: string;
+  SIGNING_KEY: string;
+  AGENT_KEY_SECRET: string;
+  GITHUB_CLIENT_SECRET?: string;
+};
+const SECRET_KEYS = ["OWNER_PASSWORD", "BOOTSTRAP_TOKEN", "SIGNING_KEY", "AGENT_KEY_SECRET"] as const;
 
 /**
  * Reads KEY=value lines from `path`, generates any secret that's missing, and
@@ -68,6 +74,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
     OWNER_PASSWORD: passphrase,
     BOOTSTRAP_TOKEN: () => `gk_${b64url(32)}`, // the API token shape: gk_ + 43 base64url chars
     SIGNING_KEY: () => b64url(32),
+    AGENT_KEY_SECRET: () => b64url(32),
   };
   const missing = SECRET_KEYS.filter((k) => (k === "OWNER_PASSWORD" ? !(k in existing) : !existing[k]));
   for (const k of missing) existing[k] = generators[k]();
@@ -83,6 +90,7 @@ export async function ensureSecrets(path: string): Promise<Secrets> {
     OWNER_PASSWORD: existing.OWNER_PASSWORD!,
     BOOTSTRAP_TOKEN: existing.BOOTSTRAP_TOKEN!,
     SIGNING_KEY: existing.SIGNING_KEY!,
+    AGENT_KEY_SECRET: existing.AGENT_KEY_SECRET!,
     ...(githubSecret ? { GITHUB_CLIENT_SECRET: githubSecret } : {}),
   };
 }

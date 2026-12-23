@@ -195,6 +195,24 @@ describe("/api users and teams (PLAN-AUTH §4.1)", () => {
     expect(api("PATCH", "/api/settings")).toEqual({ name: "settings.patch" });
     expect(matchRoute("POST", "/api/settings")).toEqual({ kind: "method_not_allowed", allow: ["GET", "PATCH"] });
     expect(matchRoute("GET", "/api/settings/x")).toEqual({ kind: "not_found" });
+    for (const m of ["GET", "PUT", "PATCH", "DELETE"]) expect(api(m, "/api/settings/agent")).toEqual({ name: "settings.agent" });
+    expect(matchRoute("POST", "/api/settings/agent")).toEqual({ kind: "method_not_allowed", allow: ["GET", "PUT", "PATCH", "DELETE"] });
+    expect(matchRoute("GET", "/api/settings/agent/x")).toEqual({ kind: "not_found" });
+  });
+  test("agent", () => {
+    expect(api("POST", "/api/agent/items/notes/prompt")).toEqual({ name: "agent.prompt", item: "notes" });
+    expect(api("GET", "/api/agent/items/notes/transcript")).toEqual({ name: "agent.transcript", item: "notes" });
+    expect(api("HEAD", "/api/agent/items/notes/transcript")).toEqual({ name: "agent.transcript", item: "notes" });
+    expect(api("POST", "/api/agent/items/a%20b/abort")).toEqual({ name: "agent.abort", item: "a b" });
+    expect(api("GET", "/api/agent/ws")).toEqual({ name: "agent.ws" });
+    expect(api("POST", "/api/agent/signal")).toEqual({ name: "agent.signal" });
+    for (const m of ["GET", "PUT", "DELETE"]) expect(api(m, "/api/agent/key")).toEqual({ name: "agent.key" });
+    expect(matchRoute("GET", "/api/agent/items/notes/prompt")).toEqual({ kind: "method_not_allowed", allow: ["POST"] });
+    expect(matchRoute("POST", "/api/agent/key")).toEqual({ kind: "method_not_allowed", allow: ["GET", "PUT", "DELETE"] });
+    expect(matchRoute("GET", "/api/agent/items/%E0%A4%A/transcript")).toEqual({ kind: "bad_request", reason: "bad percent-encoding" });
+    for (const p of ["/api/agent", "/api/agent/", "/api/agent/items", "/api/agent/items/notes", "/api/agent/items//prompt", "/api/agent/items/notes/x", "/api/agent/items/notes/prompt/x", "/api/agent/ws/x", "/api/agent/prompt", "/api/agent/transcript"]) {
+      expect([p, matchRoute("POST", p)]).toEqual([p, { kind: "not_found" }]);
+    }
   });
   test("public routes are the unauthenticated auth routes", () => {
     for (const name of PUBLIC_API_ROUTES) expect(name.startsWith("auth.")).toBe(true);

@@ -84,7 +84,15 @@ export type ApiRoute =
   | { name: "team.patch"; team: string } // PATCH /api/teams/:team
   | { name: "team.member"; team: string; user: string } // PUT|DELETE /api/teams/:team/members/:user
   | { name: "settings.get" } //           GET    /api/settings
-  | { name: "settings.patch" }; //        PATCH  /api/settings
+  | { name: "settings.patch" } //         PATCH  /api/settings
+  // The built-in agent (PLAN-AGENT §1, §2). `item` as above; the agent is the caller's own (AgentDO by uid).
+  | { name: "agent.prompt"; item: string } // POST /api/agent/items/:item/prompt   write scope
+  | { name: "agent.transcript"; item: string } // GET /api/agent/items/:item/transcript
+  | { name: "agent.abort"; item: string } // POST  /api/agent/items/:item/abort    write scope
+  | { name: "agent.ws" } //               GET    /api/agent/ws                     WebSocket upgrade: watch conversations
+  | { name: "agent.signal" } //           POST   /api/agent/signal                 answer a parked tool (§4)
+  | { name: "agent.key" } //              GET|PUT|DELETE /api/agent/key            the caller's own key
+  | { name: "settings.agent" }; //        GET|PUT|PATCH|DELETE /api/settings/agent  admin: the org key and agent settings
 
 export type ApiRouteName = ApiRoute["name"];
 
@@ -134,6 +142,13 @@ export const API_METHODS: Record<ApiRouteName, readonly HttpMethod[]> = {
   "team.member": ["PUT", "DELETE"],
   "settings.get": ["GET"],
   "settings.patch": ["PATCH"],
+  "agent.prompt": ["POST"],
+  "agent.transcript": ["GET"],
+  "agent.abort": ["POST"],
+  "agent.ws": ["GET"],
+  "agent.signal": ["POST"],
+  "agent.key": ["GET", "PUT", "DELETE"],
+  "settings.agent": ["GET", "PUT", "PATCH", "DELETE"],
 };
 
 /** API routes that need no authentication (PLAN-AUTH §4.1); POSTs still get the login-origin check. */
@@ -324,7 +339,10 @@ function matchApi(m: string, seg: string[]): Route {
       }
       return { kind: "not_found" };
     case "settings":
+      if (seg.length === 2 && b === "agent") return withMethods(m, { name: "settings.agent" });
       return seg.length === 1 ? byMethod(m, { GET: { name: "settings.get" }, PATCH: { name: "settings.patch" } }) : { kind: "not_found" };
+    case "agent":
+      return matchAgent(m, seg.slice(1));
     case "users": {
       if (seg.length === 1) return withMethods(m, { name: "users.list" });
       const user = b ? decode(b) : null;
@@ -405,6 +423,23 @@ function byMethod(m: string, routes: Partial<Record<HttpMethod, ApiRoute>>): Rou
   const route = routes[(m === "HEAD" ? "GET" : m) as HttpMethod];
   if (route) return { kind: "api", route };
   return { kind: "method_not_allowed", allow: Object.keys(routes) as HttpMethod[] };
+}
+
+/** /api/agent/… (PLAN-AGENT §2). */
+function matchAgent(m: string, seg: string[]): Route {
+  const [a, b, c] = seg;
+  if (seg.length === 1 && a === "ws") return withMethods(m, { name: "agent.ws" });
+  if (seg.length === 1 && a === "signal") return withMethods(m, { name: "agent.signal" });
+  if (seg.length === 1 && a === "key") return withMethods(m, { name: "agent.key" });
+  if (seg.length === 3 && a === "items" && b) {
+    const item = decode(b);
+    if (item === null) return { kind: "bad_request", reason: "bad percent-encoding" };
+    if (!item) return { kind: "not_found" };
+    if (c === "prompt") return withMethods(m, { name: "agent.prompt", item });
+    if (c === "transcript") return withMethods(m, { name: "agent.transcript", item });
+    if (c === "abort") return withMethods(m, { name: "agent.abort", item });
+  }
+  return { kind: "not_found" };
 }
 
 /** /api/auth/… (PLAN-AUTH §4.1). No dynamic segments. */

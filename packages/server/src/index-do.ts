@@ -18,6 +18,12 @@
 
 import { DurableObject } from "cloudflare:workers";
 import {
+  type AgentKey,
+  type AgentKeyInfo,
+  type AgentKeyInput,
+  type AgentKeyOwner,
+  type AgentSettings,
+  type AgentSettingsPatch,
   type ApiTokenRecord,
   b64urlDecode,
   b64urlEncode,
@@ -114,6 +120,8 @@ type TokenSqlRow = {
 };
 
 const now = () => new Date().toISOString();
+
+const NO_AGENT_KEY: AgentKeyInfo = { set: false, last4: null, baseUrl: null, model: null, updatedAt: null };
 
 export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   private readonly sql: SqlStorage;
@@ -642,6 +650,35 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
   async patchSettings(patch: Partial<OrgSettings>): Promise<RpcResult<OrgSettings>> {
     return this.tx(() => dir.patchSettings(this.sql, patch));
+  }
+
+  // -------------------------------------------------------------------------
+  // The agent's keys (PLAN-AGENT §1). STUBS until the Keys lane: no key is ever
+  // stored, so agentKey() is null and AgentDO falls back to ANTHROPIC_API_KEY
+  // (agent-keys.ts).
+
+  async agentKey(_uid: string): Promise<AgentKey | null> {
+    return null;
+  }
+
+  async agentKeyInfo(_owner: AgentKeyOwner): Promise<AgentKeyInfo> {
+    return NO_AGENT_KEY;
+  }
+
+  async setAgentKey(_owner: AgentKeyOwner, _input: AgentKeyInput): Promise<RpcResult<AgentKeyInfo>> {
+    return err("not_implemented", "agent keys are not implemented yet");
+  }
+
+  async deleteAgentKey(_owner: AgentKeyOwner): Promise<RpcResult<AgentKeyInfo>> {
+    return err("not_implemented", "agent keys are not implemented yet");
+  }
+
+  async getAgentSettings(): Promise<AgentSettings> {
+    return { enabled: true, orgKeyForAll: true, orgKey: NO_AGENT_KEY };
+  }
+
+  async patchAgentSettings(_patch: AgentSettingsPatch): Promise<RpcResult<AgentSettings>> {
+    return err("not_implemented", "agent settings are not implemented yet");
   }
 
   // -------------------------------------------------------------------------
