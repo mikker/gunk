@@ -86,11 +86,14 @@ describe("⌘K's rows", () => {
     expect(rows).not.toContain("a:app.palette");
   });
 
-  test("empty on an item page: this document's actions first", () => {
+  test("empty on an item page: a few of this document's actions, making things, then documents", () => {
     const rows = keys(paletteRows("", itemPage(), docs));
-    expect(rows[0]).toBe("a:item.share");
-    expect(rows.indexOf("a:item.pin")).toBeLessThan(rows.indexOf("a:note.new"));
+    expect(rows.filter((k) => k.startsWith("a:item."))).toEqual(["a:item.share", "a:item.pin", "a:item.rename"]);
+    expect(rows.indexOf("a:item.rename")).toBeLessThan(rows.indexOf("a:note.new"));
     expect(rows.indexOf("a:note.new")).toBeLessThan(rows.indexOf("d:a"));
+    expect(rows).not.toContain("a:item.delete");
+    expect(keys(paletteRows("delete", itemPage(), []))).toContain("a:item.delete");
+    expect(keys(paletteRows(">", itemPage(), []))).toContain("a:item.delete");
   });
 
   test("typing ranks actions and documents together", () => {

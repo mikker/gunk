@@ -1,5 +1,6 @@
-// What ⌘K lists for a query here. Empty: what applies here (this document's
-// actions first, then the rest that aren't `quiet`), then recent documents.
+// What ⌘K lists for a query here. Empty: a few of this document's actions,
+// the making ones (New note, …), then recent documents; the rest wait for a
+// query or `>`, so jumping stays a keystroke away.
 // Typing: actions and documents ranked together (rank.ts). `>`: actions only.
 
 import type { DocumentHit } from "../lib/documentSearch";
@@ -10,6 +11,8 @@ import { type Action, type ActionContext, offered, titleOf } from "./registry";
 export type Row = { key: string; kind: "action"; action: Action } | { key: string; kind: "doc"; hit: DocumentHit };
 
 const GROUPS = ["item", "create", "view", "go", undefined];
+/** How many of this document's actions an empty ⌘K shows, in registry order. */
+const EMPTY_ITEM_ACTIONS = 3;
 const byGroup = (a: Action, b: Action) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group);
 
 export function paletteRows(raw: string, ctx: ActionContext, hits: readonly DocumentHit[], actions: readonly Action[] = ACTIONS): Row[] {
@@ -17,7 +20,13 @@ export function paletteRows(raw: string, ctx: ActionContext, hits: readonly Docu
   const available = actions.filter((a) => !a.hidden && offered(a, ctx)).sort(byGroup);
   const act = (action: Action): Row => ({ key: `a:${action.id}`, kind: "action", action });
   const doc = (hit: DocumentHit): Row => ({ key: `d:${hit.id}`, kind: "doc", hit });
-  if (!q) return actionsOnly ? available.map(act) : [...available.filter((a) => !a.quiet).map(act), ...hits.map(doc)];
+  if (!q && actionsOnly) return available.map(act);
+  if (!q) {
+    const loud = available.filter((a) => !a.quiet);
+    const item = loud.filter((a) => a.group === "item").slice(0, EMPTY_ITEM_ACTIONS);
+    const create = loud.filter((a) => a.group === "create");
+    return [...item.map(act), ...create.map(act), ...hits.map(doc)];
+  }
   const scored = available.map((a) => ({ item: a, score: score(titleOf(a, ctx), q, a.keywords) }));
   const docs = actionsOnly ? [] : hits.map((hit) => ({ hit, title: hit.title || "Untitled" }));
   return combine(scored, docs, q).map((r) => (r.kind === "action" ? act(r.item) : doc(r.item.hit)));
