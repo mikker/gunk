@@ -95,29 +95,32 @@ export function Menu({ label, items, onOpenChange, icon = "more", variant = "gho
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label, pills, disabled }: {
+export function Segmented<T extends string>({ value, options, onChange, label, pills, disabled, class: cls }: {
   value: T;
-  options: { value: T; label: string; title?: string }[];
+  /** With an icon, the label names the button instead of showing. */
+  options: { value: T; label: string; title?: string; icon?: IconName }[];
   onChange: (v: T) => void;
   label: string;
   /** Rounded tabs, as the dashboard's filters. */
   pills?: boolean;
   disabled?: boolean;
+  class?: string;
 }) {
   return (
-    <div class={pills ? "segmented pills" : "segmented"} role="radiogroup" aria-label={label}>
+    <div class={`segmented${pills ? " pills" : ""}${cls ? ` ${cls}` : ""}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           type="button"
           role="radio"
           aria-checked={o.value === value}
           class={o.value === value ? "on" : ""}
-          title={o.title}
-          data-label={o.label}
+          title={o.title ?? (o.icon ? o.label : undefined)}
+          aria-label={o.icon ? o.label : undefined}
+          data-label={o.icon ? undefined : o.label}
           disabled={disabled}
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          {o.icon ? <Icon name={o.icon} /> : o.label}
         </button>
       ))}
     </div>
