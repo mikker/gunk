@@ -69,7 +69,7 @@ describe("the agent", () => {
     expect(errorsOf(t.entries)).toEqual([false, false]);
     expect(toolResults(t.entries).map((e) => e.toolName)).toEqual(["read_item", "edit_body"]);
     expect(JSON.stringify(toolResults(t.entries)[0]!.content)).toContain("Hello world");
-    expect(toolResults(t.entries)[1]!.details).toEqual({ itemId: item.id, textRev: expect.any(Number) });
+    expect(toolResults(t.entries)[1]!.details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: "Gunk", newText: "world" } });
     expect(lastText(t.entries)).toBe("Done.");
 
     // The item's title and kind are in the system prompt.
@@ -320,9 +320,8 @@ describe("the agent", () => {
     expect((await prompt(item.id, "x".repeat(32_001), u.cookie)).status).toBe(413);
   });
 
-  it("leaves the live socket and signals to the next lane", async () => {
+  it("leaves signals to the next lane", async () => {
     const u = await newUser();
-    expect((await call("/api/agent/ws", { headers: u.cookie })).status).toBe(501);
     expect((await post("/api/agent/signal", {}, u.cookie)).status).toBe(501);
   });
 

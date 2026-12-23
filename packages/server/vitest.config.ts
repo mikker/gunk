@@ -52,7 +52,7 @@ export default defineConfig({
             miniflare: { bindings: { ...TEST_SECRETS, ...GITHUB_ENV } },
           }),
         ],
-        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts", "src/agent.workers.test.ts"] },
+        test: { name: "worker", include: ["src/**/*.workers.test.ts"], exclude: ["src/item-do.workers.test.ts", "src/limits.workers.test.ts", "src/agent.workers.test.ts", "src/agent-live.workers.test.ts"] },
       },
       {
         plugins: [
@@ -81,7 +81,7 @@ export default defineConfig({
             miniflare: { bindings: TEST_SECRETS },
           }),
         ],
-        test: { name: "agent", include: ["src/agent.workers.test.ts"], testTimeout: 60_000 },
+        test: { name: "agent", include: ["src/agent.workers.test.ts", "src/agent-live.workers.test.ts"], testTimeout: 60_000 },
       },
     ],
   },

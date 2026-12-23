@@ -70,6 +70,10 @@ export class AgentDO extends RealAgentDO {
     return { provider: "faux", modelId: "faux-1" };
   }
 
+  protected override accessCheckMs(): number {
+    return 0; // every commit checks, so a test sees revoked access at once
+  }
+
   protected override settings(): HarnessSettings {
     // An eviction during a request is a failed attempt; its retry need not wait here.
     return { retry: { enabled: true, maxRetries: 3, baseDelayMs: 1 } };

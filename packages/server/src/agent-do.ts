@@ -29,12 +29,15 @@ import {
   type SubmissionId,
   type Wake,
 } from "@earendil-works/pi-durable";
+import type { WatchHandle } from "@earendil-works/chord/watch";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
 import {
   AGENT_REFUSAL,
+  AGENT_CLOSE,
+  AGENT_MAX_WATCHES,
   type AgentDORpc,
-  type AgentEntry,
   type AgentKey,
+  type AgentLiveServerMessage,
   type AgentPromptInput,
   type AgentPromptResult,
   type AgentSignalInput,
@@ -42,12 +45,17 @@ import {
   type AgentTranscript,
   err,
   errorResponse,
+  getAgentFetchContext,
   GunkError,
-  type Json,
   ok,
+  parseAgentLiveMessage,
   type RpcResult,
+  type TokenScope,
+  verifyId,
 } from "@gunk/shared";
 import { AGENT_BUDGET, AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
+import { signingKey } from "./auth";
+import { firstMessage, flatten, nextMessage, runFailure, type Sent, type ViewLike } from "./agent-live";
 import { anthropicModels, modelFor } from "./agent-model";
 import { AgentItemDoc, AgentUserDoc, type ItemKind, recordScope } from "./agent-state";
 import { callerFor, itemTools } from "./agent-tools";
@@ -69,6 +77,20 @@ const SETTLE_TIMEOUT_MS = 30_000;
 
 /** Prompts one user may submit in a minute (all items together); more answer rate_limited. */
 export const PROMPTS_PER_MINUTE = 30;
+
+/** What a live socket keeps across hibernation: its user, and per watched item the newest entry it was sent. */
+type LiveAttachment = { uid: string; scope: TokenScope; items: Record<string, number | null> };
+
+/** One item a socket watches. `handle` is null until the conversation exists (its first prompt). */
+type LiveWatch = {
+  item: string;
+  after: number | undefined;
+  handle: WatchHandle<ViewLike> | null;
+  starting: boolean;
+  stopped: boolean;
+  sent: Sent | null;
+  checkedAt: number;
+};
 
 export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   #harness!: Harness;
@@ -106,7 +128,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       await this.#arm(this.#harness.wake());
       this.#harness.resume();
       await this.#settleAlarm();
-    });
+    }).then(() => this.#rewatchAll()).catch((e) => console.error("agent rewatch failed", String(e)));
   }
 
   // -------------------------------------------------------------------------
@@ -140,6 +162,11 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 
   protected settings(): HarnessSettings {
     return { retry: { enabled: true, maxRetries: 3 } };
+  }
+
+  /** How long a live watch trusts its last access check before checking again on the next commit. */
+  protected accessCheckMs(): number {
+    return 5_000;
   }
 
   get harness(): Harness {
@@ -255,9 +282,43 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     return this.#guard(input.uid, async () => err("not_implemented", "parked tools are not implemented yet"));
   }
 
-  /** SEAM (Doc agent lane, PLAN-AGENT §2): the live socket, `/api/agent/ws` (getAgentFetchContext). */
-  override async fetch(_request: Request): Promise<Response> {
-    return errorResponse("not_implemented", "the agent's live socket is not implemented yet");
+  /**
+   * GET /api/agent/ws (PLAN-AGENT §2; the protocol is shared/agent-live.ts): a hibernatable socket that
+   * watches item conversations. The Worker authenticated the user; each watch checks the item access.
+   */
+  override async fetch(request: Request): Promise<Response> {
+    const who = getAgentFetchContext(request);
+    if (!who || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return errorResponse("bad_request", "expected a WebSocket upgrade");
+    this.#ownUser(who.uid);
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ uid: who.uid, scope: who.scope, items: {} } satisfies LiveAttachment);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const m = parseAgentLiveMessage(raw);
+    if (!m) return send(ws, { type: "error", code: "bad_request", message: "expected { type: \"watch\" | \"unwatch\", item, after? }" });
+    if (m.type === "unwatch") return this.#unwatch(ws, m.item);
+    const watches = this.#watchesOf(ws);
+    if (!watches.has(m.item) && watches.size >= AGENT_MAX_WATCHES) {
+      return send(ws, { type: "error", item: m.item, code: "too_large", message: `a socket watches at most ${AGENT_MAX_WATCHES} items` });
+    }
+    await this.#watch(ws, m.item, m.after);
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    await this.#drop(ws);
+    try {
+      // Complete the close handshake; celld refuses protocol codes other than 1000 from a server socket.
+      ws.close(code >= 3000 && code <= 4999 ? code : 1000, reason);
+    } catch {
+      // already closed
+    }
+  }
+
+  override async webSocketError(ws: WebSocket): Promise<void> {
+    await this.#drop(ws);
   }
 
   /** Waits (bounded) for a submission to settle. For tests and the runtime check. */
@@ -274,11 +335,15 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   // -------------------------------------------------------------------------
 
   /** Refuses another user's call, and turns GunkErrors (a disabled user) into results. */
-  async #guard<T>(uid: string, fn: () => Promise<RpcResult<T>>): Promise<RpcResult<T>> {
+  #ownUser(uid: string): void {
     if (this.ctx.id.toString() !== this.env.AGENTS.idFromName(uid).toString()) {
       // A Worker bug, never a client error: the object is addressed by its user.
       throw new Error("AgentDO called for another user");
     }
+  }
+
+  async #guard<T>(uid: string, fn: () => Promise<RpcResult<T>>): Promise<RpcResult<T>> {
+    this.#ownUser(uid);
     try {
       return await fn();
     } catch (e) {
@@ -322,33 +387,152 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
           context,
         )
         .finally(() => this.#creating.delete(itemId));
+      void creating.then((c) => this.#startPending(itemId, c), () => {});
       this.#creating.set(itemId, creating);
     }
     return creating;
   }
-}
 
-/** Why a run failed, for clients: a model error from a missing key reads as `agent_no_key`. */
-function runFailure(reason: string, detail: string | undefined): AgentTranscript["runFailure"] {
-  if (reason === "model_error" && detail?.includes(AGENT_NO_KEY)) return { reason: AGENT_NO_KEY, detail };
-  if (reason === "model_error" && detail?.includes(AGENT_BUDGET)) return { reason: AGENT_BUDGET, detail };
-  return detail ? { reason, detail } : { reason };
-}
+  // -------------------------------------------------------------------------
+  // The live socket's watches. In memory: a hibernated object loses them, and
+  // #rewatchAll() makes them again from the sockets' attachments when it wakes.
 
-/** A transcript entry, flattened for clients (AgentEntry). */
-function flatten(e: EntryRecord): AgentEntry {
-  const m = e.model?.[0];
-  const out: AgentEntry = { id: e.id, kind: e.kind };
-  if (!m) return out;
-  out.role = m.role;
-  out.content = m.content as unknown as Json;
-  if ("timestamp" in m && typeof m.timestamp === "number") out.timestamp = m.timestamp;
-  if (m.role === "toolResult") {
-    out.toolName = m.toolName;
-    out.toolCallId = m.toolCallId;
-    if (m.isError) out.isError = true;
-    if (m.details !== undefined) out.details = m.details as Json;
+  #live = new Map<WebSocket, Map<string, LiveWatch>>();
+  #key: ReturnType<typeof signingKey> | undefined;
+
+  #watchesOf(ws: WebSocket): Map<string, LiveWatch> {
+    let m = this.#live.get(ws);
+    if (!m) this.#live.set(ws, (m = new Map()));
+    return m;
   }
-  if (m.role === "assistant" && m.errorMessage) out.error = m.errorMessage;
-  return out;
+
+  async #rewatchAll(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() as LiveAttachment | null;
+      for (const [item, sent] of Object.entries(att?.items ?? {})) {
+        await this.#watch(ws, item, sent ?? undefined).catch((e) => console.error("agent rewatch failed", String(e)));
+      }
+    }
+  }
+
+  async #watch(ws: WebSocket, item: string, after: number | undefined): Promise<void> {
+    const att = ws.deserializeAttachment() as LiveAttachment;
+    const allowed = await this.#access(att.uid, item);
+    if (allowed !== "ok") return this.#refuse(ws, item, allowed);
+    await this.#unwatch(ws, item);
+    const w: LiveWatch = { item, after, handle: null, starting: false, stopped: false, sent: null, checkedAt: Date.now() };
+    this.#watchesOf(ws).set(item, w);
+    this.#remember(ws, item, after ?? null);
+    const conversation = await this.#existing(item);
+    if (conversation) await this.#start(ws, w, conversation);
+    // Else it starts with the item's first prompt (#startPending).
+  }
+
+  async #start(ws: WebSocket, w: LiveWatch, conversation: Conversation): Promise<void> {
+    if (w.starting || w.handle || w.stopped) return;
+    w.starting = true;
+    const window = w.after !== undefined ? { from: (w.after + 1) as EntryId } : undefined;
+    const handle = (await conversation.watch(context, window)) as unknown as WatchHandle<ViewLike>;
+    w.starting = false;
+    if (w.stopped) return void (await handle.stop());
+    w.handle = handle;
+    const first = firstMessage(w.item, handle.value, w.after);
+    w.sent = first.sent;
+    send(ws, first.msg);
+    this.#remember(ws, w.item, first.sent.entry || null);
+    handle.start(async (call) => {
+      if (call.kind !== "value" || w.stopped || !w.sent) return;
+      if (!(await this.#recheck(ws, w))) return;
+      const next = nextMessage(w.item, call.value, w.sent);
+      if (!next) return;
+      w.sent = next.sent;
+      send(ws, next.msg);
+      this.#remember(ws, w.item, next.sent.entry || null);
+    });
+  }
+
+  #startPending(item: string, conversation: Conversation): void {
+    for (const [ws, watches] of this.#live) {
+      const w = watches.get(item);
+      if (w && !w.handle) void this.#start(ws, w, conversation).catch((e) => console.error("agent watch failed", String(e)));
+    }
+  }
+
+  async #unwatch(ws: WebSocket, item: string): Promise<void> {
+    const watches = this.#live.get(ws);
+    const w = watches?.get(item);
+    if (w) {
+      w.stopped = true;
+      watches!.delete(item);
+      await w.handle?.stop();
+    }
+    this.#remember(ws, item, undefined);
+  }
+
+  async #drop(ws: WebSocket): Promise<void> {
+    const watches = this.#live.get(ws);
+    this.#live.delete(ws);
+    for (const w of watches?.values() ?? []) {
+      w.stopped = true;
+      await w.handle?.stop();
+    }
+  }
+
+  /** Records the newest entry `ws` has of `item` (undefined: not watched), for #rewatchAll. */
+  #remember(ws: WebSocket, item: string, entry: number | null | undefined): void {
+    try {
+      const att = ws.deserializeAttachment() as LiveAttachment;
+      if (entry === undefined) delete att.items[item];
+      else att.items[item] = entry;
+      ws.serializeAttachment(att);
+    } catch {
+      // closed
+    }
+  }
+
+  /** Whether the user may still read `item`: "user" when they're disabled or gone. */
+  async #access(uid: string, item: string): Promise<"ok" | "item" | "user"> {
+    // An ID from the client: checked by its tag before any Durable Object is addressed (D7).
+    this.#key ??= signingKey(this.env.SIGNING_KEY);
+    if (!(await verifyId(await this.#key, item))) return "item";
+    try {
+      return (await this.#canRead(uid, item)).ok ? "ok" : "item";
+    } catch (e) {
+      if (e instanceof GunkError && e.code === "unauthorized") return "user";
+      throw e;
+    }
+  }
+
+  /** Checks access again before a commit goes out, at most every accessCheckMs(). */
+  async #recheck(ws: WebSocket, w: LiveWatch): Promise<boolean> {
+    if (Date.now() - w.checkedAt < this.accessCheckMs()) return true;
+    const att = ws.deserializeAttachment() as LiveAttachment;
+    const allowed = await this.#access(att.uid, w.item);
+    w.checkedAt = Date.now();
+    if (allowed === "ok") return true;
+    await this.#refuse(ws, w.item, allowed);
+    return false;
+  }
+
+  async #refuse(ws: WebSocket, item: string, why: "item" | "user"): Promise<void> {
+    if (why === "user") {
+      await this.#drop(ws);
+      try {
+        ws.close(AGENT_CLOSE.unauthorized, "the user is disabled or no longer exists");
+      } catch {
+        // already closed
+      }
+      return;
+    }
+    await this.#unwatch(ws, item);
+    send(ws, { type: "error", item, code: "not_found", message: "no such item" });
+  }
+}
+
+function send(ws: WebSocket, msg: AgentLiveServerMessage): void {
+  try {
+    ws.send(JSON.stringify(msg));
+  } catch {
+    // closed meanwhile
+  }
 }

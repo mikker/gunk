@@ -14,6 +14,7 @@ import { defineExtension, defineTool, LiveDoc, section, type ToolExecutionApi } 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { obj, oneOf, opt, str, int, unknown } from "@earendil-works/pi-schema";
 import {
+  type AgentEditDetails,
   type Caller,
   type DataOp,
   GunkError,
@@ -25,6 +26,7 @@ import {
   userActor,
 } from "@gunk/shared";
 import { AgentItemDoc, AgentUserDoc, runScope } from "./agent-state";
+import { bodyUndo, dataUndo } from "./agent-undo";
 import { indexStub, itemStub } from "./context";
 import type { Env } from "./env";
 import { grantOf, principalFrom } from "./principals";
@@ -110,8 +112,12 @@ export function itemTools(env: Env) {
     // Not replay-safe: a call cut off mid-flight comes back to the model as interrupted, and it re-reads.
     execute: (args, api) =>
       onItem(env, api, async (item, caller, itemId) => {
+        // The body before, for Undo (agent-undo.ts): read just before the write, so exact unless someone typed between.
+        const before = await item.getItem(caller, { body: true, data: false });
         const r = await item.patchText(caller, { oldText: args.oldText, newText: args.newText });
-        return r.ok ? ok(r.value, { itemId, textRev: r.value.textRev }) : fail(r.error);
+        if (!r.ok) return fail(r.error);
+        const undo = before.ok ? bodyUndo(before.value.body ?? "", args.oldText, args.newText) : null;
+        return ok(r.value, { itemId, textRev: r.value.textRev, ...(undo ? { undo } : {}) } satisfies AgentEditDetails);
       }),
   });
 
@@ -129,8 +135,13 @@ export function itemTools(env: Env) {
       onItem(env, api, async (item, caller, itemId) => {
         const op = dataOp(args.op, args.path, args.value);
         if (!op) return fail(new GunkError("bad_request", `${args.op} needs a JSON value`));
+        const before = await item.getItem(caller, { body: false, data: true });
         const r = await item.writeData(caller, { op, ...(args.ifRev !== undefined ? { ifRev: args.ifRev } : {}) });
-        return r.ok ? ok(r.value, { itemId, dataRev: r.value.dataRev }) : fail(r.error);
+        if (!r.ok) return fail(r.error);
+        // Undo only when nothing else wrote between the read and the write: then `before` is exact.
+        const exact = before.ok && before.value.dataRev + 1 === r.value.dataRev;
+        const undo = exact ? dataUndo(before.value.data ?? {}, op) : null;
+        return ok(r.value, { itemId, dataRev: r.value.dataRev, ...(undo ? { undo } : {}) } satisfies AgentEditDetails);
       }),
   });
 

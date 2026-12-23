@@ -8,12 +8,12 @@
 //   POST /api/agent/items/:item/prompt      { content, requestId? } -> 202 { conversationId, submissionId }
 //   GET  /api/agent/items/:item/transcript  ?limit&before           -> AgentTranscript
 //   POST /api/agent/items/:item/abort                               -> { withdrawn }
-//   GET  /api/agent/ws                      SEAM (Doc agent lane): 501
+//   GET  /api/agent/ws                      WebSocket: watch conversations (shared/agent-live.ts)
 //   POST /api/agent/signal                  SEAM (Doc agent lane): 501
 //
 // Without a key, prompt answers 403 { error: { code: "forbidden", details: { reason: "agent_no_key" } } }.
 
-import { type AgentDORpc, type ApiRoute, GunkError } from "@gunk/shared";
+import { type AgentDORpc, type ApiRoute, GunkError, setAgentFetchContext } from "@gunk/shared";
 import { resolveItem } from "./api";
 import { type Ctx, json, readJsonObject, unwrap } from "./context";
 import { type Authed, requireUser } from "./principals";
@@ -30,8 +30,11 @@ export function agentStub(c: Ctx, uid: string): AgentDORpc {
 export async function handleAgent(route: AgentRoute, c: Ctx, a: Authed): Promise<Response> {
   const uid = requireUser(a.p);
   switch (route.name) {
-    case "agent.ws":
-      throw new GunkError("not_implemented", "the agent's live socket is not implemented yet");
+    case "agent.ws": {
+      if (c.request.headers.get("Upgrade")?.toLowerCase() !== "websocket") throw new GunkError("bad_request", "expected a WebSocket upgrade");
+      // AgentDO checks item access per watch; the user and scope ride along.
+      return agentStub(c, uid).fetch(setAgentFetchContext(c.request, { uid, scope: a.p.scope }));
+    }
     case "agent.signal":
       throw new GunkError("not_implemented", "parked tools are not implemented yet");
   }

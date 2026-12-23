@@ -1,0 +1,62 @@
+// How an agent edit can be taken back (the drawer's Undo, PLAN-AGENT G5).
+// History snapshots are taken at most every ten minutes and a restore puts back
+// the body and data whole, so Undo doesn't restore: it reverses just the one
+// edit, and only while that edit is still there.
+//
+// - Body: a text patch from the edit's new span back to its old one, with as
+//   little context around it as makes it unique in the edited body. It fails
+//   (conflict) once that span changed or no longer occurs exactly once.
+// - Data: the value at the op's path before and after. The client puts `before`
+//   back only while the value there is still `after`.
+//
+// Pure: agent-tools.ts computes these around each write.
+
+import { type AgentUndo, applyDataOp, type DataOp, getAt, type Json, jsonByteLength } from "@gunk/shared";
+
+/** Context sizes tried around a text edit, in characters, until its span is unique. */
+const CONTEXT = [0, 8, 16, 32, 64, 128, 256];
+/** Undo data for a value bigger than this isn't kept in the transcript: use History. */
+export const MAX_UNDO_VALUE_BYTES = 32 * 1024;
+
+const count = (text: string, part: string) => {
+  let n = 0;
+  for (let i = text.indexOf(part); i !== -1 && n < 2; i = text.indexOf(part, i + 1)) n++;
+  return n;
+};
+
+/** The reverse patch of replacing the one `oldText` in `before` by `newText`, or null when there's none. */
+export function bodyUndo(before: string, oldText: string, newText: string): Extract<AgentUndo, { kind: "text" }> | null {
+  const at = before.indexOf(oldText);
+  if (oldText === "" || at === -1 || count(before, oldText) !== 1) return null;
+  const after = before.slice(0, at) + newText + before.slice(at + oldText.length);
+  const end = at + newText.length;
+  for (const k of CONTEXT) {
+    const left = after.slice(Math.max(0, at - k), at);
+    const right = after.slice(end, end + k);
+    const span = left + newText + right;
+    if (span !== "" && count(after, span) === 1) return { kind: "text", oldText: span, newText: left + oldText + right };
+  }
+  return null;
+}
+
+/** The values at the op's path around applying it to `before`, or null when too big or it fails. */
+export function dataUndo(before: Json, op: DataOp): Extract<AgentUndo, { kind: "data" }> | null {
+  let after: Json;
+  try {
+    after = applyDataOp(structuredClone(before), op).root;
+  } catch {
+    return null;
+  }
+  const at = (root: Json) => {
+    try {
+      const v = getAt(root, op.path);
+      return v === undefined ? undefined : { value: v };
+    } catch {
+      return undefined;
+    }
+  };
+  const b = at(before);
+  const a = at(after);
+  if ((b && jsonByteLength(b.value) > MAX_UNDO_VALUE_BYTES) || (a && jsonByteLength(a.value) > MAX_UNDO_VALUE_BYTES)) return null;
+  return { kind: "data", path: op.path, ...(b ? { before: b } : {}), ...(a ? { after: a } : {}) };
+}
