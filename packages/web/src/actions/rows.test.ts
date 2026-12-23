@@ -110,6 +110,21 @@ describe("⌘K's rows", () => {
     expect(keys(paletteRows("> log", dashboard(), docs))).toEqual(["a:app.logout"]);
   });
 
+  test("the layout switch offers the other layout", () => {
+    let view = "grid" as "grid" | "list";
+    const part = {
+      team: null, life: "all" as const, setLife: noop, filtered: false, clearFilters: noop,
+      view, setView: (v: "grid" | "list") => void (view = v),
+    };
+    const rows = keys(paletteRows("list", dashboard({ dashboard: part }), []));
+    expect(rows[0]).toBe("a:dashboard.view.list");
+    expect(rows).not.toContain("a:dashboard.view.grid");
+    expect(keys(paletteRows("", dashboard({ dashboard: part }), []))).not.toContain("a:dashboard.view.list");
+    action("dashboard.view.list").run(dashboard({ dashboard: part }));
+    expect(view).toBe("list");
+    expect(keys(paletteRows("grid", dashboard({ dashboard: { ...part, view } }), []))[0]).toBe("a:dashboard.view.grid");
+  });
+
   test("an action ⌘K mustn't offer here isn't listed, even searched for", () => {
     expect(keys(paletteRows(">delete", itemPage({ manage: false }), []))).toEqual([]);
     expect(keys(paletteRows(">pin", dashboard(), []))).not.toContain("a:item.pin");

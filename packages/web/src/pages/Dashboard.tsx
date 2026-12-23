@@ -1,13 +1,16 @@
 import { DocumentIconView } from "../ui/DocumentIcon";
-// Dashboard feed: notes open the item; apps open live, with details beside the menu.
+// Dashboard feed, as cards or rows: notes open the item; apps open live, with details in the menu.
 
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
+import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { audience, canEditMeta, canManage, rowAccess } from "../lib/access";
 import { actionMenuItems, type DashboardPart, type ItemSubject, type Lifecycle, runAction, useActionPart } from "../actions";
 import { abandonNewNote, useCreating } from "../actions/create";
 import { Api, type ListParams } from "../lib/api";
-import { relativeTime, shortUntil } from "../lib/format";
+import { type DashView, readView, writeView } from "../lib/dashView";
+import { excerptLine } from "../lib/excerpt";
+import { relativeTime, shortAgo, shortUntil } from "../lib/format";
 import { loadItemPage } from "../lib/lazy";
 import { type Me, useMe } from "../lib/me";
 import { PaletteTrigger } from "../ui/Palette";
@@ -16,7 +19,7 @@ import { currentEntry, linkClick, useRestoreScroll } from "../lib/router";
 import { readScope, type ScopeKey, scopeParams, scopeTeam, validScope, writeScope } from "../lib/scope";
 import { preloadTemplate, TEMPLATES } from "../lib/templates";
 import { Icon, Logo } from "../ui/icons";
-import { Button, Menu, Select, toastError } from "../ui/kit";
+import { Button, Menu, Segmented, Select, toastError } from "../ui/kit";
 import { Avatar } from "../ui/Avatar";
 import { UserMenu } from "../ui/UserMenu";
 import { AccessBadge } from "./AccessBadge";
@@ -61,6 +64,11 @@ export function Dashboard() {
   const [tag, setTag] = useState(prior?.tag ?? "");
   const [access, setAccess] = useState<AccessFilter>(prior?.access ?? "any");
   const [life, setLife] = useState<Lifecycle>(prior?.life ?? "all");
+  const [view, setViewState] = useState<DashView>(readView);
+  const setView = (v: DashView) => {
+    setViewState(v);
+    writeView(v);
+  };
   // Save depth, never rows or cursors. Replay only on return to this entry,
   // not when changing filters, accounts or opening a new dashboard.
   const restorePages = useRef(prior?.pages ?? 1);
@@ -128,6 +136,8 @@ export function Dashboard() {
     team,
     life,
     setLife,
+    view,
+    setView,
     filtered,
     clearFilters: () => {
       setQ("");
@@ -211,11 +221,23 @@ export function Dashboard() {
           <Select pill on={!!tag} label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
         </div>
 
-        {me && (
-          <h1 class="dash-scope">
-            <Select label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
-          </h1>
-        )}
+        <div class="dash-head">
+          {me && (
+            <h1 class="dash-scope">
+              <Select label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
+            </h1>
+          )}
+          <Segmented
+            class="icons layout-switch"
+            label="Layout"
+            value={view}
+            onChange={(v) => run(`dashboard.view.${v}`)}
+            options={[
+              { value: "grid", label: "Grid", icon: "grid" },
+              { value: "list", label: "List", icon: "list" },
+            ]}
+          />
+        </div>
         {visible === null ? (
           <p class="loading">Loading…</p>
         ) : visible.length === 0 ? (
@@ -238,14 +260,17 @@ export function Dashboard() {
             )}
           </div>
         ) : (
-          <ul class="cards">
-            {visible.map((it) => (
-              <Card key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => {
-                forgetDocument(it.id);
-                setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null);
-              }} />
-            ))}
-          </ul>
+          <Entries view={view}>
+            {visible.map((it) => {
+              const Entry = view === "list" ? Row : Card;
+              return (
+                <Entry key={it.id} item={it} me={me} onChange={(p) => update(it.id, p)} onDeleted={() => {
+                  forgetDocument(it.id);
+                  setItems((xs) => xs?.filter((x) => x.id !== it.id) ?? null);
+                }} />
+              );
+            })}
+          </Entries>
         )}
         {cursor && (
           <div class="more">
@@ -257,21 +282,33 @@ export function Dashboard() {
   );
 }
 
-function Card({ item, me, onChange, onDeleted }: {
+/** The list is a grid its rows line up on, inside a box its columns collapse by (a container query can't style the container). */
+function Entries({ view, children }: { view: DashView; children: ComponentChildren }) {
+  return view === "list" ? (
+    <div class="lines-box">
+      <ul class="lines">{children}</ul>
+    </div>
+  ) : (
+    <ul class="cards">{children}</ul>
+  );
+}
+
+type EntryProps = {
   item: ListRow;
   me: Me | null;
   onChange: (p: Partial<IndexRow>) => void;
   onDeleted: () => void;
-}) {
-  const href = `/_/items/${item.id}`;
+};
+
+const MENU = ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.open", "item.delete"];
+
+/** What a card and a row share: the item as actions see it, and how it opens. */
+function useEntry({ item, me, onChange, onDeleted }: EntryProps) {
   const app = item.hasIndexHtml;
-  const files = item.fileCount === 1 ? "1 file" : `${item.fileCount} files`;
   // What the menu offers; the server decides. Unknown (no session yet): offer everything.
   const access = me ? rowAccess(item, me) : null;
   const manage = !me || (access !== null && canManage(access));
   const editMeta = !me || (access !== null && canEditMeta(access));
-  const showOwner = !!me && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null);
-
   const subject: ItemSubject = {
     id: item.id,
     title: item.title,
@@ -284,15 +321,79 @@ function Card({ item, me, onChange, onDeleted }: {
     patch: onChange,
     removed: onDeleted,
   };
-  const open = () => runAction("item.open", { item: subject });
-
   const [menu, setMenu] = useState(false);
-  const title = item.title || "Untitled";
+  return {
+    app,
+    title: item.title || "Untitled",
+    href: `/_/items/${item.id}`,
+    showOwner: !!me && item.ownerId !== me.uid && (item.ownerName || item.ownerId === null),
+    menu,
+    setMenu,
+    menuItems: () => actionMenuItems(MENU, { item: subject }),
+    open: () => runAction("item.open", { item: subject }),
+    preload: () => void loadItemPage().catch(() => {}),
+  };
+}
+
+/** The title: a link to the item page, or for an app a button that opens it (where it goes is minted on click). */
+function EntryLink({ item, cls, e }: { item: ListRow; cls: string; e: ReturnType<typeof useEntry> }) {
+  return e.app ? (
+    <button type="button" class={cls} title="Open app" onClick={e.open}>
+      {e.title}
+    </button>
+  ) : (
+    <a class={cls} href={e.href} onClick={(ev) => linkClick(ev, `/items/${item.id}`)}>
+      {e.title}
+    </a>
+  );
+}
+
+function Owner({ item }: { item: ListRow }) {
+  return (
+    <Avatar
+      size="sm"
+      name={item.ownerName ?? item.teamSlug ?? "Team"}
+      id={item.ownerId ?? item.teamId ?? ""}
+      title={item.ownerId === null ? `Owned by the ${item.teamSlug ?? ""} team` : `${item.ownerName}'s`}
+    />
+  );
+}
+
+function TeamChip({ item }: { item: ListRow }) {
+  return item.teamSlug && audience(item) !== "team" ? (
+    <span class="team-chip" title={`Filed in team ${item.teamSlug}`}>
+      {item.teamSlug}
+    </span>
+  ) : null;
+}
+
+function Pinned() {
+  return (
+    <span class="meta-icon" title="Pinned">
+      <Icon name="pin" size={12} />
+      <span class="sr-only">Pinned</span>
+    </span>
+  );
+}
+
+function Expiry({ at }: { at: string }) {
+  return (
+    <span class="expiry" title={`Expires ${new Date(at).toLocaleString()}`}>
+      <Icon name="hourglass" size={12} />
+      {shortUntil(at)}
+    </span>
+  );
+}
+
+function Card(props: EntryProps) {
+  const { item } = props;
+  const e = useEntry(props);
+  const files = item.fileCount === 1 ? "1 file" : `${item.fileCount} files`;
 
   return (
-    <li class={`card${menu ? " menu-open" : ""}`} onPointerEnter={() => void loadItemPage().catch(() => {})}>
+    <li class={`card${e.menu ? " menu-open" : ""}`} onPointerEnter={e.preload}>
       <div class="card-frame">
-        {app ? (
+        {e.app ? (
           <AppPreview id={item.id} metaVersion={item.metaVersion} fallback={files} />
         ) : item.excerpt ? (
           <Excerpt md={item.excerpt} title={item.title} />
@@ -301,68 +402,68 @@ function Card({ item, me, onChange, onDeleted }: {
         )}
       </div>
       <div class="card-actions">
-        {app && (
+        {e.app && (
           <a
             class="btn btn-ghost btn-icon card-details"
-            href={href}
+            href={e.href}
             title="Details & files"
-            aria-label={`Details & files for ${title}`}
-            onClick={(e) => linkClick(e, `/items/${item.id}`)}
+            aria-label={`Details & files for ${e.title}`}
+            onClick={(ev) => linkClick(ev, `/items/${item.id}`)}
           >
             <Icon name="files" />
           </a>
         )}
-        <Menu
-          label={`Actions for ${title}`}
-          onOpenChange={setMenu}
-          items={actionMenuItems(
-            ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.open", "item.delete"],
-            { item: subject },
-          )}
-        />
+        <Menu label={`Actions for ${e.title}`} onOpenChange={e.setMenu} items={e.menuItems()} />
       </div>
       <h2 class="card-title">
-        <DocumentIconView icon={item.icon} hasIndexHtml={app} size={20} />
-        {app ? (
-          // The app, in a new tab. A button: where it goes is minted on click.
-          <button type="button" class="card-link" title="Open app" onClick={open}>
-            {title}
-          </button>
-        ) : (
-          <a class="card-link" href={href} onClick={(e) => linkClick(e, `/items/${item.id}`)}>
-            {title}
-          </a>
-        )}
+        <DocumentIconView icon={item.icon} hasIndexHtml={e.app} size={20} />
+        <EntryLink item={item} cls="card-link" e={e} />
       </h2>
       <p class="card-meta">
-        {showOwner && (
-          <Avatar
-            size="sm"
-            name={item.ownerName ?? item.teamSlug ?? "Team"}
-            id={item.ownerId ?? item.teamId ?? ""}
-            title={item.ownerId === null ? `Owned by the ${item.teamSlug ?? ""} team` : `${item.ownerName}'s`}
-          />
-        )}
+        {e.showOwner && <Owner item={item} />}
         <span>Updated {relativeTime(item.updatedAt)}</span>
-        {item.teamSlug && audience(item) !== "team" && (
-          <span class="team-chip" title={`Filed in team ${item.teamSlug}`}>
-            {item.teamSlug}
-          </span>
-        )}
+        <TeamChip item={item} />
         <AccessBadge item={item} teamSlug={item.teamSlug} />
-        {item.pinned && (
-          <span class="meta-icon" title="Pinned">
-            <Icon name="pin" size={12} />
-            <span class="sr-only">Pinned</span>
-          </span>
-        )}
-        {item.expiresAt && (
-          <span class="expiry" title={`Expires ${new Date(item.expiresAt).toLocaleString()}`}>
-            <Icon name="hourglass" size={12} />
-            {shortUntil(item.expiresAt)}
-          </span>
-        )}
+        {item.pinned && <Pinned />}
+        {item.expiresAt && <Expiry at={item.expiresAt} />}
       </p>
+    </li>
+  );
+}
+
+/** A list row: no preview, the excerpt as one line, the card's metadata in columns (`.lines` lines them up). */
+function Row(props: EntryProps) {
+  const { item } = props;
+  const e = useEntry(props);
+  const files = item.fileCount === 1 ? "1 file" : `${item.fileCount} files`;
+  const line = useMemo(() => excerptLine(item.excerpt, item.title), [item.excerpt, item.title]);
+  const sub = e.app ? `App · ${files}` : line;
+
+  return (
+    <li class={`line${e.menu ? " menu-open" : ""}`} onPointerEnter={e.preload}>
+      <DocumentIconView icon={item.icon} hasIndexHtml={e.app} size={18} />
+      <div class="line-main">
+        <h2 class="line-title">
+          <EntryLink item={item} cls="line-link" e={e} />
+        </h2>
+        {sub && <span class="line-sub">{sub}</span>}
+      </div>
+      <span class="line-tags">{item.tags.map((t) => `#${t}`).join(" ")}</span>
+      <span class="line-access">
+        <TeamChip item={item} />
+        <AccessBadge item={item} teamSlug={item.teamSlug} />
+      </span>
+      <span class="line-state">
+        {item.pinned && <Pinned />}
+        {item.expiresAt && <Expiry at={item.expiresAt} />}
+      </span>
+      <span class="line-owner">{e.showOwner && <Owner item={item} />}</span>
+      <time class="line-time" dateTime={item.updatedAt} title={`Updated ${relativeTime(item.updatedAt)}`}>
+        {shortAgo(item.updatedAt)}
+      </time>
+      <span class="line-actions">
+        <Menu label={`Actions for ${e.title}`} onOpenChange={e.setMenu} items={e.menuItems()} />
+      </span>
     </li>
   );
 }

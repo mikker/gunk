@@ -8,6 +8,7 @@
 
 import type { LinkAccess } from "@gunk/shared";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import type { DashView } from "../lib/dashView";
 import type { IconName } from "../ui/icons";
 import { getMe, type Me } from "../lib/me";
 import { currentPath, type Match, matchPath } from "../lib/router";
@@ -55,6 +56,8 @@ export type DashboardPart = {
   team: string | null;
   life: Lifecycle;
   setLife(l: Lifecycle): void;
+  view: DashView;
+  setView(v: DashView): void;
   filtered: boolean;
   clearFilters(): void;
 };

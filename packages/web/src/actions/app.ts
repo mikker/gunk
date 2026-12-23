@@ -1,6 +1,7 @@
 // Actions anywhere: ⌘K itself, making things, the dashboard's views, settings, the account.
 
 import { Api } from "../lib/api";
+import type { DashView } from "../lib/dashView";
 import { setMe } from "../lib/me";
 import { navigate } from "../lib/router";
 import { SECTION_ICONS, sections } from "../lib/settings";
@@ -20,6 +21,18 @@ const life = (value: Lifecycle, title: string, icon: "files" | "pin" | "hourglas
     keywords: ["filter"],
     when: (ctx) => dash(ctx) && ctx.dashboard!.life !== value,
     run: (ctx) => ctx.dashboard?.setLife(value),
+  });
+
+const layout = (value: DashView, title: string, icon: "grid" | "list") =>
+  defineAction({
+    id: `dashboard.view.${value}`,
+    title,
+    icon,
+    group: "view",
+    quiet: true,
+    keywords: ["layout", "view", value === "list" ? "rows" : "cards"],
+    when: (ctx) => dash(ctx) && ctx.dashboard!.view !== value,
+    run: (ctx) => ctx.dashboard?.setView(value),
   });
 
 export const appActions = [
@@ -61,6 +74,8 @@ export const appActions = [
   life("all", "Show all items", "files"),
   life("pinned", "Show pinned items", "pin"),
   life("expiring", "Show expiring items", "hourglass"),
+  layout("grid", "Show as grid", "grid"),
+  layout("list", "Show as list", "list"),
   defineAction({
     id: "dashboard.clearFilters",
     title: "Clear filters",
