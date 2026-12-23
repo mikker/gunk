@@ -105,8 +105,8 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
 
 - **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
   `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
-  missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` or `SIGNING_KEY` is generated
-  once; existing values are never changed, so redeploys are safe. An
+  missing `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN`, `SIGNING_KEY` or
+  `AGENT_KEY_SECRET` is generated once; existing values are never changed, so redeploys are safe. An
   explicitly empty `OWNER_PASSWORD=` line turns the legacy owner password off
   and is never regenerated. Never commit or print them. The same file may hold
   `MAX_*_BYTES` storage limits and the GitHub sign-in settings
@@ -208,6 +208,29 @@ cached per isolate for 15 s (`server/src/principals.ts`).
   resets are links an admin copies.
 - PBKDF2 at 100k iterations costs tens of ms of CPU per login: fine on Workers
   Paid, workerd and celld, too much for the Workers Free 10 ms limit.
+
+## The built-in agent
+
+[PLAN-AGENT.md](PLAN-AGENT.md) (G1–G9 settled). **`AgentDO`**, one per user
+(`env.AGENTS.idFromName(uid)`), hosts a pi-durable Harness on its own SQLite,
+one conversation per item, woken by its alarm (a 60 s heartbeat while a run
+can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
+(experimental, pinned to one exact version, G9):
+
+- `agent-do.ts` the object (`AgentDORpc`); `agent-state.ts` its own state, in
+  pi-durable documents (never `ctx.storage` directly: pi-durable owns that
+  SQLite); `agent-tools.ts` `read_item`, `edit_body`, `update_data` on the
+  conversation's item only, with a Grant rebuilt from IndexDO per call and the
+  run's per-prompt scope; `agent-model.ts` Anthropic through pi-ai (import its
+  subpaths, never the root, which crashes under esbuild); `agent-keys.ts` the
+  key resolver (IndexDO's key, else `agent_no_key`); `agent-api.ts` and
+  `agent-keys-api.ts` the `/api/agent/*` and `/api/settings/agent` routes.
+- `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
+  on a real runtime with no key (a fake Messages API; on workerd, a fake key
+  against api.anthropic.com), including a run killed mid-request that the
+  alarm resumes. Takes a minute or two; CI runs `--wrangler`.
+- pi-ai is patched (`patches/`, bun's `patchedDependencies`) so the bundle has
+  no static `node:fs` import. A version bump needs the patch redone.
 
 ## Storage limits
 
@@ -427,7 +450,7 @@ subject starts with `contract:`.
 | Limits | `packages/shared/src/limits.ts` |
 | ETags, `If-Match` | `packages/shared/src/http.ts` |
 | `_ws` JSON protocol, close codes | `packages/shared/src/protocol.ts` |
-| `ItemDORpc`, `IndexDORpc`, `Grant`/`Caller`, `ItemFetchContext` | `packages/shared/src/rpc.ts` |
+| `ItemDORpc`, `IndexDORpc`, `AgentDORpc`, `Grant`/`Caller`, `ItemFetchContext`, `AgentFetchContext` | `packages/shared/src/rpc.ts` |
 | Bindings and secrets | `packages/server/src/env.ts`, `packages/server/wrangler.jsonc` |
 
 Adding a new helper to `shared` that doesn't change an existing export is not
