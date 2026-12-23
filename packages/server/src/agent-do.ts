@@ -31,6 +31,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
 import {
+  AGENT_REFUSAL,
   type AgentDORpc,
   type AgentEntry,
   type AgentKey,
@@ -46,11 +47,12 @@ import {
   ok,
   type RpcResult,
 } from "@gunk/shared";
-import { AGENT_NO_KEY, type AgentEnv, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
+import { AGENT_BUDGET, AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
 import { anthropicModels, modelFor } from "./agent-model";
 import { AgentItemDoc, AgentUserDoc, type ItemKind, recordScope } from "./agent-state";
 import { callerFor, itemTools } from "./agent-tools";
 import { itemStub } from "./context";
+import type { Env } from "./env";
 
 const context = BACKGROUND_CONTEXT;
 
@@ -65,12 +67,17 @@ const MAX_PAGE = 500;
 /** Bounded, so a waiting caller can't hold the object forever. */
 const SETTLE_TIMEOUT_MS = 30_000;
 
-export class AgentDO extends DurableObject<AgentEnv> implements AgentDORpc {
+/** Prompts one user may submit in a minute (all items together); more answer rate_limited. */
+export const PROMPTS_PER_MINUTE = 30;
+
+export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   #harness!: Harness;
   /** Item conversations being created, so two prompts for a new item make one. */
   #creating = new Map<string, Promise<Conversation>>();
+  /** When this instance admitted its recent prompts (ms), for PROMPTS_PER_MINUTE. In memory: a new instance starts afresh. */
+  #recent: number[] = [];
 
-  constructor(ctx: DurableObjectState, env: AgentEnv) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
       // A fallback before anything can throw: an object whose open or recovery fails is started again.
@@ -105,9 +112,17 @@ export class AgentDO extends DurableObject<AgentEnv> implements AgentDORpc {
   // -------------------------------------------------------------------------
   // Seams the tests override (testing/agent-entry.ts)
 
-  /** How the key is found for every model request. */
+  /** How the key is found for every model request, metered against the org key's budget by what this object has spent. */
   protected keys(): AgentKeyResolver {
-    return agentKeyResolver(this.env);
+    return agentKeyResolver(this.env, () => this.spentUsd());
+  }
+
+  /** What this user's agent has spent so far, in USD: every conversation's pi.usage. */
+  protected async spentUsd(): Promise<number> {
+    const usage = await this.#harness.usage(context);
+    let total = 0;
+    for (const u of [...Object.values(usage.models), ...Object.values(usage.tools)]) total += u.cost.total;
+    return total;
   }
 
   /** The model catalog: Anthropic, keyed by keys() for this object's user. */
@@ -164,6 +179,12 @@ export class AgentDO extends DurableObject<AgentEnv> implements AgentDORpc {
 
   async prompt(input: AgentPromptInput): Promise<RpcResult<AgentPromptResult>> {
     return this.#guard(input.uid, async () => {
+      const now = Date.now();
+      this.#recent = this.#recent.filter((t) => t > now - 60_000);
+      if (this.#recent.length >= PROMPTS_PER_MINUTE) {
+        return err("rate_limited", `at most ${PROMPTS_PER_MINUTE} prompts a minute`, { reason: AGENT_REFUSAL.rate });
+      }
+      this.#recent.push(now);
       const key = await this.keys()(input.uid);
       if (!key) return err("forbidden", "no model key is set for you or your organization", { reason: AGENT_NO_KEY });
       // The item, as the user sees it now: any role may ask; the tools need write to change it.
@@ -310,6 +331,7 @@ export class AgentDO extends DurableObject<AgentEnv> implements AgentDORpc {
 /** Why a run failed, for clients: a model error from a missing key reads as `agent_no_key`. */
 function runFailure(reason: string, detail: string | undefined): AgentTranscript["runFailure"] {
   if (reason === "model_error" && detail?.includes(AGENT_NO_KEY)) return { reason: AGENT_NO_KEY, detail };
+  if (reason === "model_error" && detail?.includes(AGENT_BUDGET)) return { reason: AGENT_BUDGET, detail };
   return detail ? { reason, detail } : { reason };
 }
 

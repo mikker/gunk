@@ -2,14 +2,16 @@
 // ItemDO and IndexDO, and AgentDO with pi-ai's faux provider in place of
 // Anthropic. The faux model follows a script kept in the object's storage, so
 // an instance that replaces an evicted one continues it. A test key stands in
-// for the key store unless a test takes it away (noKey).
+// for the key store unless a test takes it away (noKey) or asks for the real
+// store (useRealKeys).
 
 import { type FauxResponseStep, createModels, fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { HarnessSettings, JsonObject, ModelRef } from "@earendil-works/pi-durable";
 import type { AgentKey } from "@gunk/shared";
 import { AgentDO as RealAgentDO } from "../agent-do";
-import { type AgentEnv, type AgentKeyResolver, AgentNoKeyError } from "../agent-keys";
+import { type AgentKeyResolver, AgentNoKeyError } from "../agent-keys";
+import type { Env } from "../env";
 import { handle } from "../router";
 
 export { IndexDO } from "../index-do";
@@ -35,7 +37,25 @@ export class AgentDO extends RealAgentDO {
   readonly requests: string[] = [];
 
   protected override keys(): AgentKeyResolver {
-    return async () => ((await this.ctx.storage.get<boolean>("noKey")) ? null : TEST_KEY);
+    // realKeys: the real resolver (IndexDO's key store, metered by spentUsd()).
+    const real = super.keys();
+    return async (uid) => {
+      if (await this.ctx.storage.get<boolean>("realKeys")) return real(uid);
+      return (await this.ctx.storage.get<boolean>("noKey")) ? null : TEST_KEY;
+    };
+  }
+
+  /** setSpent() stands in for pi.usage, which the faux model leaves at zero. */
+  protected override async spentUsd(): Promise<number> {
+    return (await this.ctx.storage.get<number>("spent")) ?? super.spentUsd();
+  }
+
+  async useRealKeys(on: boolean): Promise<void> {
+    await this.ctx.storage.put("realKeys", on);
+  }
+
+  async setSpent(usd: number): Promise<void> {
+    await this.ctx.storage.put("spent", usd);
   }
 
   protected override models(): Models {
@@ -98,4 +118,4 @@ export default {
   fetch(request, env, ctx) {
     return handle(request, env, ctx);
   },
-} satisfies ExportedHandler<AgentEnv>;
+} satisfies ExportedHandler<Env>;

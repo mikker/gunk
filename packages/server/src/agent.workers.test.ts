@@ -5,11 +5,11 @@
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import type { AgentEntry, AgentTranscript, RpcResult, TokenScope } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
-import type { AgentEnv } from "./agent-keys";
+import type { Env } from "./env";
 import type { AgentDO, Step } from "./testing/agent-entry";
 import { admin, body, call, createItem, newUser, post } from "./testing/http";
 
-const agents = (env as unknown as AgentEnv).AGENTS;
+const agents = (env as unknown as Env).AGENTS;
 const agentOf = (uid: string) => agents.get(agents.idFromName(uid)) as unknown as DurableObjectStub<AgentDO>;
 const inAgent = <T>(uid: string, fn: (agent: AgentDO, state: DurableObjectState) => T | Promise<T>) =>
   runInDurableObject(agentOf(uid), fn) as Promise<T>;
@@ -320,11 +320,44 @@ describe("the agent", () => {
     expect((await prompt(item.id, "x".repeat(32_001), u.cookie)).status).toBe(413);
   });
 
-  it("leaves the live socket, signals and keys to the next lanes", async () => {
+  it("leaves the live socket and signals to the next lane", async () => {
     const u = await newUser();
     expect((await call("/api/agent/ws", { headers: u.cookie })).status).toBe(501);
     expect((await post("/api/agent/signal", {}, u.cookie)).status).toBe(501);
-    expect((await call("/api/agent/key", { headers: u.cookie })).status).toBe(501);
-    expect((await call("/api/settings/agent", { headers: admin })).status).toBe(501);
+  });
+
+  it("refuses a prompt once the user's monthly budget on the org key is spent", async () => {
+    const settings = (method: string, json?: unknown) =>
+      call("/api/settings/agent", { method, headers: { ...admin, "Content-Type": "application/json" }, ...(json ? { body: JSON.stringify(json) } : {}) });
+    await body(await settings("PUT", { apiKey: "sk-ant-api03-orgkeyorgkeyorgkey-WXYZ" }));
+    await body(await settings("PATCH", { monthlyBudgetUsd: 1 }));
+    try {
+      const u = await newUser();
+      const item = await createItem(u.cookie, { body: "x" });
+      await inAgent(u.user.id, async (agent) => {
+        await agent.useRealKeys(true);
+        await agent.setSpent(0);
+      });
+      await script(u.user.id, [{ text: "one" }]);
+      expect(await ask(u.user.id, item.id, "1", u.cookie)).toEqual({ status: "done" });
+      // That run cost $1.50 (on the org key, which it ran on).
+      await inAgent(u.user.id, (agent) => agent.setSpent(1.5));
+      const r = await prompt(item.id, "2", u.cookie);
+      expect(await body(r, 403)).toMatchObject({ error: { code: "forbidden", details: { reason: "agent_budget", limitUsd: 1, spentUsd: 1.5 } } });
+      expect((await transcript(item.id, u.cookie)).busy).toBe(false);
+    } finally {
+      await settings("DELETE");
+      await settings("PATCH", { monthlyBudgetUsd: null });
+    }
+  });
+
+  it("limits prompts a minute", async () => {
+    const u = await newUser();
+    const item = await createItem(u.cookie, { body: "x" });
+    const { PROMPTS_PER_MINUTE } = await import("./agent-do");
+    for (let i = 0; i < PROMPTS_PER_MINUTE; i++) await admitAs(u.user.id, item.id, "rw", `p${i}`);
+    expect(await body(await prompt(item.id, "one too many", u.cookie), 429)).toMatchObject({
+      error: { code: "rate_limited", details: { reason: "agent_rate_limited" } },
+    });
   });
 });

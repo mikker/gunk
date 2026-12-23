@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // The agent (AgentDO) on a real runtime, end to end, with the real
 // Anthropic provider (pi-ai, the Anthropic SDK) talking to a fake Messages API
-// served here. No key, no network.
+// served here, through a fake org key stored as Settings does (PUT
+// /api/settings/agent, sealed under AGENT_KEY_SECRET). No real key, no network.
 //
 //   bun scripts/agent-runtimes.ts [--wrangler | --workerd | --celld]
 //
@@ -16,7 +17,7 @@
 // of its reach. There the script uses public addresses instead, with a fake key:
 // 1. a request to https://api.anthropic.com, which answers 401: the SDK reached
 //    the network and the run ends as a model error;
-// 2. a request to 203.0.113.1 (TEST-NET-3, never answers) hangs; SIGKILL,
+// 2. a request to https://203.0.113.1 (TEST-NET-3, never answers) hangs; SIGKILL,
 //    restart pointed at api.anthropic.com, and wait 80 s touching only the item
 //    API: the run must have ended (401 again) before the transcript is first
 //    read, so AgentDO's alarm started it without anyone asking for it.
@@ -83,7 +84,7 @@ const fake = Bun.serve({
     return new Response(sse(reply), { headers: { "content-type": "text/event-stream" } });
   },
 });
-const anthropicVars = { ANTHROPIC_API_KEY: "sk-fake", ANTHROPIC_BASE_URL: `http://127.0.0.1:${fake.port}` };
+const fakeUrl = `http://127.0.0.1:${fake.port}`;
 
 // ---------------------------------------------------------------------------
 // The server, started and killed
@@ -91,7 +92,7 @@ const anthropicVars = { ANTHROPIC_API_KEY: "sk-fake", ANTHROPIC_BASE_URL: `http:
 const exampleVars = await Bun.file(`${serverDir}/.dev.vars.example`).text();
 const devVarsPath = `${serverDir}/.dev.vars`;
 const hadDevVars = await Bun.file(devVarsPath).exists();
-const vars: Record<string, string> = { ...parseDevVars(hadDevVars ? await Bun.file(devVarsPath).text() : exampleVars), ...anthropicVars };
+const vars: Record<string, string> = parseDevVars(hadDevVars ? await Bun.file(devVarsPath).text() : exampleVars);
 const stateDir = await mkdtemp(join(tmpdir(), `gunk-agent-${runtime}-`));
 // wrangler dev and celld dev read .dev.vars beside the config; put ours there for the run.
 const restoreDevVars = hadDevVars ? await Bun.file(devVarsPath).text() : null;
@@ -161,6 +162,12 @@ async function login(): Promise<Record<string, string>> {
   return { ...browser, Cookie: (r.headers.get("set-cookie") ?? "").split(";")[0]! };
 }
 
+/** Stores the org's model key (Settings → Organization), a fake one, for requests to `baseUrl`. */
+async function orgKey(auth: Record<string, string>, baseUrl: string): Promise<void> {
+  const r = await fetch(`${base}/api/settings/agent`, { method: "PUT", headers: auth, body: JSON.stringify({ apiKey: "sk-ant-fake-0123456789abcdef", baseUrl }) });
+  if (!r.ok) throw new Error(`PUT /api/settings/agent -> ${r.status} ${await r.text()}`);
+}
+
 async function itemBody(auth: Record<string, string>, id: string): Promise<string> {
   return ((await (await fetch(`${base}/api/items/${id}?data=0`, { headers: auth })).json()) as { body: string }).body;
 }
@@ -197,10 +204,10 @@ const is401 = (e: AgentEntry) => /401|authentication|x-api-key/i.test(e.error ??
 
 /** workerd: public endpoints only (see the top). */
 async function publicFlow(): Promise<void> {
-  vars.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
   await start();
-  console.log(`${runtime}: up on ${base}, model requests to ${vars.ANTHROPIC_BASE_URL} with a fake key`);
+  console.log(`${runtime}: up on ${base}, model requests to api.anthropic.com with a fake key`);
   let auth = await login();
+  await orgKey(auth, "https://api.anthropic.com");
   const item = await newItem(auth, "Hello world");
   const first = await promptTo(auth, item, "Hello");
   step("a prompt is admitted", first.status === 202, `-> ${first.status}`);
@@ -211,7 +218,7 @@ async function publicFlow(): Promise<void> {
     JSON.stringify(t1.entries.find((e) => e.error)?.error ?? t1.runFailure).slice(0, 160),
   );
 
-  vars.ANTHROPIC_BASE_URL = "http://203.0.113.1";
+  await orgKey(auth, "https://203.0.113.1");
   await kill();
   await start();
   auth = await login();
@@ -220,12 +227,13 @@ async function publicFlow(): Promise<void> {
   await Bun.sleep(3000);
   step("it is still running after 3 s", (await transcriptOf(auth, item)).busy);
   const before = (await transcriptOf(auth, item)).entries.length;
-  vars.ANTHROPIC_BASE_URL = "https://api.anthropic.com";
   await kill();
   const killedAt = Date.now();
   console.log("     SIGKILLed the server mid-request; restarting on the same state");
   await start();
   auth = await login();
+  // Only IndexDO: the AgentDO must be started by its own alarm.
+  await orgKey(auth, "https://api.anthropic.com");
   // Touch only the item API until the heartbeat (≤ 60 s after the last arm) must have fired:
   // a request to /api/agent would start the AgentDO itself.
   while (Date.now() - killedAt < 80_000) {
@@ -248,6 +256,7 @@ async function fakeFlow(): Promise<void> {
   await start();
   console.log(`${runtime}: up on ${base}, fake Anthropic on ${fake.port}`);
   let auth = await login();
+  await orgKey(auth, fakeUrl);
   const item = await newItem(auth, "Hello world");
 
   // 1. A full run through the real Anthropic provider. The tools act on the prompt's item; they take no ID.
