@@ -30,6 +30,8 @@ export type AgentItemState = {
   kind: ItemKind;
   /** submissionId -> the scope its prompt came with (per submission, not per user). The newest MAX_SCOPES. */
   scopes: Record<string, TokenScope>;
+  /** Set once a prompt ran on a key whose base URL isn't Anthropic's API: clients see its model errors cut (agent-live.ts modelError). */
+  redactErrors?: true;
 };
 
 export type ItemKind = "document" | "app";

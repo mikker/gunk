@@ -345,6 +345,26 @@ describe("the agent", () => {
     expect((await transcript(item.id, u.cookie)).runFailure).toEqual({ reason: "agent_no_key", detail: expect.stringContaining("agent_no_key") });
   });
 
+  it("shows clients only the status of a model error from a base URL other than Anthropic's", async () => {
+    const u = await newUser();
+    const item = await createItem(u.cookie, { body: "x" });
+    const page = "401 <html>internal admin panel: secret</html>";
+    await inAgent(u.user.id, (agent) => agent.setBaseUrl("http://10.0.0.5:8080"));
+    await script(u.user.id, [{ error: page }]);
+    expect(await ask(u.user.id, item.id, "hi", u.cookie)).toMatchObject({ status: "unanswered" });
+    const t = await transcript(item.id, u.cookie);
+    expect(JSON.stringify(t)).not.toContain("secret");
+    expect(t.entries.find((e) => e.error)?.error).toBe("The model provider answered HTTP 401.");
+    expect(t.runFailure).toEqual({ reason: "model_error", detail: "The model provider answered HTTP 401." });
+
+    // On Anthropic's own API, the whole error.
+    const other = await createItem(u.cookie, { body: "y" });
+    await inAgent(u.user.id, (agent) => agent.setBaseUrl(null));
+    await script(u.user.id, [{ error: page }]);
+    await ask(u.user.id, other.id, "hi", u.cookie);
+    expect((await transcript(other.id, u.cookie)).entries.find((e) => e.error)?.error).toContain("secret");
+  });
+
   it("pages the transcript", async () => {
     const u = await newUser();
     const item = await createItem(u.cookie);

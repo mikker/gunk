@@ -20,8 +20,30 @@ import { AGENT_BUDGET, AGENT_NO_KEY } from "./agent-keys";
  */
 export const MAX_CLIENT_RESULT_CHARS = 2_000;
 
-/** A transcript entry, flattened for clients (AgentEntry). */
-export function flatten(e: EntryRecord): AgentEntry {
+/**
+ * A model error as clients may see it. A provider other than Anthropic's own API (a base URL the
+ * key points elsewhere) could answer anything, an internal service's page included: for those,
+ * only the HTTP status, if the error leads with one. The transcript keeps the error whole.
+ */
+export function modelError(message: string, redact: boolean): string {
+  if (!redact) return message;
+  const status = /^\s*([1-5]\d\d)(?!\d)/.exec(message)?.[1];
+  return status ? `The model provider answered HTTP ${status}.` : "The model request failed.";
+}
+
+/** Whether a conversation's model errors are cut to their status: its key's base URL isn't Anthropic's API. */
+export function redactsErrors(baseUrl: string | null): boolean {
+  if (!baseUrl) return false;
+  try {
+    const url = new URL(baseUrl);
+    return !(url.protocol === "https:" && url.hostname === "api.anthropic.com");
+  } catch {
+    return true;
+  }
+}
+
+/** A transcript entry, flattened for clients (AgentEntry). `redact`: cut model errors (modelError). */
+export function flatten(e: EntryRecord, redact = false): AgentEntry {
   const m = e.model?.[0];
   const out: AgentEntry = { id: e.id, kind: e.kind };
   if (!m) return out;
@@ -36,15 +58,18 @@ export function flatten(e: EntryRecord): AgentEntry {
     if (m.isError) out.isError = true;
     if (m.details !== undefined) out.details = m.details as Json;
   }
-  if (m.role === "assistant" && m.errorMessage) out.error = m.errorMessage;
+  if (m.role === "assistant" && m.errorMessage) out.error = modelError(m.errorMessage, redact);
   return out;
 }
 
-/** Why a run failed, for clients: a model error from a missing key reads as `agent_no_key`, a spent budget as `agent_budget`. */
-export function runFailure(reason: string, detail: string | undefined): AgentTranscript["runFailure"] {
+/**
+ * Why a run failed, for clients: a model error from a missing key reads as `agent_no_key`, a spent
+ * budget as `agent_budget` (our own errors, whole); another's detail is cut when `redact`.
+ */
+export function runFailure(reason: string, detail: string | undefined, redact = false): AgentTranscript["runFailure"] {
   if (reason === "model_error" && detail?.includes(AGENT_NO_KEY)) return { reason: AGENT_NO_KEY, detail };
   if (reason === "model_error" && detail?.includes(AGENT_BUDGET)) return { reason: AGENT_BUDGET, detail };
-  return detail ? { reason, detail } : { reason };
+  return detail ? { reason, detail: modelError(detail, redact) } : { reason };
 }
 
 /** The view, as far as this module reads it (pi-durable's ConversationView). */
@@ -59,14 +84,14 @@ type LiveDocLike = {
 type InboxLike = { items?: { id: number; mode: string; content?: unknown }[] };
 
 /** The live state and the streamed answer's text, from the view's documents. */
-export function liveOf(docs: Readonly<Record<string, JsonObject>>): { live: AgentLiveState; text: string | null } {
+export function liveOf(docs: Readonly<Record<string, JsonObject>>, redact = false): { live: AgentLiveState; text: string | null } {
   const l = (docs["pi.live"] ?? {}) as unknown as LiveDocLike;
   const inbox = (docs["pi.inbox"] ?? {}) as unknown as InboxLike;
   const live: AgentLiveState = {
     busy: l.run !== undefined,
     tools: (l.tools ?? []).map((t) => ({ callId: t.callId, name: t.name, status: t.status })),
-    retry: l.generation?.retry ? { at: l.generation.retry.at, error: l.generation.retry.error } : null,
-    runFailure: l.runFailure ? runFailure(l.runFailure.reason, l.runFailure.detail) : null,
+    retry: l.generation?.retry ? { at: l.generation.retry.at, error: modelError(l.generation.retry.error, redact) } : null,
+    runFailure: l.runFailure ? runFailure(l.runFailure.reason, l.runFailure.detail, redact) : null,
     queued: (inbox.items ?? []).filter((i) => i.mode !== "write").map((i) => ({ id: i.id, text: textOf(i.content) })),
   };
   const message = l.generation?.message;
@@ -87,9 +112,9 @@ export function textOf(content: unknown): string {
 export type Sent = { entry: number; live: string; text: string | null };
 
 /** The first message of a watch, and what it sent. `after`: the newest entry the client has. */
-export function firstMessage(item: string, view: ViewLike, after: number | undefined): { msg: AgentLiveServerMessage; sent: Sent } {
-  const entries = view.entries.filter((e) => after === undefined || e.id > after).map(flatten);
-  const { live, text } = liveOf(view.docs);
+export function firstMessage(item: string, view: ViewLike, after: number | undefined, redact = false): { msg: AgentLiveServerMessage; sent: Sent } {
+  const entries = view.entries.filter((e) => after === undefined || e.id > after).map((e) => flatten(e, redact));
+  const { live, text } = liveOf(view.docs, redact);
   const newest = entries.at(-1)?.id ?? Math.max(after ?? 0, view.before ?? 0);
   return {
     msg: { type: "view", item, entries, before: view.before ?? null, live, text },
@@ -98,9 +123,9 @@ export function firstMessage(item: string, view: ViewLike, after: number | undef
 }
 
 /** What changed since `sent`, or null when nothing a client shows did. */
-export function nextMessage(item: string, view: ViewLike, sent: Sent): { msg: AgentLiveServerMessage; sent: Sent } | null {
-  const fresh = view.entries.filter((e) => e.id > sent.entry).map(flatten);
-  const { live, text } = liveOf(view.docs);
+export function nextMessage(item: string, view: ViewLike, sent: Sent, redact = false): { msg: AgentLiveServerMessage; sent: Sent } | null {
+  const fresh = view.entries.filter((e) => e.id > sent.entry).map((e) => flatten(e, redact));
+  const { live, text } = liveOf(view.docs, redact);
   const liveJson = JSON.stringify(live);
   const msg: Extract<AgentLiveServerMessage, { type: "update" }> = { type: "update", item };
   if (fresh.length) msg.entries = fresh;

@@ -56,7 +56,7 @@ import {
 } from "@gunk/shared";
 import { AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
 import { signingKey } from "./auth";
-import { firstMessage, flatten, nextMessage, runFailure, type Sent, type ViewLike } from "./agent-live";
+import { firstMessage, flatten, nextMessage, redactsErrors, runFailure, type Sent, type ViewLike } from "./agent-live";
 import { anthropicModels, modelFor } from "./agent-model";
 import { openWithBackoff } from "./agent-open";
 import { AgentItemDoc, AgentUserDoc, type ItemKind, recordScope } from "./agent-state";
@@ -259,6 +259,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       const doc = await tx.doc(AgentItemDoc, conversation.id);
       doc.title = item.title;
       doc.kind = item.kind;
+      if (redactsErrors(key.baseUrl)) doc.redactErrors = true;
       // A requestId seen before answers with its submission: its scope is recorded already.
       const fresh = !(String(id) in doc.scopes);
       recordScope(doc.scopes, id, input.scope);
@@ -282,14 +283,15 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       const query = page.before !== undefined ? { order: "descending" as const, maxEntryId: (page.before - 1) as EntryId } : { order: "descending" as const };
       const entries = await conversation.entries(query, limit, undefined, context);
       const live = await this.#harness.snapshot(LiveDoc, conversation.id, context);
-      const items = entries.items.map(flatten).reverse();
+      const redact = await this.#redacts(conversation.id);
+      const items = entries.items.map((e) => flatten(e, redact)).reverse();
       const oldest = items[0]?.id;
       return ok({
         itemId,
         busy: live?.run !== undefined,
         entries: items,
         before: entries.items.length === limit && oldest !== undefined ? oldest : null,
-        runFailure: live?.runFailure ? runFailure(live.runFailure.reason, live.runFailure.detail) : null,
+        runFailure: live?.runFailure ? runFailure(live.runFailure.reason, live.runFailure.detail, redact) : null,
       });
     });
   }
@@ -441,6 +443,11 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     await this.#settleAlarm();
   }
 
+  /** Whether clients see this conversation's model errors cut to their status (AgentItemState.redactErrors). */
+  async #redacts(id: ConversationId): Promise<boolean> {
+    return (await this.#harness.snapshot(AgentItemDoc, id, context))?.redactErrors === true;
+  }
+
   async #uid(): Promise<string | null> {
     return (await this.#harness.snapshot(AgentUserDoc, context))?.uid ?? null;
   }
@@ -556,14 +563,16 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     w.starting = false;
     if (w.stopped) return void (await handle.stop());
     w.handle = handle;
-    const first = firstMessage(w.item, handle.value, w.after);
+    const first = firstMessage(w.item, handle.value, w.after, await this.#redacts(conversation.id));
+    if (w.stopped) return void (await handle.stop());
     w.sent = first.sent;
     send(ws, first.msg);
     this.#remember(ws, w.item, first.sent.entry || null);
     handle.start(async (call) => {
       if (call.kind !== "value" || w.stopped || !w.sent) return;
       if (!(await this.#recheck(ws, w))) return;
-      const next = nextMessage(w.item, call.value, w.sent);
+      const redact = await this.#redacts(conversation.id);
+      const next = w.stopped ? null : nextMessage(w.item, call.value, w.sent, redact);
       if (!next) return;
       w.sent = next.sent;
       send(ws, next.msg);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { EntryRecord, JsonObject } from "@earendil-works/pi-durable";
-import { firstMessage, flatten, liveOf, MAX_CLIENT_RESULT_CHARS, nextMessage, type ViewLike } from "./agent-live";
+import { firstMessage, flatten, liveOf, MAX_CLIENT_RESULT_CHARS, modelError, nextMessage, redactsErrors, runFailure, type ViewLike } from "./agent-live";
 
 const user = (id: number, text: string) => ({ id, conversationId: 1, kind: "pi.user", model: [{ role: "user", content: text, timestamp: 5 }] }) as unknown as EntryRecord;
 const view = (entries: EntryRecord[], live: JsonObject = {}, inbox: JsonObject = {}, before?: number): ViewLike => ({
@@ -73,5 +73,31 @@ describe("flatten", () => {
     const e = flatten(result("x".repeat(MAX_CLIENT_RESULT_CHARS)));
     expect(e.content).toEqual([{ type: "text", text: expect.stringMatching(/^\(\d+ characters, not sent\)$/) }]);
     expect(e).toMatchObject({ toolName: "read_item", toolCallId: "c" });
+  });
+});
+
+describe("model errors", () => {
+  test("from a base URL other than Anthropic's API, only the status reaches clients", () => {
+    expect(redactsErrors(null)).toBe(false);
+    expect(redactsErrors("https://api.anthropic.com")).toBe(false);
+    expect(redactsErrors("https://api.anthropic.com/v1")).toBe(false);
+    for (const url of ["http://api.anthropic.com", "https://proxy.example", "https://api.anthropic.com.evil.test", "http://10.0.0.5:8080", "nonsense"]) {
+      expect(redactsErrors(url)).toBe(true);
+    }
+    const body = '401 <html><title>Internal admin</title>secret</html>';
+    expect(modelError(body, false)).toBe(body);
+    expect(modelError(body, true)).toBe("The model provider answered HTTP 401.");
+    expect(modelError("Connection error. (cause: connect ECONNREFUSED 10.0.0.5:8080)", true)).toBe("The model request failed.");
+    expect(modelError("4012 things", true)).toBe("The model request failed.");
+  });
+
+  test("are cut in entries, retries and failures, but our own refusals stay whole", () => {
+    const assistant = { id: 2, conversationId: 1, kind: "pi.assistant", model: [{ role: "assistant", content: [], errorMessage: "500 internal page" }] } as unknown as EntryRecord;
+    expect(flatten(assistant, true).error).toBe("The model provider answered HTTP 500.");
+    expect(flatten(assistant).error).toBe("500 internal page");
+    const { live } = liveOf({ "pi.live": { generation: { retry: { at: 1, error: "503 upstream body" } }, runFailure: { reason: "model_error", detail: "502 body" } } }, true);
+    expect(live.retry).toEqual({ at: 1, error: "The model provider answered HTTP 503." });
+    expect(live.runFailure).toEqual({ reason: "model_error", detail: "The model provider answered HTTP 502." });
+    expect(runFailure("model_error", "agent_no_key: no model key", true)).toEqual({ reason: "agent_no_key", detail: "agent_no_key: no model key" });
   });
 });

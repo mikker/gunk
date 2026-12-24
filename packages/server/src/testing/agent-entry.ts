@@ -22,7 +22,7 @@ export { ItemDO } from "../item-do";
  * hangs until aborted, or one that waits for release() and then answers.
  */
 export type Answer = { text: string } | { tool: string; args: JsonObject };
-export type Step = Answer | "hang" | { gate: Answer };
+export type Step = Answer | "hang" | { gate: Answer } | { error: string };
 type Script = { steps: Step[]; next: number };
 
 const TEST_KEY: AgentKey = { source: "org", provider: "anthropic", apiKey: "sk-test", baseUrl: null, model: null };
@@ -41,7 +41,8 @@ export class AgentDO extends RealAgentDO {
     const real = super.keys();
     return async (uid) => {
       if (await this.ctx.storage.get<boolean>("realKeys")) return real(uid);
-      return (await this.ctx.storage.get<boolean>("noKey")) ? null : TEST_KEY;
+      if (await this.ctx.storage.get<boolean>("noKey")) return null;
+      return { ...TEST_KEY, baseUrl: (await this.ctx.storage.get<string>("baseUrl")) ?? null };
     };
   }
 
@@ -114,6 +115,11 @@ export class AgentDO extends RealAgentDO {
     this.#gate.resolve();
   }
 
+  /** The test key's base URL (null: Anthropic's API). */
+  async setBaseUrl(url: string | null): Promise<void> {
+    await this.ctx.storage.put("baseUrl", url);
+  }
+
   async setNoKey(noKey: boolean): Promise<void> {
     await this.ctx.storage.put("noKey", noKey);
   }
@@ -139,6 +145,7 @@ export class AgentDO extends RealAgentDO {
           else options?.signal?.addEventListener("abort", abort, { once: true });
         });
       }
+      if ("error" in step) throw new Error(step.error);
       if ("tool" in step) return fauxAssistantMessage(fauxToolCall(step.tool, step.args), { stopReason: "toolUse" });
       return fauxAssistantMessage(step.text);
     };
