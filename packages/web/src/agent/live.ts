@@ -6,6 +6,7 @@
 
 import { AGENT_CLOSE, AGENT_REFUSAL, type AgentLiveClientMessage, type AgentLiveServerMessage } from "@gunk/shared";
 import { Api, ApiError } from "../lib/api";
+import { subscribeAvailability } from "./available";
 import { applyMessage, applyPage, type Conversation, EMPTY, newest, type Pending, settlePending } from "./conversation";
 
 export type AgentProblem =
@@ -34,9 +35,15 @@ let ws: WebSocket | null = null;
 let attempts = 0;
 let retry: ReturnType<typeof setTimeout> | null = null;
 let idle: ReturnType<typeof setTimeout> | null = null;
+/** Set when the socket closed 4001; cleared once the server answers us as signed in again (below). */
 let signedOut = false;
 let seq = 0;
 const stores = new Map<string, Entry>();
+
+// A fresh GET /api/agent/key answered (the item page asks on load and every half minute): signed in again.
+subscribeAvailability(() => {
+  signedOut = false;
+});
 
 function entry(item: string): Entry {
   let e = stores.get(item);
@@ -161,6 +168,8 @@ export async function sendPrompt(item: string, text: string): Promise<boolean> {
       if (e instanceof ApiError) throw e;
       await Api.agentPrompt(item, content, requestId);
     }
+    // Accepted, so signed in (again, after a 4001 maybe).
+    signedOut = false;
     if (!ws) connect();
     return true;
   } catch (e) {
@@ -197,4 +206,7 @@ export function problemOf(e: unknown): AgentProblem {
 /** For tests. */
 export function resetAgentLive(): void {
   stores.clear();
+  ws = null;
+  signedOut = false;
+  attempts = 0;
 }
