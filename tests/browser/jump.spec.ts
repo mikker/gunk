@@ -123,9 +123,8 @@ test("phone toolbar keeps six peers and app actions in view", async ({ page, con
     const shots = process.env.GUNK_E2E_SHOTS;
     if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png` });
     await page.getByRole("button", { name: "More actions" }).click();
-    // The agent's when it's on (run.ts's fake model).
-    const agent = process.env.GUNK_E2E_ANTHROPIC ? ["Agent"] : [];
-    await expect(page.getByRole("menuitem")).toHaveText(["Files (1)", "History", ...agent, "Show preview"]);
+    // And the agent's while it's on for you (agent-keys.spec.ts may set a key meanwhile).
+    await expect(page.getByRole("menuitem").filter({ hasNotText: /^Agent$/ })).toHaveText(["Files (1)", "History", "Show preview"]);
     if (shots) await page.screenshot({ path: `${shots}/toolbar-menu-${width}.png` });
     await page.keyboard.press("Escape");
   }

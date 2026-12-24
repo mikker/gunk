@@ -11,9 +11,9 @@
 //   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
-import { type FakeAnthropic, startFakeAnthropic, storeOrgKey } from "./lib/fake-anthropic";
+import { type FakeAnthropic, startFakeAnthropic } from "./lib/fake-anthropic";
 import { type FakeGithub, startFakeGithub } from "./lib/fake-github";
-import { runtime, SECRETS, startServer } from "./lib/server";
+import { runtime, startServer } from "./lib/server";
 
 const here = import.meta.dir;
 const args = process.argv.slice(2);
@@ -23,8 +23,8 @@ const children = new Set<{ kill(signal?: number): void }>();
 let server: Awaited<ReturnType<typeof startServer>> | null = null;
 // The server's GitHub (PLAN-AUTH §2.3): a fake the auth tests program over HTTP.
 let github: FakeGithub | null = null;
-// The agent's model (PLAN-AGENT): a fake Messages API the agent tests script. workerd refuses
-// connections to loopback, so there the agent tests skip.
+// The agent's model (PLAN-AGENT): a fake Messages API the agent tests script, reached through a key
+// they store with its URL as base URL. workerd refuses connections to loopback, so there they skip.
 let anthropic: FakeAnthropic | null = null;
 
 // A watchdog for the whole run: a hang anywhere fails it instead of stalling.
@@ -52,7 +52,6 @@ try {
     github = await startFakeGithub();
     if (runtime() !== "workerd") anthropic = await startFakeAnthropic();
     server = await startServer({ vars: github.vars });
-    if (anthropic) await storeOrgKey(server.base, SECRETS.BOOTSTRAP_TOKEN, anthropic.url);
   }
 } catch (e) {
   console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);

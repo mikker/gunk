@@ -2,16 +2,39 @@
 // Anthropic Messages API (lib/fake-anthropic.ts) that run.ts starts and points
 // the server at. Skipped without it (workerd, or a server you started).
 
-import { expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { invitePerson, type Person } from "../lib/auth";
 import { fakeAnthropicClient, type Reply, text, tool } from "../lib/fake-anthropic";
-import { api, base, logIn } from "./env";
+import { api, base } from "./env";
 
 const fakeUrl = process.env.GUNK_E2E_ANTHROPIC;
 test.skip(!fakeUrl, "needs the fake Messages API (GUNK_E2E_ANTHROPIC, set by run.ts)");
 const fake = () => fakeAnthropicClient(fakeUrl!);
 
+// The org's key, pointed at the fake: only the org's key may use a loopback http base URL. Stored for
+// this file, which runs serially in one worker, and removed after; agent-keys.spec.ts runs after every
+// other spec, so nothing else changes the org's settings meanwhile. A person of our own asks.
+test.describe.configure({ mode: "serial" });
+test.beforeAll(async () => {
+  await api().json("PUT", "/api/settings/agent", { apiKey: "sk-ant-fake-e2e-0123456789abcdef", baseUrl: fakeUrl });
+});
+test.afterAll(async () => {
+  await api().json("DELETE", "/api/settings/agent");
+});
+
+let person: Promise<Person> | null = null;
+function agentUser(): Promise<Person> {
+  person ??= invitePerson(api(), { name: "Agent" });
+  return person;
+}
+
+async function logIn(context: BrowserContext): Promise<void> {
+  const [name, value] = (await agentUser()).session.cookie.split(/=(.*)/s) as [string, string];
+  await context.addCookies([{ name, value, url: base(), httpOnly: true, sameSite: "Lax" }]);
+}
+
 async function openItem(page: Page, body: string, replies: Reply[], data?: unknown) {
-  const { item } = await api().create({ title: `Agent ${crypto.randomUUID().slice(0, 8)}`, body, ...(data ? { data } : {}) });
+  const { item } = await (await agentUser()).api.create({ title: `Agent ${crypto.randomUUID().slice(0, 8)}`, body, ...(data ? { data } : {}) });
   await fake().script(item.id, replies);
   await page.goto(`${base()}/_/items/${item.id}`);
   await expect(page.locator(".cm-content")).toContainText(body.split("\n")[0]!);
@@ -55,14 +78,15 @@ test("asks the agent: its edits show live in the editor and in the drawer, and U
   await expect(data).toContainText('Set /status to "ready"');
   // The edit reached the open editor through its own sync.
   await expect(page.locator(".cm-content")).toContainText("We leave on Saturday.");
-  expect((await api().json("GET", `/api/items/${item.id}/data`)).status).toBe("ready");
+  const own = (await agentUser()).api;
+  expect((await own.json("GET", `/api/items/${item.id}/data`)).status).toBe("ready");
 
   await edit.getByRole("button", { name: "Undo" }).click();
   await expect(edit).toContainText("Undone");
   await expect(page.locator(".cm-content")).toContainText("We leave on Friday.");
   await data.getByRole("button", { name: "Undo" }).click();
   await expect(data).toContainText("Undone");
-  expect((await api().json("GET", `/api/items/${item.id}/data`)).status).toBe("draft");
+  expect((await own.json("GET", `/api/items/${item.id}/data`)).status).toBe("draft");
   expect(errors).toEqual([]);
 });
 

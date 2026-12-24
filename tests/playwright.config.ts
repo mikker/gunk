@@ -13,4 +13,10 @@ export default defineConfig({
   reporter: process.env.CI ? "line" : [["list"]],
   outputDir: "test-results",
   use: { browserName: "chromium", headless: true, trace: "retain-on-failure" },
+  // agent-keys.spec.ts changes the org's agent settings (its key, the agent on or off for everyone),
+  // which every other spec's agent sees: it runs after them.
+  projects: [
+    { name: "main", testIgnore: /agent-keys\.spec\.ts/ },
+    { name: "agent-keys", testMatch: /agent-keys\.spec\.ts/, dependencies: ["main"] },
+  ],
 });
