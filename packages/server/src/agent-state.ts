@@ -34,6 +34,18 @@ export type AgentItemState = {
 
 export type ItemKind = "document" | "app";
 
+/** Most title characters the system prompt quotes (titles are capped at LIMITS.titleMaxLength; older ones may not be). */
+export const MAX_PROMPT_TITLE_CHARS = 200;
+
+/**
+ * The system prompt's line about the item. The title stays in the system prompt (G2), quoted as
+ * JSON (so it can't break out of its quotes) and cut to MAX_PROMPT_TITLE_CHARS.
+ */
+export function itemLine(s: Pick<AgentItemState, "itemId" | "title" | "kind">): string {
+  const title = s.title.length > MAX_PROMPT_TITLE_CHARS ? `${s.title.slice(0, MAX_PROMPT_TITLE_CHARS)}…` : s.title;
+  return `The current item is the ${s.kind} titled ${JSON.stringify(title)} (ID ${s.itemId}).`;
+}
+
 export const AgentItemDoc = defineDoc<AgentItemState>({
   kind: "gunk.agent-item",
   version: 1,

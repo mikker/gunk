@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { LiveState } from "@earendil-works/pi-durable";
 import type { TokenScope } from "@gunk/shared";
-import { MAX_SCOPES, recordScope, runScope } from "./agent-state";
+import { itemLine, MAX_PROMPT_TITLE_CHARS, MAX_SCOPES, recordScope, runScope } from "./agent-state";
 
 const live = (inputs: number[]) => ({ run: { taskId: 1, inputs, turns: 0 } }) as unknown as LiveState;
 
@@ -29,4 +29,11 @@ test("scopes keep the first value per submission and the newest MAX_SCOPES", () 
   expect(Object.keys(scopes)).toHaveLength(MAX_SCOPES);
   expect(scopes["5"]).toBeUndefined();
   expect(scopes[String(5 + MAX_SCOPES)]).toBe("rw");
+});
+
+test("the system prompt quotes the item's title, cut short", () => {
+  expect(itemLine({ itemId: "I", title: 'A "quoted"\ntitle', kind: "app" })).toBe('The current item is the app titled "A \\"quoted\\"\\ntitle" (ID I).');
+  const line = itemLine({ itemId: "I", title: "t".repeat(5000), kind: "document" });
+  expect(line).toContain(`"${"t".repeat(MAX_PROMPT_TITLE_CHARS)}…"`);
+  expect(line.length).toBeLessThan(MAX_PROMPT_TITLE_CHARS + 80);
 });

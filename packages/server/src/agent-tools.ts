@@ -26,7 +26,7 @@ import {
   userActor,
 } from "@gunk/shared";
 import { bodyWindow, dataView, MAX_READ_BODY_CHARS, MAX_READ_DATA_CHARS, READ_OUTPUT_BYTES } from "./agent-read";
-import { AgentItemDoc, AgentUserDoc, runScope } from "./agent-state";
+import { AgentItemDoc, AgentUserDoc, itemLine, runScope } from "./agent-state";
 import { bodyEditUndo, dataUndo } from "./agent-undo";
 import { indexStub, itemStub } from "./context";
 import type { Env } from "./env";
@@ -172,7 +172,7 @@ export function itemTools(env: Env) {
       section("item", async (input) => {
         const s = await input.read.snapshot(AgentItemDoc, input.conversationId, context);
         if (!s?.itemId) return undefined;
-        return `The current item is the ${s.kind} titled ${JSON.stringify(s.title)} (ID ${s.itemId}).`;
+        return itemLine(s);
       }),
     ],
   });
