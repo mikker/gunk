@@ -58,6 +58,7 @@ import { AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-k
 import { signingKey } from "./auth";
 import { firstMessage, flatten, nextMessage, runFailure, type Sent, type ViewLike } from "./agent-live";
 import { anthropicModels, modelFor } from "./agent-model";
+import { openWithBackoff } from "./agent-open";
 import { AgentItemDoc, AgentUserDoc, type ItemKind, recordScope } from "./agent-state";
 import { callerFor, itemTools } from "./agent-tools";
 import { itemStub } from "./context";
@@ -105,14 +106,15 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(async () => {
-      // A fallback before anything can throw: an object whose open or recovery fails is started again.
+      // A fallback before anything can throw: an object whose open or recovery fails is started again
+      // (later and later while the open keeps failing: agent-open.ts).
       const fallback = Date.now() + HEARTBEAT_MS;
       const current = await ctx.storage.getAlarm();
       if (current === null || current > fallback) await ctx.storage.setAlarm(fallback);
 
       const registry = createRegistry();
       registry.install(itemTools(env));
-      this.#harness = await Harness.open(
+      this.#harness = await openWithBackoff(ctx.storage, async () => Harness.open(
         await openDurableObjectSqliteStorage(ctx.storage, { prefix: "pi_" }),
         {
           models: this.models(),
@@ -126,7 +128,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
           onReport: (report) => console.error("agent report", report.kind, String(report.error)),
         },
         context,
-      );
+      ));
       // Armed before resume() runs anything, as for any call that can start work.
       await this.#arm(this.#harness.wake());
       this.#harness.resume();
