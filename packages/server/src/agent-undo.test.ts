@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { applyDataOp, applyTextUndo, type Json } from "@gunk/shared";
-import { bodyUndo, dataUndo, MAX_UNDO_VALUE_BYTES } from "./agent-undo";
+import { bodyEditUndo, bodyUndo, dataUndo, MAX_UNDO_VALUE_BYTES } from "./agent-undo";
 
 const patch = (text: string, oldText: string, newText: string) => {
   const at = text.indexOf(oldText);
@@ -57,6 +57,16 @@ describe("bodyUndo", () => {
       const after = patch(text, oldText, newText)!;
       expect(applyTextUndo(after, u)).toBe(text);
     }
+  });
+});
+
+describe("bodyEditUndo", () => {
+  test("only when the write came right after the read", () => {
+    const before = { body: "Hello world", textRev: 4 };
+    expect(bodyEditUndo(before, 5, "world", "Gunk")).toEqual(bodyUndo("Hello world", "world", "Gunk"));
+    // Someone typed between: what was read isn't what the edit replaced.
+    expect(bodyEditUndo(before, 6, "world", "Gunk")).toBeNull();
+    expect(bodyEditUndo(null, 5, "world", "Gunk")).toBeNull();
   });
 });
 

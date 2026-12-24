@@ -50,6 +50,15 @@ export function bodyUndo(before: string, oldText: string, newText: string): Text
   return null;
 }
 
+/**
+ * The Undo of an edit_body write, from the body read just before it: only when nothing else
+ * wrote between that read and the write (`textRev` went up by exactly one), so `before` is exact.
+ */
+export function bodyEditUndo(before: { body: string; textRev: number } | null, textRev: number, oldText: string, newText: string): TextUndo | null {
+  if (!before || before.textRev + 1 !== textRev) return null;
+  return bodyUndo(before.body, oldText, newText);
+}
+
 /** The values at the op's path around applying it to `before`, or null when too big or it fails. */
 export function dataUndo(before: Json, op: DataOp): Extract<AgentUndo, { kind: "data" }> | null {
   let after: Json;

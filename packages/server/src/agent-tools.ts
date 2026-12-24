@@ -27,7 +27,7 @@ import {
 } from "@gunk/shared";
 import { bodyWindow, dataView, MAX_READ_BODY_CHARS, MAX_READ_DATA_CHARS, READ_OUTPUT_BYTES } from "./agent-read";
 import { AgentItemDoc, AgentUserDoc, runScope } from "./agent-state";
-import { bodyUndo, dataUndo } from "./agent-undo";
+import { bodyEditUndo, dataUndo } from "./agent-undo";
 import { indexStub, itemStub } from "./context";
 import type { Env } from "./env";
 import { grantOf, principalFrom } from "./principals";
@@ -123,11 +123,12 @@ export function itemTools(env: Env) {
     // Not replay-safe: a call cut off mid-flight comes back to the model as interrupted, and it re-reads.
     execute: (args, api) =>
       onItem(env, api, async (item, caller, itemId) => {
-        // The body before, for Undo (agent-undo.ts): read just before the write, so exact unless someone typed between.
+        // The body before, for Undo (agent-undo.ts): read just before the write; offered only if nobody wrote between.
         const before = await item.getItem(caller, { body: true, data: false });
         const r = await item.patchText(caller, { oldText: args.oldText, newText: args.newText });
         if (!r.ok) return fail(r.error);
-        const undo = before.ok ? bodyUndo(before.value.body ?? "", args.oldText, args.newText) : null;
+        const read = before.ok ? { body: before.value.body ?? "", textRev: before.value.textRev } : null;
+        const undo = bodyEditUndo(read, r.value.textRev, args.oldText, args.newText);
         return ok(r.value, { itemId, textRev: r.value.textRev, ...(undo ? { undo } : {}) } satisfies AgentEditDetails);
       }),
   });
