@@ -34,7 +34,8 @@
 - **User key:** a new `IndexDO` table `agent_keys (user_id PK, ciphertext, iv, last4, base_url, model, updated_at)`, set in Settings → Account.
 - **Resolution:** `AgentDO`'s key callback asks `IndexDO` on each model request: the user's key, else the org's, else the run fails with `agent_no_key`.
 - **API:** `GET/PUT/DELETE /api/agent/key` and `/api/settings/agent` (admin). Responses carry `{ set, last4, baseUrl, model }`, never the key.
-- Admins can turn the org key off for a user's use (`agent.orgKeyForAll: bool`), and can turn the agent off entirely.
+- Admins choose whether members without a key use the org key (`agent.orgKeyForAll: bool`, off by default), and can turn the agent off entirely.
+- **Endpoints:** the org key may name any base URL; a user key only Anthropic's or a host the admin allows (`agent.baseUrlHosts`), so members can't point the server at internal addresses. Model requests don't follow redirects.
 
 ## 2. Surface
 

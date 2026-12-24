@@ -115,6 +115,22 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   the environment, which win) into the deploy, and refuses an invalid one.
   `GITHUB_CLIENT_SECRET` is never generated; it ships as a Worker secret on
   Cloudflare and in `vars` on celld and workerd, like the other secrets.
+- **The secrets file is the source of truth for `AGENT_KEY_SECRET`.** Every
+  deploy ships the file's value (on Cloudflare, `--secrets-file` replaces the
+  Worker secret), and generates one if the line is missing. So never
+  `wrangler secret put AGENT_KEY_SECRET` (or set it in the environment of
+  one deploy) with a value that isn't in `~/.config/gunk/<domain>.secrets`:
+  the next full deploy replaces it, and every key sealed under it becomes
+  unreadable (Settings then says "Enter it again" for each). To rotate, edit
+  the file (`NEW,OLD`) and redeploy; drop `OLD` once Settings → Organization →
+  Agent → Encryption shows it seals no key. Losing the file loses every stored
+  key, the same way: back it up with the others. Not built, but cheap: the
+  deploy script could catch a mismatch before deploying, since
+  `GET /api/settings/agent` (with `BOOTSTRAP_TOKEN`) lists each configured
+  secret's ID (`secrets[].id`, HKDF of the secret, as in `agent-secrets.ts`)
+  and how many keys it seals: derive the IDs of the file's secrets the same
+  way and refuse when production's secret 1, or any secret still sealing keys,
+  isn't among them.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
   `~/.config/gunk/cloudflare.env` (override with `GUNK_CLOUDFLARE_ENV`).
@@ -231,14 +247,23 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   table (`agent-key-store.ts`); input rules in `agent-key-input.ts`. Only
   `IndexDO.agentKey`/`meteredAgentKey` return a key in plaintext, to AgentDO;
   clients see `last4`. The user's key wins; the org's applies while
-  `orgKeyForAll`, within the optional per-user monthly budget (USD), metered
-  from pi-durable's `pi.usage` totals in `agent_spend`. Without
-  `AGENT_KEY_SECRET` nothing is stored and the agent is off. **Rotate** by
-  setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any unseals, and a
-  key read under OLD is re-sealed under NEW; drop OLD once every key was read
-  (or re-entered). The budget is checked at each prompt and each model request,
-  so a request under way when it runs out finishes: each conversation can go
-  past it by that one request. AgentDO also refuses more than 30 prompts a
+  `orgKeyForAll` (off unless an admin turns it on), within the optional
+  per-user monthly budget (USD), metered from pi-durable's `pi.usage` totals
+  in `agent_spend`. **Endpoints:** the org's key may use any https base URL
+  (and loopback http, for tests); a user's only Anthropic's or a host an admin
+  allows (`agent.baseUrlHosts`: public DNS names, no IPs, single labels or
+  `.internal`/`.local`/`.lan`/`.localhost`), checked when set and at every use,
+  and model requests never follow redirects (`agent-model.ts`), so a member
+  can't make the server fetch internal addresses. A sealed key is bound to its
+  owner and base URL (format `v2`; `v1`, owner only, still reads and is
+  re-sealed). Without `AGENT_KEY_SECRET` nothing is stored and the agent is
+  off. **Rotate** by setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any
+  unseals, and a key read under OLD is re-sealed under NEW; drop OLD once
+  Settings → Organization shows it seals no key (or the keys were re-entered;
+  one that can't be read says so in Settings, `readable: false`). The budget
+  is checked at each prompt and each model request, so a request under way
+  when it runs out finishes: each conversation can go past it by that one
+  request. AgentDO also refuses more than 30 prompts a
   minute per user, counting only admitted ones (not refusals or a retried
   `requestId`), in memory per instance.
 - **Live socket** (`GET /api/agent/ws`, protocol in `shared/src/agent-live.ts`):
@@ -252,8 +277,11 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
 - **Undo** (`agent-undo.ts`): edit results carry `details.undo`, the reverse of
   that one edit (a text span with its neighbours, or a data path's value before
   and after). The drawer applies it only while the edit is still there
-  (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`); History's
-  restore would put back everything since, and snapshots are ten minutes apart.
+  (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`, data
+  checked against the whole data and written under its ETag; text spans carry
+  at least eight characters of context; an undo done is remembered per tab in
+  sessionStorage); History's restore would put back everything since, and
+  snapshots are ten minutes apart.
 - **Retention:** a transcript holds what the tools read, so copies of the item.
   When an access check (a prompt, the transcript, a live watch) answers `gone`
   or `not_found`, AgentDO drops that item's conversation: its run stops, it
