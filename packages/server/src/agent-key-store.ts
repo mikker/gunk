@@ -2,7 +2,10 @@
 // reads and writes for IndexDO to run inside its transactions; the sealing
 // itself (agent-secrets.ts) is async and happens before or after.
 //
-//   settings rows   agent.enabled, agent.orgKeyForAll, agent.monthlyBudgetUsd,
+//   settings rows   agent.enabled (default true), agent.orgKeyForAll (default
+//                   false: sharing the org's key, which the org pays for, is an
+//                   admin's choice), agent.monthlyBudgetUsd, agent.baseUrlHosts
+//                   (a JSON list: hosts users' keys may use besides Anthropic's),
 //                   agent.key (the org key: one JSON row, sealed key and all)
 //   agent_keys      a user's own key, one row per user
 //   agent_spend     each user's spend on the org key this month: the ledger the
@@ -17,7 +20,7 @@ type Sql = SqlStorage;
 /** A stored key: sealed, with what clients may see of it. */
 export type StoredKey = { sealed: Sealed; last4: string; baseUrl: string | null; model: string | null; updatedAt: string };
 
-export type AgentConfig = { enabled: boolean; orgKeyForAll: boolean; monthlyBudgetUsd: number | null };
+export type AgentConfig = { enabled: boolean; orgKeyForAll: boolean; monthlyBudgetUsd: number | null; baseUrlHosts: string[] };
 
 export const NO_AGENT_KEY: AgentKeyInfo = { set: false, last4: null, baseUrl: null, model: null, updatedAt: null };
 
@@ -39,15 +42,27 @@ export function getConfig(sql: Sql): AgentConfig {
   const budget = Number(setting(sql, "agent.monthlyBudgetUsd"));
   return {
     enabled: setting(sql, "agent.enabled") !== "false",
-    orgKeyForAll: setting(sql, "agent.orgKeyForAll") !== "false",
+    // Off unless an admin turned it on; a stored value (either) stays as it is.
+    orgKeyForAll: setting(sql, "agent.orgKeyForAll") === "true",
     monthlyBudgetUsd: budget > 0 ? budget : null,
+    baseUrlHosts: hostsOf(setting(sql, "agent.baseUrlHosts")),
   };
+}
+
+function hostsOf(raw: string | undefined): string[] {
+  try {
+    const v: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(v) ? v.filter((h): h is string => typeof h === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 export function patchConfig(sql: Sql, patch: Partial<AgentConfig>): void {
   if (patch.enabled !== undefined) putSetting(sql, "agent.enabled", String(patch.enabled));
   if (patch.orgKeyForAll !== undefined) putSetting(sql, "agent.orgKeyForAll", String(patch.orgKeyForAll));
   if (patch.monthlyBudgetUsd !== undefined) putSetting(sql, "agent.monthlyBudgetUsd", patch.monthlyBudgetUsd === null ? null : String(patch.monthlyBudgetUsd));
+  if (patch.baseUrlHosts !== undefined) putSetting(sql, "agent.baseUrlHosts", patch.baseUrlHosts.length ? JSON.stringify(patch.baseUrlHosts) : null);
 }
 
 type KeyRow = { ciphertext: string; iv: string; key_id: string; last4: string; base_url: string | null; model: string | null; updated_at: string };
@@ -80,6 +95,15 @@ export function deleteKey(sql: Sql, owner: AgentKeyOwner): void {
 
 export function infoOf(k: StoredKey | null): AgentKeyInfo {
   return k ? { set: true, last4: k.last4, baseUrl: k.baseUrl, model: k.model, updatedAt: k.updatedAt } : NO_AGENT_KEY;
+}
+
+/** How many stored keys each key ID seals: users' and the org's. */
+export function keysByKid(sql: Sql): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of sql.exec<{ key_id: string; n: number }>("SELECT key_id, COUNT(*) AS n FROM agent_keys GROUP BY key_id")) out.set(r.key_id, r.n);
+  const org = getKey(sql, { kind: "org" });
+  if (org) out.set(org.sealed.kid, (out.get(org.sealed.kid) ?? 0) + 1);
+  return out;
 }
 
 // ---------------------------------------------------------------------------

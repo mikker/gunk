@@ -11,6 +11,9 @@ import type { ModelRef } from "@earendil-works/pi-durable";
 import { createModels, createProvider, type MutableModels } from "@earendil-works/pi-ai/models";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { ANTHROPIC_MODELS } from "@earendil-works/pi-ai/providers/anthropic.models";
+
+type ProviderStreams = ReturnType<typeof anthropicMessagesApi>;
+type FetchFunction = NonNullable<NonNullable<Parameters<ProviderStreams["stream"]>[2]>["fetch"]>;
 import type { AgentKey, AgentModelOption } from "@gunk/shared";
 import { AgentNoKeyError } from "./agent-keys";
 
@@ -51,8 +54,37 @@ export function anthropicModels(key: () => Promise<AgentKey | null>): MutableMod
         },
       },
       models: Object.values(ANTHROPIC_MODELS),
-      api: anthropicMessagesApi(),
+      api: withoutRedirects(anthropicMessagesApi()),
     }),
   );
   return models;
+}
+
+/**
+ * `api` with every request's fetch refusing redirects: a key goes to the endpoint its owner named and nowhere
+ * else, and a redirect can't walk the server to another host (an allowed proxy answering 307 to an internal
+ * address). A 3xx comes back as an error the run ends with.
+ */
+export function withoutRedirects(api: ProviderStreams): ProviderStreams {
+  return {
+    ...api,
+    stream: (model, context, options) => api.stream(model, context, { ...options, fetch: noRedirects(options?.fetch) }),
+    streamSimple: (model, context, options) => api.streamSimple(model, context, { ...options, fetch: noRedirects(options?.fetch) }),
+  };
+}
+
+/** `inner` (default: the global fetch) with `redirect: "manual"`, answering a redirect with an error body. */
+export function noRedirects(inner?: FetchFunction): FetchFunction {
+  const f = async (input: Parameters<FetchFunction>[0], init?: Parameters<FetchFunction>[1]): Promise<Response> => {
+    const res = await (inner ?? fetch)(input, { ...init, redirect: "manual" });
+    if (res.status < 300 || res.status > 399 || res.status === 304) return res;
+    await res.body?.cancel();
+    const message = `the model endpoint answered ${res.status}, a redirect, which the agent doesn't follow: set its base URL to where it redirects`;
+    return new Response(JSON.stringify({ type: "error", error: { type: "redirect_refused", message } }), {
+      status: res.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  // typeof fetch carries Bun's `preconnect` in this package's types; the SDK only calls it.
+  return f as FetchFunction;
 }

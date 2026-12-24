@@ -21,7 +21,16 @@ const fake = Bun.serve({
     return new Response(stream, { headers: { "content-type": "text/event-stream" } });
   },
 });
-afterAll(() => fake.stop(true));
+// An endpoint that redirects every request to the fake above (an allowed proxy pointing somewhere else).
+const redirector = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: (req) => Response.redirect(`http://127.0.0.1:${fake.port}${new URL(req.url).pathname}`, 307),
+});
+afterAll(() => {
+  fake.stop(true);
+  redirector.stop(true);
+});
 
 const context = { messages: [{ role: "user" as const, content: "hello", timestamp: Date.now() }] };
 
@@ -47,4 +56,14 @@ test("the key and base URL are read at each request", async () => {
 test("a key's model replaces the default", () => {
   expect(modelFor(null)).toEqual(DEFAULT_MODEL);
   expect(modelFor({ source: "org", provider: "anthropic", apiKey: "k", baseUrl: null, model: "claude-opus-4-7" })).toEqual({ provider: "anthropic", modelId: "claude-opus-4-7" });
+});
+
+test("a redirect isn't followed: the key goes only where its owner named", async () => {
+  const before = seen.length;
+  const key: AgentKey = { source: "user", provider: "anthropic", apiKey: "sk-three", baseUrl: `http://127.0.0.1:${redirector.port}`, model: null };
+  const models = anthropicModels(async () => key);
+  const msg = await models.completeSimple(models.getModel(DEFAULT_MODEL.provider, DEFAULT_MODEL.modelId)!, context);
+  expect(msg.stopReason).toBe("error");
+  expect(msg.errorMessage).toContain("redirect");
+  expect(seen.length).toBe(before);
 });

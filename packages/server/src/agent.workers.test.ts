@@ -411,7 +411,7 @@ describe("the agent", () => {
     const settings = (method: string, json?: unknown) =>
       call("/api/settings/agent", { method, headers: { ...admin, "Content-Type": "application/json" }, ...(json ? { body: JSON.stringify(json) } : {}) });
     await body(await settings("PUT", { apiKey: "sk-ant-api03-orgkeyorgkeyorgkey-WXYZ" }));
-    await body(await settings("PATCH", { monthlyBudgetUsd: 1 }));
+    await body(await settings("PATCH", { orgKeyForAll: true, monthlyBudgetUsd: 1 }));
     try {
       const u = await newUser();
       const item = await createItem(u.cookie, { body: "x" });
@@ -428,7 +428,7 @@ describe("the agent", () => {
       expect((await transcript(item.id, u.cookie)).busy).toBe(false);
     } finally {
       await settings("DELETE");
-      await settings("PATCH", { monthlyBudgetUsd: null });
+      await settings("PATCH", { orgKeyForAll: false, monthlyBudgetUsd: null });
     }
   });
 

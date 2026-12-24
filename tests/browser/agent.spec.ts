@@ -11,15 +11,18 @@ const fakeUrl = process.env.GUNK_E2E_ANTHROPIC;
 test.skip(!fakeUrl, "needs the fake Messages API (GUNK_E2E_ANTHROPIC, set by run.ts)");
 const fake = () => fakeAnthropicClient(fakeUrl!);
 
-// The org's key, pointed at the fake: only the org's key may use a loopback http base URL. Stored for
-// this file, which runs serially in one worker, and removed after; agent-keys.spec.ts runs after every
-// other spec, so nothing else changes the org's settings meanwhile. A person of our own asks.
+// The org's key, pointed at the fake (only the org's key may use a loopback http base URL) and shared
+// with members (off by default). Stored for this file, which runs serially in one worker, and removed
+// after; agent-keys.spec.ts runs after every other spec, so nothing else changes the org's settings
+// meanwhile. A person of our own asks.
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {
   await api().json("PUT", "/api/settings/agent", { apiKey: "sk-ant-fake-e2e-0123456789abcdef", baseUrl: fakeUrl });
+  await api().json("PATCH", "/api/settings/agent", { orgKeyForAll: true });
 });
 test.afterAll(async () => {
   await api().json("DELETE", "/api/settings/agent");
+  await api().json("PATCH", "/api/settings/agent", { orgKeyForAll: false });
 });
 
 let person: Promise<Person> | null = null;

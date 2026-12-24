@@ -166,6 +166,9 @@ async function login(): Promise<Record<string, string>> {
 async function orgKey(auth: Record<string, string>, baseUrl: string): Promise<void> {
   const r = await fetch(`${base}/api/settings/agent`, { method: "PUT", headers: auth, body: JSON.stringify({ apiKey: "sk-ant-fake-0123456789abcdef", baseUrl }) });
   if (!r.ok) throw new Error(`PUT /api/settings/agent -> ${r.status} ${await r.text()}`);
+  // Shared with members who have no key of their own (off by default).
+  const p = await fetch(`${base}/api/settings/agent`, { method: "PATCH", headers: auth, body: JSON.stringify({ orgKeyForAll: true }) });
+  if (!p.ok) throw new Error(`PATCH /api/settings/agent -> ${p.status} ${await p.text()}`);
 }
 
 async function itemBody(auth: Record<string, string>, id: string): Promise<string> {
