@@ -11,9 +11,9 @@
 //   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
-import { type FakeAnthropic, startFakeAnthropic } from "./lib/fake-anthropic";
+import { type FakeAnthropic, startFakeAnthropic, storeOrgKey } from "./lib/fake-anthropic";
 import { type FakeGithub, startFakeGithub } from "./lib/fake-github";
-import { runtime, startServer } from "./lib/server";
+import { runtime, SECRETS, startServer } from "./lib/server";
 
 const here = import.meta.dir;
 const args = process.argv.slice(2);
@@ -51,7 +51,8 @@ try {
   if (!process.env.GUNK_E2E_URL) {
     github = await startFakeGithub();
     if (runtime() !== "workerd") anthropic = await startFakeAnthropic();
-    server = await startServer({ vars: { ...github.vars, ...anthropic?.vars } });
+    server = await startServer({ vars: github.vars });
+    if (anthropic) await storeOrgKey(server.base, SECRETS.BOOTSTRAP_TOKEN, anthropic.url);
   }
 } catch (e) {
   console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);

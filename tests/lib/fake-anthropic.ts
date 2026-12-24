@@ -1,9 +1,7 @@
 // A fake Anthropic Messages API for the e2e tests: the agent (AgentDO, through
 // pi-ai's real Anthropic provider) talks to it instead of api.anthropic.com, so
-// no key and no network are needed. run.ts starts it and points the server at
-// it with `vars` (ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL: agent-keys.ts's
-// environment fallback, test-only until the Keys lane stores keys; then the
-// harness sets the org key with this base URL instead).
+// no real key and no network are needed. run.ts starts it and stores a fake org
+// key whose base URL is this server (`storeOrgKey`, as Settings does).
 //
 //   POST /v1/messages   streams the next scripted reply (SSE) for the item named in the system prompt
 //   POST /_script       { item, replies }: what the model answers on that item's next requests
@@ -28,7 +26,6 @@ export type FakeAnthropicControl = {
 
 export type FakeAnthropic = FakeAnthropicControl & {
   url: string;
-  vars: { ANTHROPIC_API_KEY: string; ANTHROPIC_BASE_URL: string };
   stop(): Promise<void>;
 };
 
@@ -77,7 +74,6 @@ export async function startFakeAnthropic(): Promise<FakeAnthropic> {
   return {
     ...control,
     url: base,
-    vars: { ANTHROPIC_API_KEY: "sk-ant-fake-e2e", ANTHROPIC_BASE_URL: base },
     stop: async () => void (await server.stop(true)),
   };
 }
@@ -128,4 +124,15 @@ export function fakeAnthropicClient(url: string): FakeAnthropicControl {
       return ((await r.json()) as { count: number }).count;
     },
   };
+}
+
+/** Stores the org's model key as Settings → Organization does: a fake key for requests to the fake at `fakeUrl`. */
+export async function storeOrgKey(server: string, bootstrapToken: string, fakeUrl: string): Promise<void> {
+  const r = await fetch(`${server}/api/settings/agent`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${bootstrapToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ apiKey: "sk-ant-fake-e2e-0123456789abcdef", baseUrl: fakeUrl }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) throw new Error(`PUT /api/settings/agent -> ${r.status} ${await r.text()}`);
 }

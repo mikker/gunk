@@ -112,10 +112,13 @@ test("⌘K asks the agent what was typed, and opens the drawer", async ({ page, 
   await expect(drawer(page).getByText("Here's a summary.")).toBeVisible();
 });
 
-test("without a model key the agent isn't offered, and a refused prompt says where to set one", async ({ page, context }) => {
+test("without a model key the agent isn't offered, and a refused prompt says why", async ({ page, context }) => {
   await logIn(context);
-  const noKey = { status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "no model key", details: { reason: "agent_no_key" } } }) };
-  await page.route("**/api/agent/items/*/transcript*", (r) => r.fulfill(noKey));
+  // GET /api/agent/key as it answers with no key for you or your org.
+  await page.route("**/api/agent/key", async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...(await res.json()), active: null } });
+  });
   await openItem(page, "Plain", []);
   await expect(page.getByRole("button", { name: "History" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Agent" })).toHaveCount(0);
@@ -124,13 +127,24 @@ test("without a model key the agent isn't offered, and a refused prompt says whe
   await expect(page.getByRole("option", { name: /^Ask:/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // The key goes while the page is open: the prompt is refused, with a way to set one.
-  await page.unroute("**/api/agent/items/*/transcript*");
-  await page.route("**/api/agent/items/*/prompt", (r) => r.fulfill(noKey));
+  // The key goes, a budget runs out, or prompts come too fast while the page is open: the prompt is refused, and says why.
+  await page.unroute("**/api/agent/key");
+  const refuse = (status: number, code: string, details: Record<string, unknown>) =>
+    page.route("**/api/agent/items/*/prompt", (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message: "refused", details } }) }));
   await page.reload();
   await page.getByRole("button", { name: "Agent" }).click();
-  await ask(page, "Hello");
-  await expect(drawer(page).getByRole("alert")).toContainText("The agent needs a model key.");
-  await expect(drawer(page).getByRole("link", { name: "Set a key in Settings → Agent" })).toHaveAttribute("href", "/_/settings/agent");
-  await expect(drawer(page).getByRole("textbox", { name: "Ask the agent" })).toHaveValue("Hello");
+  const alert = drawer(page).getByRole("alert");
+  for (const [status, code, details, says] of [
+    [403, "forbidden", { reason: "agent_no_key" }, "The agent needs a model key."],
+    [403, "forbidden", { reason: "agent_budget", month: "2026-12", limitUsd: 5, spentUsd: 5.25 }, "budget on your organization's key is spent ($5.25 of $5.00)"],
+    [429, "rate_limited", { reason: "agent_rate_limited" }, "Wait a minute"],
+  ] as const) {
+    await page.unroute("**/api/agent/items/*/prompt");
+    await refuse(status, code, details);
+    await ask(page, "Hello");
+    await expect(alert).toContainText(says);
+    if (details.reason !== "agent_rate_limited") await expect(alert.getByRole("link", { name: "Set a key in Settings → Agent" })).toHaveAttribute("href", "/_/settings/agent");
+    await expect(drawer(page).getByRole("textbox", { name: "Ask the agent" })).toHaveValue("Hello");
+    await drawer(page).getByRole("textbox", { name: "Ask the agent" }).fill("");
+  }
 });
