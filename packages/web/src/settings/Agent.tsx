@@ -3,9 +3,10 @@
 // in Settings → Organization. The server never sends a key back, only its last
 // four characters.
 
-import type { AgentKeyInfo, AgentKeyInput, AgentKeyStatus, AgentModelOption, AgentSettingsView } from "@gunk/shared";
+import type { AgentKeyInput, AgentKeyStatus, AgentKeyView, AgentModelOption, AgentSecretUse, AgentSettingsView } from "@gunk/shared";
 import { useState } from "preact/hooks";
 import { Api } from "../lib/api";
+import { parseList } from "../lib/settings";
 import { useMe } from "../lib/me";
 import { Button, confirmDialog, Select } from "../ui/kit";
 import { Section, useAction, useLoad } from "./common";
@@ -57,6 +58,7 @@ export function Agent() {
           info={s}
           models={s.models}
           defaultModel={s.defaultModel}
+          endpoints={s.baseUrlHosts}
           save={async (input) => setStatus(await Api.putAgentKey(input))}
           remove={async () => setStatus(await Api.deleteAgentKey())}
           removeNote={s.orgKeyShared ? "Your agent will run on the organization's key." : "Your agent stops until you add a key again."}
@@ -100,6 +102,7 @@ export function OrgAgent() {
           info={v.orgKey}
           models={v.models}
           defaultModel={v.defaultModel}
+          endpoints={null}
           save={async (input) => setView(await Api.putOrgAgentKey(input))}
           remove={async () => setView(await Api.deleteOrgAgentKey())}
           removeNote="Members without a key of their own lose the agent."
@@ -113,13 +116,23 @@ function AgentSwitches({ view, onSaved }: { view: AgentSettingsView; onSaved: (v
   const [enabled, setEnabled] = useState(view.enabled);
   const [orgKeyForAll, setOrgKeyForAll] = useState(view.orgKeyForAll);
   const [budget, setBudget] = useState(view.monthlyBudgetUsd === null ? "" : String(view.monthlyBudgetUsd));
+  const [hosts, setHosts] = useState(view.baseUrlHosts.join(", "));
   const [busy, run] = useAction();
   const budgetUsd = budget.trim() === "" ? null : Number(budget);
-  const changed = enabled !== view.enabled || orgKeyForAll !== view.orgKeyForAll || budgetUsd !== view.monthlyBudgetUsd;
+  const hostList = parseList(hosts);
+  const changed =
+    enabled !== view.enabled ||
+    orgKeyForAll !== view.orgKeyForAll ||
+    budgetUsd !== view.monthlyBudgetUsd ||
+    hostList.join(",") !== view.baseUrlHosts.join(",");
 
   const save = (e: Event) => {
     e.preventDefault();
-    void run(async () => onSaved(await Api.patchAgentSettings({ enabled, orgKeyForAll, monthlyBudgetUsd: budgetUsd })), "Saved");
+    void run(async () => {
+      const v = await Api.patchAgentSettings({ enabled, orgKeyForAll, monthlyBudgetUsd: budgetUsd, baseUrlHosts: hostList });
+      setHosts(v.baseUrlHosts.join(", "));
+      onSaved(v);
+    }, "Saved");
   };
 
   return (
@@ -135,37 +148,92 @@ function AgentSwitches({ view, onSaved }: { view: AgentSettingsView; onSaved: (v
           <input type="checkbox" checked={orgKeyForAll} disabled={!enabled} onChange={(e) => setOrgKeyForAll(e.currentTarget.checked)} />
           Members without a key use the organization's
         </label>
+        <div class="set-row">
+          <span />
+          <p class="muted set-note">
+            {orgKeyForAll
+              ? "They run on the organization's key, so the organization pays for what they use. Set a monthly limit per member to cap it."
+              : "Only members with a key of their own have the agent."}
+          </p>
+        </div>
+        {orgKeyForAll && (
+          <label class="set-row">
+            <span>Monthly limit</span>
+            <input
+              class="set-money"
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              placeholder="None"
+              value={budget}
+              disabled={!enabled}
+              onInput={(e) => setBudget(e.currentTarget.value)}
+            />
+            <span class="muted">USD per member</span>
+          </label>
+        )}
         <label class="set-row">
-          <span>Monthly limit</span>
-          <input
-            class="set-money"
-            type="number"
-            min="0.01"
-            step="0.01"
-            inputMode="decimal"
-            placeholder="None"
-            value={budget}
-            disabled={!enabled || !orgKeyForAll}
-            onInput={(e) => setBudget(e.currentTarget.value)}
-          />
-          <span class="muted">USD per member</span>
+          <span>Endpoints</span>
+          <input value={hosts} spellcheck={false} placeholder="None" disabled={!enabled} onInput={(e) => setHosts(e.currentTarget.value)} />
         </label>
+        <div class="set-row">
+          <span />
+          <p class="muted set-note">Hosts members' own keys may use besides Anthropic's, such as a proxy: proxy.example.com</p>
+        </div>
         <div class="set-actions">
           <Button type="submit" variant="primary" disabled={busy || !changed}>
             Save
           </Button>
         </div>
       </form>
+      <Secrets secrets={view.secrets} />
     </Section>
   );
 }
 
+/**
+ * Which secret of AGENT_KEY_SECRET seals how many keys: shown once there's a choice to make (a rotation under
+ * way, or keys under a secret no longer set), so an old secret is dropped only when it seals none.
+ */
+function Secrets({ secrets }: { secrets: AgentSecretUse[] }) {
+  if (secrets.length < 2) return null;
+  return (
+    <div class="set-form" data-testid="agent-secrets">
+      <div class="set-row set-top">
+        <span>Encryption</span>
+        <ul class="set-plain">
+          {secrets.map((x) => (
+            <li key={x.id}>
+              {x.position === null ? "A removed secret" : x.position === 1 ? "Secret 1 (new keys)" : `Secret ${x.position}`}
+              <span class="muted">
+                {" · "}
+                {x.keys === 1 ? "1 key" : `${x.keys} keys`}
+                {x.position === null && x.keys > 0 ? ", unreadable until entered again" : ""}
+                {x.position !== null && x.position > 1 && x.keys === 0 ? ", safe to remove" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="set-row">
+        <span />
+        <p class="muted set-note">
+          Secrets in <code>AGENT_KEY_SECRET</code>, in order. A key moves to secret 1 when it's next used.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** A stored key (…last4, its model and endpoint) with Change and Remove; or the form to set one. */
-function KeyForm({ label, info, models, defaultModel, save, remove, removeNote }: {
+function KeyForm({ label, info, models, defaultModel, endpoints, save, remove, removeNote }: {
   label: string;
-  info: AgentKeyInfo;
+  info: AgentKeyView;
   models: AgentModelOption[];
   defaultModel: string;
+  /** Hosts the key may use besides Anthropic's; null: any (the org's key). */
+  endpoints: string[] | null;
   save: (input: Partial<AgentKeyInput>) => Promise<void>;
   remove: () => Promise<void>;
   removeNote: string;
@@ -181,6 +249,15 @@ function KeyForm({ label, info, models, defaultModel, save, remove, removeNote }
     };
     return (
       <div class="set-form">
+        {!info.readable ? (
+          <div class="callout" data-testid="agent-key-unreadable">
+            This key can't be read: the server's <code>AGENT_KEY_SECRET</code> changed since it was saved. Enter it again.
+          </div>
+        ) : !info.endpointAllowed ? (
+          <div class="callout" data-testid="agent-key-endpoint">
+            Your organization doesn't allow this endpoint. Change it to Anthropic's{endpoints?.length ? " or an allowed one" : ""}, with the key again.
+          </div>
+        ) : null}
         <div class="set-row">
           <span>Key</span>
           <code class="set-value set-secret" data-testid="agent-key-last4">
@@ -211,6 +288,7 @@ function KeyForm({ label, info, models, defaultModel, save, remove, removeNote }
       label={label}
       info={info}
       models={models}
+      endpoints={endpoints}
       modelName={modelName}
       busy={busy}
       onCancel={info.set ? () => setEditing(false) : undefined}
@@ -221,10 +299,11 @@ function KeyForm({ label, info, models, defaultModel, save, remove, removeNote }
   );
 }
 
-function EditKey({ label, info, models, modelName, busy, onCancel, onSave }: {
+function EditKey({ label, info, models, endpoints, modelName, busy, onCancel, onSave }: {
   label: string;
-  info: AgentKeyInfo;
+  info: AgentKeyView;
   models: AgentModelOption[];
+  endpoints: string[] | null;
   modelName: (id: string | null) => string;
   busy: boolean;
   onCancel?: () => void;
@@ -233,8 +312,11 @@ function EditKey({ label, info, models, modelName, busy, onCancel, onSave }: {
   const [apiKey, setApiKey] = useState("");
   const [model, setModel] = useState(info.model ?? "");
   const [baseUrl, setBaseUrl] = useState(info.baseUrl ?? "");
-  // A key may be kept only while the endpoint stays the same (the server refuses to send it elsewhere).
-  const keepKey = info.set && baseUrl.trim() === (info.baseUrl ?? "");
+  // A key may be kept only while the endpoint stays the same (the server refuses to send it elsewhere), and the
+  // server can still read it.
+  const keepKey = info.set && info.readable && info.endpointAllowed && baseUrl.trim() === (info.baseUrl ?? "");
+  // A member's key goes to Anthropic unless the org allows other hosts.
+  const showEndpoint = endpoints === null || endpoints.length > 0 || info.baseUrl !== null;
   const ready = apiKey.trim() !== "" || keepKey;
 
   const submit = (e: Event) => {
@@ -265,17 +347,27 @@ function EditKey({ label, info, models, modelName, busy, onCancel, onSave }: {
           options={[{ value: "", label: `Default (${modelName(null)})` }, ...models.map((m) => ({ value: m.id, label: m.name }))]}
         />
       </div>
-      <label class="set-row">
-        <span>Endpoint</span>
-        <input
-          type="url"
-          aria-label="Endpoint"
-          spellcheck={false}
-          placeholder="https://api.anthropic.com"
-          value={baseUrl}
-          onInput={(e) => setBaseUrl(e.currentTarget.value)}
-        />
-      </label>
+      {showEndpoint && (
+        <label class="set-row">
+          <span>Endpoint</span>
+          <input
+            type="url"
+            aria-label="Endpoint"
+            spellcheck={false}
+            placeholder="https://api.anthropic.com"
+            value={baseUrl}
+            onInput={(e) => setBaseUrl(e.currentTarget.value)}
+          />
+        </label>
+      )}
+      {showEndpoint && endpoints !== null && (
+        <div class="set-row">
+          <span />
+          <p class="muted set-note">
+            {endpoints.length ? `Anthropic's, or a URL on ${endpoints.join(", ")}.` : "Only Anthropic's: leave it empty."}
+          </p>
+        </div>
+      )}
       <div class="set-actions">
         <Button type="submit" variant="primary" disabled={busy || !ready}>
           Save
