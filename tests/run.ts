@@ -63,6 +63,8 @@ try {
 // GUNK_E2E_ANTHROPIC: the fake model's URL, likewise.
 const env: Record<string, string> = {
   GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base,
+  // Playwright's globalTimeout ends before the watchdog (playwright.config.ts).
+  GUNK_E2E_DEADLINE: String(Date.now() - (performance.now() - started) + limitS * 1000),
   ...(github ? { GUNK_E2E_GITHUB: github.url } : {}),
   ...(anthropic ? { GUNK_E2E_ANTHROPIC: anthropic.url } : {}),
 };
@@ -75,7 +77,10 @@ try {
     const playwright = join(here, "node_modules/.bin/playwright");
     // Downloads Chromium on first use; a no-op (well under a second) once it's there.
     if (!(await step([playwright, "install", "chromium"]))) throw new Error("playwright install chromium failed");
-    failed ||= !(await step([playwright, "test"], env));
+    // Two runs, so agent-keys.spec.ts (which changes the org's agent settings) still runs after the
+    // rest when one of them failed: as a dependency it would be skipped.
+    failed = !(await step([playwright, "test", "--project", "main"], env)) || failed;
+    failed = !(await step([playwright, "test", "--project", "agent-keys", "--no-deps"], env)) || failed;
   }
 } catch (e) {
   failed = true;

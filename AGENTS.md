@@ -64,7 +64,7 @@ GUNK_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets
 ```
 
 A run fails rather than hangs: the whole run stops after 300 s
-(`GUNK_E2E_TIMEOUT`), and every boot, build, fetch, socket and wait has its
+(`GUNK_E2E_TIMEOUT`; Playwright's `globalTimeout` ends just before it), and every boot, build, fetch, socket and wait has its
 own timeout. Keep it that way in new tests, and give every `node:child_process`
 spawn an `error` listener: under Bun an unhandled spawn failure leaves the
 process spinning at 100% CPU.
@@ -257,7 +257,8 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   by the ID in the system prompt); `run.ts` starts it, and `agent.spec.ts`
   stores an org key with the fake as base URL (only the org's key may use a
   loopback http URL) for its own serial run. `agent-keys.spec.ts` changes the
-  org's agent settings, so Playwright runs it after every other spec. Not on
+  org's agent settings, so `run.ts` runs it after every other spec, in a
+  second Playwright run (so it runs even when one of them failed). Not on
   workerd, which refuses loopback: `agent.spec.ts` skips.
 - `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
   on a real runtime with no key (a fake Messages API; on workerd, a fake key
