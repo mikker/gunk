@@ -725,9 +725,11 @@ describe("deletion and expiry", () => {
   });
 
   test("pinning clears the TTL", async () => {
-    const { stub } = await newItem({ expiresAt: new Date(Date.now() + 50).toISOString() });
+    // Long enough that the pin lands before the expiry on a loaded machine (50 ms didn't); then past it.
+    const expiresAt = Date.now() + 2_000;
+    const { stub } = await newItem({ expiresAt: new Date(expiresAt).toISOString() });
     value(await stub.patchMeta(owner, { pinned: true }));
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, Math.max(0, expiresAt - Date.now()) + 50));
     await runDurableObjectAlarm(stub);
     expect(value(await stub.getMeta(owner))).toMatchObject({ pinned: true, expiresAt: null, deletingAt: null });
   });

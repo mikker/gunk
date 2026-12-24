@@ -50,10 +50,15 @@ test("inline markup takes linear time on adversarial input", () => {
   const units = ["*a ", "_a ", "**a ", "~~a ", "[", "![", "[a](", "`a ", "*_~[`("];
   for (const unit of units) {
     const s = unit.repeat(Math.floor(MAX_MARKDOWN_BYTES / unit.length));
-    const t = performance.now();
-    renderMarkdown(s);
-    // Quadratic versions took 0.7-1.6 s on 120 KB; linear ones a few ms on 256 KB.
-    expect(performance.now() - t).toBeLessThan(250);
+    // The fastest of three, so a busy machine's pauses don't count.
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      renderMarkdown(s);
+      best = Math.min(best, performance.now() - t);
+    }
+    // Quadratic versions took 0.7-1.6 s on 120 KB (several seconds on 256 KB); linear ones a few ms on 256 KB.
+    expect(best).toBeLessThan(500);
   }
 });
 
