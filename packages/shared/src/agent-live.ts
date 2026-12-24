@@ -83,10 +83,23 @@ export function parseAgentLiveMessage(raw: string | ArrayBuffer): AgentLiveClien
 export type AgentEditDetails = { itemId: string; textRev?: number; dataRev?: number; undo?: AgentUndo };
 
 export type AgentUndo =
-  /** POST …/text/patch with these: the edit's span with enough context around it to be unique. */
-  | { kind: "text"; oldText: string; newText: string }
+  /**
+   * The edit's span with a little context around it (`oldText`, as it is after the edit), unique in the
+   * body, and what it was before (`newText`). Undo replaces it while it is still there exactly once, at
+   * the body's start (`atStart`) or end (`atEnd`) when its context reached them.
+   */
+  | { kind: "text"; oldText: string; newText: string; atStart?: true; atEnd?: true }
   /**
    * The value at `path` right before and right after the edit (absent: no value there). Undo
    * puts `before` back only while the value is still `after`.
    */
   | { kind: "data"; path: string; before?: { value: Json }; after?: { value: Json } };
+
+/** `text` with the edit `u` describes taken back, or null when that edit isn't there as it was any more. */
+export function applyTextUndo(text: string, u: Extract<AgentUndo, { kind: "text" }>): string | null {
+  const at = text.indexOf(u.oldText);
+  if (u.oldText === "" || at === -1 || text.indexOf(u.oldText, at + 1) !== -1) return null;
+  if (u.atStart && at !== 0) return null;
+  if (u.atEnd && at + u.oldText.length !== text.length) return null;
+  return text.slice(0, at) + u.newText + text.slice(at + u.oldText.length);
+}

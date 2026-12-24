@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyDataOp, type Json } from "@gunk/shared";
+import { applyDataOp, applyTextUndo, type Json } from "@gunk/shared";
 import { bodyUndo, dataUndo, MAX_UNDO_VALUE_BYTES } from "./agent-undo";
 
 const patch = (text: string, oldText: string, newText: string) => {
@@ -9,8 +9,19 @@ const patch = (text: string, oldText: string, newText: string) => {
 };
 
 describe("bodyUndo", () => {
-  test("reverses a unique replacement with no context", () => {
-    expect(bodyUndo("Hello world", "world", "Gunk")).toEqual({ kind: "text", oldText: "Gunk", newText: "world" });
+  test("reverses a replacement, with a character of context and the body's end", () => {
+    const u = bodyUndo("Hello world", "world", "Gunk")!;
+    expect(u).toEqual({ kind: "text", oldText: " Gunk", newText: " world", atEnd: true });
+    expect(applyTextUndo("Hello Gunk", u)).toBe("Hello world");
+    // Typing right after it, elsewhere, or a second copy: no longer the edit.
+    expect(applyTextUndo("Hello Gunks", u)).toBeNull();
+    expect(applyTextUndo("Hello Gunk Gunk", u)).toBeNull();
+    expect(applyTextUndo("Oh. Hello Gunk", u)).toBe("Oh. Hello world");
+    const mid = bodyUndo("a final word", "final", "draft")!;
+    expect(mid).toEqual({ kind: "text", oldText: " draft ", newText: " final " });
+    expect(applyTextUndo("a draftly word", mid)).toBeNull();
+    expect(bodyUndo("x", "x", "y")).toEqual({ kind: "text", oldText: "y", newText: "x", atStart: true, atEnd: true });
+    expect(applyTextUndo("yz", bodyUndo("x", "x", "y")!)).toBeNull();
   });
 
   test("adds context until the new span is unique", () => {
@@ -44,7 +55,7 @@ describe("bodyUndo", () => {
       const u = bodyUndo(text, oldText, newText);
       if (!u) continue;
       const after = patch(text, oldText, newText)!;
-      expect(patch(after, u.oldText, u.newText)).toBe(text);
+      expect(applyTextUndo(after, u)).toBe(text);
     }
   });
 });

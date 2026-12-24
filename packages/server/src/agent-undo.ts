@@ -3,9 +3,11 @@
 // the body and data whole, so Undo doesn't restore: it reverses just the one
 // edit, and only while that edit is still there.
 //
-// - Body: a text patch from the edit's new span back to its old one, with as
-//   little context around it as makes it unique in the edited body. It fails
-//   (conflict) once that span changed or no longer occurs exactly once.
+// - Body: the edit's new span with at least a character of context on each
+//   side (so typing right next to it counts as a change), more until it is
+//   unique, and whether that context reached the body's start or end. The
+//   client replaces it with the old span only while it is still there exactly
+//   once (web/src/agent/undo.ts).
 // - Data: the value at the op's path before and after. The client puts `before`
 //   back only while the value there is still `after`.
 //
@@ -14,7 +16,9 @@
 import { type AgentUndo, applyDataOp, type DataOp, getAt, type Json, jsonByteLength } from "@gunk/shared";
 
 /** Context sizes tried around a text edit, in characters, until its span is unique. */
-const CONTEXT = [0, 8, 16, 32, 64, 128, 256];
+const CONTEXT = [1, 8, 16, 32, 64, 128, 256];
+type TextUndo = Extract<AgentUndo, { kind: "text" }>;
+
 /** Undo data for a value bigger than this isn't kept in the transcript: use History. */
 export const MAX_UNDO_VALUE_BYTES = 32 * 1024;
 
@@ -25,7 +29,7 @@ const count = (text: string, part: string) => {
 };
 
 /** The reverse patch of replacing the one `oldText` in `before` by `newText`, or null when there's none. */
-export function bodyUndo(before: string, oldText: string, newText: string): Extract<AgentUndo, { kind: "text" }> | null {
+export function bodyUndo(before: string, oldText: string, newText: string): TextUndo | null {
   const at = before.indexOf(oldText);
   if (oldText === "" || at === -1 || count(before, oldText) !== 1) return null;
   const after = before.slice(0, at) + newText + before.slice(at + oldText.length);
@@ -34,7 +38,14 @@ export function bodyUndo(before: string, oldText: string, newText: string): Extr
     const left = after.slice(Math.max(0, at - k), at);
     const right = after.slice(end, end + k);
     const span = left + newText + right;
-    if (span !== "" && count(after, span) === 1) return { kind: "text", oldText: span, newText: left + oldText + right };
+    if (span === "" || count(after, span) !== 1) continue;
+    return {
+      kind: "text",
+      oldText: span,
+      newText: left + oldText + right,
+      ...(at - left.length === 0 ? { atStart: true as const } : {}),
+      ...(end + right.length === after.length ? { atEnd: true as const } : {}),
+    };
   }
   return null;
 }

@@ -3,7 +3,7 @@
 // Runs in the `agent` vitest project.
 
 import { env, runInDurableObject } from "cloudflare:test";
-import type { AgentEditDetails, AgentEntry, AgentLiveServerMessage } from "@gunk/shared";
+import { type AgentEditDetails, type AgentEntry, type AgentLiveServerMessage, type AgentUndo, applyTextUndo } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import type { Env } from "./env";
 import type { AgentDO, Step } from "./testing/agent-entry";
@@ -91,15 +91,19 @@ describe("the agent's live socket", () => {
     expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
     expect(entries[0]!.content).toBe("Greet Gunk");
     const details = entries[2]!.details as AgentEditDetails;
-    expect(details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: "Gunk", newText: "world" } });
+    expect(details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: " Gunk", newText: " world", atEnd: true } });
     expect(live.messages.some((m) => m.type === "update" && m.live?.busy === true)).toBe(true);
 
     // The same as the transcript says.
     const t = await body<{ entries: AgentEntry[] }>(await call(`/api/agent/items/${item.id}/transcript`, { headers: u.cookie }));
     expect(t.entries).toEqual(all);
 
-    // The undo puts it back through the text API.
-    await body(await post(`/api/items/${item.id}/text/patch`, details.undo, u.cookie));
+    // The undo puts it back (as the drawer does: the text, checked, then PUT with If-Match).
+    const now = await call(`/api/items/${item.id}/text`, { headers: u.cookie });
+    const back = applyTextUndo(await now.text(), details.undo as Extract<AgentUndo, { kind: "text" }>);
+    expect(back).toBe("Hello world");
+    const put = await call(`/api/items/${item.id}/text`, { method: "PUT", headers: { ...u.cookie, "If-Match": now.headers.get("ETag")! }, body: back });
+    expect(put.status).toBe(200);
     expect(await (await call(`/api/items/${item.id}/text`, { headers: u.cookie })).text()).toBe("Hello world");
     live.ws.close(1000);
   });
