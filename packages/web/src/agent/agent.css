@@ -46,6 +46,7 @@
   color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 .agent-error a { color: inherit; }
+.agent-paused { margin: 0; padding: 6px 10px; font-size: 13px; }
 .agent-error .btn-icon { height: 22px; width: 22px; color: inherit; }
 
 .agent-compose {

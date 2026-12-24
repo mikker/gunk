@@ -16,6 +16,8 @@ export type AgentProblem =
   /** Too many prompts in a minute. */
   | { kind: "rate_limited" }
   | { kind: "signed_out" }
+  /** This tab's socket was closed for a newer one (another tab); it waits for a click or focus. */
+  | { kind: "replaced" }
   | { kind: "gone" }
   | { kind: "failed"; message: string };
 
@@ -37,6 +39,8 @@ let retry: ReturnType<typeof setTimeout> | null = null;
 let idle: ReturnType<typeof setTimeout> | null = null;
 /** Set when the socket closed 4001; cleared once the server answers us as signed in again (below). */
 let signedOut = false;
+/** Set when AgentDO closed this socket for a newer one (too many tabs); cleared by reconnect(). */
+let replaced = false;
 let seq = 0;
 const stores = new Map<string, Entry>();
 
@@ -67,8 +71,16 @@ function watchMessage(item: string): AgentLiveClientMessage {
   return after === undefined ? { type: "watch", item } : { type: "watch", item, after };
 }
 
+/**
+ * AgentDO keeps a few sockets per user and closes the oldest with 1008, or 1000 "replaced" on a runtime that
+ * refuses 1008 from a server (agent-do.ts). Reconnecting on our own would knock the newer tab off in turn.
+ */
+export function isReplacedClose(code: number, reason: string): boolean {
+  return code === 1008 || (code === 1000 && reason === "replaced");
+}
+
 function connect(): void {
-  if (ws || signedOut) return;
+  if (ws || signedOut || replaced) return;
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/agent/ws`;
   const sock = new WebSocket(url);
   ws = sock;
@@ -93,6 +105,11 @@ function connect(): void {
     if (ws !== sock) return;
     ws = null;
     for (const [item] of stores) update(item, () => ({ live: false }));
+    if (isReplacedClose(ev.code, ev.reason)) {
+      replaced = true;
+      for (const [item, e] of stores) if (e.refs > 0) update(item, () => ({ problem: { kind: "replaced" } }));
+      return;
+    }
     if (ev.code === AGENT_CLOSE.unauthorized) {
       signedOut = true;
       for (const [item, e] of stores) if (e.refs > 0) update(item, () => ({ problem: { kind: "signed_out" } }));
@@ -116,6 +133,7 @@ export function watchConversation(item: string): () => void {
   idle = null;
   if (e.refs === 1) {
     if (ws?.readyState === WebSocket.OPEN) send(watchMessage(item));
+    else if (replaced) update(item, () => ({ problem: { kind: "replaced" } }));
     else connect();
   }
   return () => {
@@ -153,6 +171,17 @@ export async function loadEarlier(item: string): Promise<void> {
   update(item, (e) => ({ state: applyPage(e.state, page) }));
 }
 
+/** Takes the socket back after another tab replaced it: on the drawer's Reconnect, or when this tab gets focus. */
+export function reconnect(): void {
+  if (!replaced) return;
+  replaced = false;
+  for (const [item, e] of stores) if (e.problem?.kind === "replaced") update(item, () => ({ problem: null }));
+  if ([...stores.values()].some((e) => e.refs > 0)) connect();
+}
+
+// Focus says this is the tab in use: take the socket back if another tab had it.
+globalThis.addEventListener?.("focus", () => reconnect());
+
 /** Sends a prompt to the item's conversation. False when it was refused (the problem says why). */
 export async function sendPrompt(item: string, text: string): Promise<boolean> {
   const content = text.trim();
@@ -168,9 +197,10 @@ export async function sendPrompt(item: string, text: string): Promise<boolean> {
       if (e instanceof ApiError) throw e;
       await Api.agentPrompt(item, content, requestId);
     }
-    // Accepted, so signed in (again, after a 4001 maybe).
+    // Accepted, so signed in (again, after a 4001 maybe), and this is the tab in use.
     signedOut = false;
-    if (!ws) connect();
+    if (replaced) reconnect();
+    else if (!ws) connect();
     return true;
   } catch (e) {
     update(item, (x) => ({ pending: x.pending.filter((p) => p.key !== key), problem: problemOf(e) }));
@@ -208,5 +238,6 @@ export function resetAgentLive(): void {
   stores.clear();
   ws = null;
   signedOut = false;
+  replaced = false;
   attempts = 0;
 }

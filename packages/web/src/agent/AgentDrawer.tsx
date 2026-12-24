@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { linkClick } from "../lib/router";
 import { Icon } from "../ui/icons";
 import { Button, toastError } from "../ui/kit";
-import { type AgentProblem, clearProblem, conversation, loadEarlier, sendPrompt, stopRun, subscribeConversation, watchConversation } from "./live";
+import { type AgentProblem, clearProblem, conversation, loadEarlier, reconnect, sendPrompt, stopRun, subscribeConversation, watchConversation } from "./live";
 import { type Diff, type Row, rows, undoOf } from "./rows";
 import { markUndone, undoEdit, wasUndone } from "./undo";
 import "./agent.css";
@@ -174,6 +174,14 @@ function SettingsLink() {
 }
 
 function ProblemView({ problem, onDismiss }: { problem: AgentProblem; onDismiss: () => void }) {
+  // Not an error: another tab has the live view. Quiet, and back on a click (or when this tab gets focus).
+  if (problem.kind === "replaced") {
+    return (
+      <p class="agent-paused muted" role="status">
+        Open in another tab: <button type="button" class="agent-link" onClick={reconnect}>reconnect</button>
+      </p>
+    );
+  }
   const text =
     problem.kind === "no_key" ? "The agent needs a model key." :
     problem.kind === "budget" ? `This month's budget on your organization's key is spent${problem.spentUsd !== null && problem.limitUsd !== null ? ` ($${problem.spentUsd.toFixed(2)} of $${problem.limitUsd.toFixed(2)})` : ""}. Add a key of your own to go on.` :
