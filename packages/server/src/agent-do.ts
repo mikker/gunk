@@ -99,6 +99,8 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   #creating = new Map<string, Promise<Conversation>>();
   /** When this instance admitted its recent prompts (ms), for PROMPTS_PER_MINUTE. In memory: a new instance starts afresh. */
   #recent: number[] = [];
+  /** Prompts being admitted now, not yet in #recent. */
+  #admitting = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -207,42 +209,60 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 
   async prompt(input: AgentPromptInput): Promise<RpcResult<AgentPromptResult>> {
     return this.#guard(input.uid, async () => {
+      // Counted once admitted (below); prompts still being admitted hold a place meanwhile.
       const now = Date.now();
       this.#recent = this.#recent.filter((t) => t > now - 60_000);
-      if (this.#recent.length >= PROMPTS_PER_MINUTE) {
+      if (this.#recent.length + this.#admitting >= PROMPTS_PER_MINUTE) {
         return err("rate_limited", `at most ${PROMPTS_PER_MINUTE} prompts a minute`, { reason: AGENT_REFUSAL.rate });
       }
-      this.#recent.push(now);
-      const key = await this.keys()(input.uid);
-      if (!key) return err("forbidden", "no model key is set for you or your organization", { reason: AGENT_NO_KEY });
-      // The item, as the user sees it now: any role may ask; the tools need write to change it.
-      const caller = await callerFor(this.env, input.uid, input.scope);
-      const r = await itemStub(this.env, input.itemId).getItem(caller, { body: false, data: false });
-      if (!r.ok) return this.#lost(input.itemId, r);
-      const item = { itemId: input.itemId, title: r.value.meta.title, kind: (r.value.meta.hasIndexHtml ? "app" : "document") as ItemKind };
-
-      const conversation = await this.#conversationFor(input.uid, item.itemId, key);
-      // Arm before admitting work: an object that dies after the commit is still woken.
-      await this.#arm({ ...this.#harness.wake(), active: true });
-      const model = this.model(key);
-      const submissionId = await this.#harness.commit(async (tx) => {
-        const id = await conversation.admit(tx, {
-          type: "input",
-          content: input.content,
-          ...(input.requestId ? { requestId: input.requestId } : {}),
-        });
-        const doc = await tx.doc(AgentItemDoc, conversation.id);
-        doc.title = item.title;
-        doc.kind = item.kind;
-        recordScope(doc.scopes, id, input.scope);
-        // A key's model changed since: the next request uses it.
-        const agent = await tx.doc(AgentDoc, conversation.id);
-        if (agent.model?.provider !== model.provider || agent.model?.modelId !== model.modelId) await configure(tx, conversation.id, { model });
-        return id;
-      }, context);
-      await this.#settleAlarm();
-      return ok({ conversationId: conversation.id, submissionId });
+      this.#admitting++;
+      try {
+        return await this.#admit(input);
+      } finally {
+        this.#admitting--;
+      }
     });
+  }
+
+  /**
+   * Admits a prompt: refusals (no key, no access) and a retried requestId aren't counted against
+   * PROMPTS_PER_MINUTE, only new submissions. The key (and so the org key's budget) is checked
+   * here and again at every model request; a request already under way when the budget runs out
+   * finishes, so each conversation can go past it by at most that one request.
+   */
+  async #admit(input: AgentPromptInput): Promise<RpcResult<AgentPromptResult>> {
+    const key = await this.keys()(input.uid);
+    if (!key) return err("forbidden", "no model key is set for you or your organization", { reason: AGENT_NO_KEY });
+    // The item, as the user sees it now: any role may ask; the tools need write to change it.
+    const caller = await callerFor(this.env, input.uid, input.scope);
+    const r = await itemStub(this.env, input.itemId).getItem(caller, { body: false, data: false });
+    if (!r.ok) return this.#lost(input.itemId, r);
+    const item = { itemId: input.itemId, title: r.value.meta.title, kind: (r.value.meta.hasIndexHtml ? "app" : "document") as ItemKind };
+
+    const conversation = await this.#conversationFor(input.uid, item.itemId, key);
+    // Arm before admitting work: an object that dies after the commit is still woken.
+    await this.#arm({ ...this.#harness.wake(), active: true });
+    const model = this.model(key);
+    const submission = await this.#harness.commit(async (tx) => {
+      const id = await conversation.admit(tx, {
+        type: "input",
+        content: input.content,
+        ...(input.requestId ? { requestId: input.requestId } : {}),
+      });
+      const doc = await tx.doc(AgentItemDoc, conversation.id);
+      doc.title = item.title;
+      doc.kind = item.kind;
+      // A requestId seen before answers with its submission: its scope is recorded already.
+      const fresh = !(String(id) in doc.scopes);
+      recordScope(doc.scopes, id, input.scope);
+      // A key's model changed since: the next request uses it.
+      const agent = await tx.doc(AgentDoc, conversation.id);
+      if (agent.model?.provider !== model.provider || agent.model?.modelId !== model.modelId) await configure(tx, conversation.id, { model });
+      return { id, fresh };
+    }, context);
+    if (submission.fresh) this.#recent.push(Date.now());
+    await this.#settleAlarm();
+    return ok({ conversationId: conversation.id, submissionId: submission.id });
   }
 
   async transcript(uid: string, itemId: string, page: { limit?: number; before?: number } = {}): Promise<RpcResult<AgentTranscript>> {

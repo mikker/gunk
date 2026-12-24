@@ -236,7 +236,11 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   `AGENT_KEY_SECRET` nothing is stored and the agent is off. **Rotate** by
   setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any unseals, and a
   key read under OLD is re-sealed under NEW; drop OLD once every key was read
-  (or re-entered). AgentDO also refuses more than 30 prompts a minute per user.
+  (or re-entered). The budget is checked at each prompt and each model request,
+  so a request under way when it runs out finishes: each conversation can go
+  past it by that one request. AgentDO also refuses more than 30 prompts a
+  minute per user, counting only admitted ones (not refusals or a retried
+  `requestId`), in memory per instance.
 - **Live socket** (`GET /api/agent/ws`, protocol in `shared/src/agent-live.ts`):
   hibernatable sockets on `AgentDO`, one pi-durable watch per watched item,
   re-made from the sockets' attachments when the object wakes; clients resume

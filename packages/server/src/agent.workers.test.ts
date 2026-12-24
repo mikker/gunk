@@ -416,7 +416,13 @@ describe("the agent", () => {
     const u = await newUser();
     const item = await createItem(u.cookie, { body: "x" });
     const { PROMPTS_PER_MINUTE } = await import("./agent-do");
-    for (let i = 0; i < PROMPTS_PER_MINUTE; i++) await admitAs(u.user.id, item.id, "rw", `p${i}`);
+    // Neither refusals nor a retried requestId count.
+    const stranger = await createItem((await newUser()).cookie, { body: "theirs" });
+    for (let i = 0; i <= PROMPTS_PER_MINUTE; i++) {
+      expect((await prompt(stranger.id, "no", u.cookie)).status).toBe(404);
+      await body(await prompt(item.id, "same", u.cookie, { requestId: "r1" }), 202);
+    }
+    for (let i = 1; i < PROMPTS_PER_MINUTE; i++) await admitAs(u.user.id, item.id, "rw", `p${i}`);
     expect(await body(await prompt(item.id, "one too many", u.cookie), 429)).toMatchObject({
       error: { code: "rate_limited", details: { reason: "agent_rate_limited" } },
     });
