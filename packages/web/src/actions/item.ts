@@ -128,6 +128,27 @@ export const itemActions = [
     run: (ctx) => page(ctx).setDrawer(page(ctx).drawer === "history" ? null : "history"),
   }),
   defineAction({
+    id: "item.agent",
+    title: "Agent",
+    icon: "sparkle",
+    group: "item",
+    keys: "mod+j",
+    keywords: ["ask", "ai", "assistant", "chat", "edit"],
+    when: (ctx) => onPage(ctx) && page(ctx).agent,
+    run: (ctx) => page(ctx).setDrawer(page(ctx).drawer === "agent" ? null : "agent"),
+  }),
+  defineAction({
+    id: "agent.ask",
+    title: (ctx) => `Ask: ${ctx.ask ?? ""}`,
+    icon: "sparkle",
+    group: "item",
+    // Only as ⌘K's last row, with what was typed (rows.ts).
+    hidden: true,
+    when: (ctx) => onPage(ctx) && page(ctx).agent,
+    enabled: (ctx) => !!ctx.ask?.trim(),
+    run: (ctx) => page(ctx).ask(ctx.ask!.trim()),
+  }),
+  defineAction({
     id: "item.preview",
     title: (ctx) => (ctx.item?.page?.side ? "Hide preview" : "Show preview"),
     icon: "panel",

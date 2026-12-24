@@ -3,6 +3,7 @@
 
 import { linkRoot } from "@gunk/shared";
 import type {
+  AgentTranscript,
   AgentKeyInput,
   AgentKeyStatus,
   AgentSettingsPatchInput,
@@ -49,6 +50,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** The error envelope's details, e.g. `{ reason: "agent_no_key" }`. */
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -73,9 +76,9 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
   const text = await res.text();
   const parsed: unknown = text ? safeJson(text) : null;
   if (!res.ok) {
-    const e = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
+    const e = (parsed as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null)?.error;
     if (res.status === 401 && !path.startsWith("/api/session") && !path.startsWith("/api/auth/")) onUnauthorized();
-    throw new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText);
+    throw new ApiError(res.status, e?.code ?? "http_" + res.status, e?.message ?? res.statusText, e?.details);
   }
   return parsed as T;
 }
@@ -191,6 +194,15 @@ export const Api = {
       headers: { "Content-Type": file.type || "application/octet-stream" },
     }),
   deleteFile: (id: string, path: string) => api<{ deleted: boolean }>(`${item(id)}/files/${encodePath(path)}`, { method: "DELETE" }),
+  agentTranscript: (id: string, page: { limit?: number; before?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (page.limit !== undefined) q.set("limit", String(page.limit));
+    if (page.before !== undefined) q.set("before", String(page.before));
+    return api<AgentTranscript>(`/api/agent/items/${encodeURIComponent(id)}/transcript${q.size ? `?${q}` : ""}`);
+  },
+  agentPrompt: (id: string, content: string, requestId: string) =>
+    api<{ conversationId: number; submissionId: number }>(`/api/agent/items/${encodeURIComponent(id)}/prompt`, { method: "POST", json: { content, requestId } }),
+  agentAbort: (id: string) => api<{ withdrawn: number }>(`/api/agent/items/${encodeURIComponent(id)}/abort`, { method: "POST", json: {} }),
   textPatch: (id: string, oldText: string, newText: string) =>
     api<{ textRev: number }>(`${item(id)}/text/patch`, { method: "POST", json: { oldText, newText } }),
 };
@@ -239,7 +251,7 @@ export function uploadFile(id: string, path: string, file: Blob, onProgress?: (l
     xhr.onload = () => {
       const parsed = xhr.responseText ? safeJson(xhr.responseText) : null;
       if (xhr.status >= 200 && xhr.status < 300) return resolve((parsed as { file: FileEntry }).file);
-      const e = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
+      const e = (parsed as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null)?.error;
       if (xhr.status === 401) onUnauthorized();
       reject(new ApiError(xhr.status, e?.code ?? "http_" + xhr.status, e?.message ?? xhr.statusText));
     };

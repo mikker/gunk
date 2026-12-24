@@ -13,7 +13,7 @@ const me = (admin = false): Me => ({
 const noop = () => {};
 const ui: ItemPageUi = {
   files: 2, drawer: null, side: false, view: null, root: null,
-  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop,
+  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop, agent: false, ask: noop,
 };
 const subject = (over: Partial<ItemSubject> = {}): ItemSubject => ({
   id: "it_1", title: "Plan", pinned: false, expiresAt: null, linkAccess: "none", hasIndexHtml: false,
@@ -123,6 +123,30 @@ describe("⌘K's rows", () => {
     action("dashboard.view.list").run(dashboard({ dashboard: part }));
     expect(view).toBe("list");
     expect(keys(paletteRows("grid", dashboard({ dashboard: { ...part, view } }), []))[0]).toBe("a:dashboard.view.grid");
+  });
+
+  test("with the agent on, the last row asks it what was typed", () => {
+    const asked: string[] = [];
+    const page = (agent: boolean): ActionContext => ({
+      route: { name: "item", id: "it_1" }, me: me(),
+      item: subject({ page: { ...ui, agent, ask: (t) => void asked.push(t) } }),
+    });
+    const rows = paletteRows("make it shorter", page(true), [docs[1]!]);
+    expect(keys(rows)).toEqual(["d:b", "ask"]);
+    const last = rows.at(-1)!;
+    expect(last.kind === "ask" && last.query).toBe("make it shorter");
+    // Run as ⌘K runs it: with the query in the context.
+    if (last.kind === "ask") last.action.run({ ...page(true), ask: last.query });
+    expect(asked).toEqual(["make it shorter"]);
+    // Not without the agent, not with nothing typed, not for actions only, not off an item page.
+    expect(keys(paletteRows("make it shorter", page(false), []))).toEqual([]);
+    expect(keys(paletteRows("", page(true), []))).not.toContain("ask");
+    expect(keys(paletteRows(">share", page(true), []))).not.toContain("ask");
+    expect(keys(paletteRows("hi", dashboard(), []))).not.toContain("ask");
+    // Hidden from the action list; the drawer's own action has a key.
+    expect(keys(paletteRows(">", page(true), []))).toContain("a:item.agent");
+    expect(keys(paletteRows(">", page(true), []))).not.toContain("a:agent.ask");
+    expect(keys(paletteRows(">", page(false), []))).not.toContain("a:item.agent");
   });
 
   test("an action ⌘K mustn't offer here isn't listed, even searched for", () => {

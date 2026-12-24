@@ -54,7 +54,7 @@ import {
   type TokenScope,
   verifyId,
 } from "@gunk/shared";
-import { AGENT_BUDGET, AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
+import { AGENT_NO_KEY, type AgentKeyResolver, agentKeyResolver } from "./agent-keys";
 import { signingKey } from "./auth";
 import { firstMessage, flatten, nextMessage, runFailure, type Sent, type ViewLike } from "./agent-live";
 import { anthropicModels, modelFor } from "./agent-model";

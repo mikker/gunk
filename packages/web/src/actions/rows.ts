@@ -8,7 +8,11 @@ import { ACTIONS } from "./index";
 import { combine, parseQuery, score } from "./rank";
 import { type Action, type ActionContext, offered, titleOf } from "./registry";
 
-export type Row = { key: string; kind: "action"; action: Action } | { key: string; kind: "doc"; hit: DocumentHit };
+export type Row =
+  | { key: string; kind: "action"; action: Action }
+  | { key: string; kind: "doc"; hit: DocumentHit }
+  /** "Ask: <query>": the query to this item's agent (agent.ask), always last. */
+  | { key: string; kind: "ask"; action: Action; query: string };
 
 const GROUPS = ["item", "create", "view", "go", undefined];
 /** How many of this document's actions an empty ⌘K shows, in registry order. */
@@ -29,5 +33,13 @@ export function paletteRows(raw: string, ctx: ActionContext, hits: readonly Docu
   }
   const scored = available.map((a) => ({ item: a, score: score(titleOf(a, ctx), q, a.keywords) }));
   const docs = actionsOnly ? [] : hits.map((hit) => ({ hit, title: hit.title || "Untitled" }));
-  return combine(scored, docs, q).map((r) => (r.kind === "action" ? act(r.item) : doc(r.item.hit)));
+  const found = combine(scored, docs, q).map((r) => (r.kind === "action" ? act(r.item) : doc(r.item.hit)));
+  return actionsOnly ? found : [...found, ...askRow(q, ctx, actions)];
+}
+
+/** The agent's "Ask: <query>", where it's on (agent.ask's `when`). */
+function askRow(q: string, ctx: ActionContext, actions: readonly Action[]): Row[] {
+  const ask = actions.find((a) => a.id === "agent.ask");
+  if (!ask || !offered(ask, { ...ctx, ask: q })) return [];
+  return [{ key: "ask", kind: "ask", action: ask, query: q }];
 }

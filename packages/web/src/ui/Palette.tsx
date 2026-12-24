@@ -38,7 +38,7 @@ export function Palette({ docs }: { docs: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   // An action runs once the dialog has closed and given focus back, so what it opens or focuses keeps it.
-  const pending = useRef<Action | null>(null);
+  const pending = useRef<{ action: Action; extra?: Partial<ActionContext> } | null>(null);
   useEffect(() => {
     const close = () => setPaletteOpen(false);
     addEventListener("blur", close);
@@ -52,13 +52,13 @@ export function Palette({ docs }: { docs: boolean }) {
     <Dialog.Root open={open} onOpenChange={(o) => setPaletteOpen(o)} onOpenChangeComplete={(o) => {
       const a = pending.current;
       pending.current = null;
-      if (!o && a) runAction(a.id);
+      if (!o && a) runAction(a.action.id, a.extra);
     }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="dialog-backdrop" />
         <Dialog.Popup className="dialog palette" aria-label={LABEL} initialFocus={input}>
           {open && <Results docs={docs} input={input} q={q} setQ={setQ} close={() => setPaletteOpen(false)}
-            run={(a) => { pending.current = a; setPaletteOpen(false); }} />}
+            run={(action, extra) => { pending.current = { action, ...(extra ? { extra } : {}) }; setPaletteOpen(false); }} />}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -77,7 +77,7 @@ function Results({ docs, input, q, setQ, close, run }: {
   q: string;
   setQ: (q: string) => void;
   close: () => void;
-  run: (a: Action) => void;
+  run: (a: Action, extra?: Partial<ActionContext>) => void;
 }) {
   const ctx = useLiveContext();
   const current = ctx.route.name === "item" ? ctx.route.id : undefined;
@@ -94,6 +94,7 @@ function Results({ docs, input, q, setQ, close, run }: {
   }, [index, active?.key]);
   const pick = (row: Row) => {
     if (row.kind === "action") return run(row.action);
+    if (row.kind === "ask") return run(row.action, { ask: row.query });
     handoff(row.hit.id);
     close();
     navigate(`/items/${encodeURIComponent(row.hit.id)}`);
@@ -117,9 +118,11 @@ function Results({ docs, input, q, setQ, close, run }: {
     </div>
     <div id="palette-list" role="listbox" aria-label="Results" aria-busy={loading}>
       {rows.map((r, i) => (
-        <div key={r.key} id={`palette-${i}`} role="option" aria-selected={index === i} class={r.kind === "action" ? "palette-action" : undefined}
+        <div key={r.key} id={`palette-${i}`} role="option" aria-selected={index === i} class={r.kind === "doc" ? undefined : `palette-action${r.kind === "ask" ? " palette-ask" : ""}`}
           onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)}>
-          {r.kind === "action" ? <>
+          {r.kind === "ask" ? <>
+            <Icon name="sparkle" /><span><b>Ask:</b> {r.query}</span>
+          </> : r.kind === "action" ? <>
             <Icon name={iconOf(r.action, ctx)} /><span>{titleOf(r.action, ctx)}</span>
             {r.action.keys && <kbd>{formatKeys(r.action.keys, isMac)}</kbd>}
           </> : <>

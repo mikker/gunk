@@ -14,18 +14,23 @@ import { getMe, type Me } from "../lib/me";
 import { currentPath, type Match, matchPath } from "../lib/router";
 
 export type ItemView = "Document" | "App" | "Split";
+export type ItemDrawer = "files" | "history" | "agent";
 export type Lifecycle = "all" | "pinned" | "expiring";
 
 /** What the item page's bar does; only there. */
 export type ItemPageUi = {
   files: number;
-  drawer: "files" | "history" | null;
+  drawer: ItemDrawer | null;
   side: boolean;
   /** null: no app to show. */
   view: ItemView | null;
   /** The app's capability root, once it has one. */
   root: string | null;
-  setDrawer(d: "files" | "history" | null): void;
+  setDrawer(d: ItemDrawer | null): void;
+  /** The agent is on for this user (a model key is set): its drawer and ⌘K Ask are offered. */
+  agent: boolean;
+  /** Sends `text` to this item's agent conversation and opens its drawer. */
+  ask(text: string): void;
   setSide(open: boolean): void;
   setView(v: ItemView): void;
   open(panel: "share" | "details" | "install"): void;
@@ -63,7 +68,12 @@ export type DashboardPart = {
 };
 
 export type Parts = { item?: ItemSubject; dashboard?: DashboardPart };
-export type ActionContext = Parts & { route: Match; me: Me | null };
+export type ActionContext = Parts & {
+  route: Match;
+  me: Me | null;
+  /** What ⌘K's "Ask: …" row asks (agent.ask). */
+  ask?: string;
+};
 
 export type Action = {
   id: string;

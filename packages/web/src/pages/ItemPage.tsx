@@ -13,7 +13,11 @@ import { recoverText } from "../ui/DraftRecovery";
 import { takeJumpOpen } from "../lib/jumpOpen";
 import { useMe } from "../lib/me";
 import { PaletteTrigger } from "../ui/Palette";
-import { actionMenuItems, type ItemPageUi, type ItemSubject, runAction, useActionPart } from "../actions";
+import { actionMenuItems, type ItemDrawer, type ItemPageUi, type ItemSubject, runAction, useActionPart } from "../actions";
+import type { AgentDrawerProps } from "../agent/AgentDrawer";
+import { agentAvailable, subscribeAvailability } from "../agent/available";
+import { formatKeys, isMac } from "../actions/keys";
+import { loader } from "../lib/lazy";
 import { rememberDocument, clearSearch, forgetDocument, warmSearch } from "../lib/documentSearch";
 import { guardUnsaved } from "../lib/unsaved";
 import { useRestoreScroll, linkClick, navigate } from "../lib/router";
@@ -35,14 +39,43 @@ import { Popover } from "../ui/Popover";
 import { Missing } from "./Missing";
 
 type Pane = "preview" | "data";
-type Drawer = "files" | "history" | null;
+type Drawer = ItemDrawer | null;
 type Pop = "share" | "details" | "install" | null;
+const DRAWER_TITLES: Record<ItemDrawer, string> = { files: "Files", history: "History", agent: "Agent" };
 type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
 // Any file can be an app dependency. The manifest comes in path order;
 // re-uploading identical bytes with the same MIME type needn't restart the app.
 function appKey(files: FileEntry[]) {
   return JSON.stringify(files.map(({ path, etag, contentType }) => [path, etag, contentType]));
+}
+
+// The agent drawer is its own chunk, loaded when it first opens.
+const agentDrawer = loader<AgentDrawerProps>(() => import("../agent/AgentDrawer").then((m) => m.AgentDrawer));
+
+function AgentDrawerLazy(props: AgentDrawerProps) {
+  const [Drawer, setDrawer] = useState(() => agentDrawer.loaded);
+  useEffect(() => {
+    if (!Drawer) agentDrawer.load().then((d) => setDrawer(() => d), toastError);
+  }, []);
+  return Drawer ? <Drawer {...props} /> : <p class="muted">Loading…</p>;
+}
+
+/** Whether to offer the agent here: a model key is set for this user (agent/available.ts asks the server, now and then). */
+function useAgentOn(uid: string | undefined, item: string | undefined): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!uid || !item) return;
+    let live = true;
+    const check = () => void agentAvailable(uid).then((a) => live && setOn(a));
+    check();
+    const unsub = subscribeAvailability(check);
+    return () => {
+      live = false;
+      unsub();
+    };
+  }, [uid, item]);
+  return on;
 }
 
 // The side pane (Preview, Data) starts hidden; showing it sticks, per browser.
@@ -184,6 +217,7 @@ export function ItemPage({ id }: { id: string }) {
 
   const access = snap?.access ?? null;
   const files = snap?.files ?? [];
+  const agentOn = useAgentOn(me?.uid ?? undefined, meta && !missing ? meta.id : undefined);
   const write = access?.write ?? false;
   const editMeta = access ? canEditMeta(access) : false;
 
@@ -203,6 +237,13 @@ export function ItemPage({ id }: { id: string }) {
     setSide,
     setView,
     open: (panel) => setPop(panel),
+    agent: agentOn,
+    ask: (text) => {
+      if (!meta) return;
+      const item = meta.id;
+      import("../agent/live").then((m) => m.sendPrompt(item, text), toastError);
+      setDrawer("agent");
+    },
     rename: () => {
       const el = titleRef.current;
       if (!el) return;
@@ -242,6 +283,7 @@ export function ItemPage({ id }: { id: string }) {
   const secondary = [
     { id: "item.files", icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files" },
     { id: "item.history", icon: "history" as const, label: "History", active: drawer === "history" },
+    ...(agentOn ? [{ id: "item.agent", icon: "sparkle" as const, label: "Agent", active: drawer === "agent" }] : []),
     { id: "item.preview", icon: "panel" as const, label: showSide ? "Hide preview" : "Show preview", active: showSide },
   ];
   const title = meta ? meta.title || "Untitled" : "…";
@@ -306,13 +348,14 @@ export function ItemPage({ id }: { id: string }) {
               <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
             {secondary.map(({ id: actionId, icon, label, active }) => (
-              <Button key={icon} variant="ghost" icon={icon} class={`bar-secondary${active ? " is-on" : ""}`}
-                onClick={() => run(actionId)} title={icon === "files" ? "Files" : label} aria-label={icon === "panel" ? "Preview" : label}
-                aria-pressed={icon === "panel" ? active : undefined}>
+              // The agent's button stays on a phone; the others fold into the overflow menu there.
+              <Button key={icon} variant="ghost" icon={icon} class={`${icon === "sparkle" ? "bar-agent" : "bar-secondary"}${active ? " is-on" : ""}`}
+                onClick={() => run(actionId)} title={icon === "files" ? "Files" : icon === "sparkle" ? `Agent (${formatKeys("mod+j", isMac)})` : label}
+                aria-label={icon === "panel" ? "Preview" : label} aria-pressed={icon === "panel" || icon === "sparkle" ? active : undefined}>
                 {icon === "files" && files.length ? String(files.length) : null}
               </Button>
             ))}
-            <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.map((x) => x.id), { item: subject })} />
+            <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.filter((x) => x.id !== "item.agent").map((x) => x.id), { item: subject })} />
             {meta.hasIndexHtml && (
               <Popover
                 open={pop === "install"}
@@ -393,16 +436,18 @@ export function ItemPage({ id }: { id: string }) {
           </section>
         )}
         {drawer && (
-          <aside class="drawer" aria-label={drawer === "files" ? "Files" : "History"}>
+          <aside class={`drawer${drawer === "agent" ? " agent-drawer" : ""}`} aria-label={DRAWER_TITLES[drawer]}>
             <div class="drawer-head">
-              <h2>{drawer === "files" ? "Files" : "History"}</h2>
+              <h2>{DRAWER_TITLES[drawer]}</h2>
               <Button variant="ghost" icon="close" aria-label="Close" onClick={() => setDrawer(null)} />
             </div>
             {drawer === "files" ? (
               <FilesDrawer id={id} files={files} root={root} canEdit={editMeta} onChanged={reload} />
-            ) : (
+            ) : drawer === "history" ? (
               <HistoryDrawer id={id} canRestore={editMeta} />
-            )}
+            ) : meta ? (
+              <AgentDrawerLazy item={meta.id} onHistory={() => setDrawer("history")} />
+            ) : null}
           </aside>
         )}
       </div>
