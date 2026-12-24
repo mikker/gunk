@@ -254,9 +254,11 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   drawer, its socket client and rows in their own chunk. Actions `item.agent`
   (⌘J) and `agent.ask` (⌘K's last row, "Ask: <query>").
 - **e2e:** `tests/lib/fake-anthropic.ts` is a scripted Messages API (per item,
-  by the ID in the system prompt); `run.ts` starts it and stores an org key
-  whose base URL is the fake's (`PUT /api/settings/agent`). Not on workerd,
-  which refuses loopback: `agent.spec.ts` skips.
+  by the ID in the system prompt); `run.ts` starts it, and `agent.spec.ts`
+  stores an org key with the fake as base URL (only the org's key may use a
+  loopback http URL) for its own serial run. `agent-keys.spec.ts` changes the
+  org's agent settings, so Playwright runs it after every other spec. Not on
+  workerd, which refuses loopback: `agent.spec.ts` skips.
 - `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
   on a real runtime with no key (a fake Messages API; on workerd, a fake key
   against api.anthropic.com), including a run killed mid-request that the
