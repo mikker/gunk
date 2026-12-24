@@ -161,6 +161,26 @@ describe("the agent's live socket", () => {
     live.ws.close(1000);
   });
 
+  it("keeps at most MAX_LIVE_SOCKETS sockets a user, closing the oldest", async () => {
+    const { MAX_LIVE_SOCKETS } = await import("./agent-do");
+    const u = await newUser();
+    const item = await createItem(u.cookie, { body: "x" });
+    const sockets: Live[] = [];
+    for (let i = 0; i <= MAX_LIVE_SOCKETS; i++) {
+      const live = await connect(u.cookie);
+      live.send({ type: "watch", item: item.id });
+      await live.until((m) => m.type === "view");
+      sockets.push(live);
+    }
+    expect(await sockets[0]!.closed).toBe(1008);
+    // The rest still work.
+    const last = sockets.at(-1)!;
+    last.send({ type: "watch", item: "0".repeat(32) });
+    await last.until((m) => m.type === "error" && m.item === "0".repeat(32));
+    expect(await runInDurableObject(agentOf(u.user.id), (_a: AgentDO, state) => state.getWebSockets().length)).toBe(MAX_LIVE_SOCKETS);
+    for (const s of sockets.slice(1)) s.ws.close(1000);
+  });
+
   it("refuses an item the user can't read, and malformed frames", async () => {
     const owner = await newUser();
     const stranger = await newUser();

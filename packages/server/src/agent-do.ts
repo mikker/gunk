@@ -81,7 +81,12 @@ const SETTLE_TIMEOUT_MS = 30_000;
 export const PROMPTS_PER_MINUTE = 30;
 
 /** What a live socket keeps across hibernation: its user, and per watched item the newest entry it was sent. */
-type LiveAttachment = { uid: string; scope: TokenScope; items: Record<string, number | null> };
+type LiveAttachment = { uid: string; scope: TokenScope; items: Record<string, number | null>; opened?: number };
+
+/** Live sockets one user's object keeps (a tab has one); a new one past this closes the oldest. */
+export const MAX_LIVE_SOCKETS = 8;
+/** The close code for a socket a newer one replaced: policy violation. */
+const CLOSE_REPLACED = 1008;
 
 /** One item a socket watches. `handle` is null until the conversation exists (its first prompt). */
 type LiveWatch = {
@@ -315,8 +320,29 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     this.#ownUser(who.uid);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ uid: who.uid, scope: who.scope, items: {} } satisfies LiveAttachment);
+    pair[1].serializeAttachment({ uid: who.uid, scope: who.scope, items: {}, opened: Date.now() } satisfies LiveAttachment);
+    await this.#closeOldest();
     return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  /** Past MAX_LIVE_SOCKETS, closes the oldest sockets, so one user can't hold watches without bound. */
+  async #closeOldest(): Promise<void> {
+    const sockets = this.ctx.getWebSockets();
+    if (sockets.length <= MAX_LIVE_SOCKETS) return;
+    const opened = (ws: WebSocket) => (ws.deserializeAttachment() as LiveAttachment | null)?.opened ?? 0;
+    const oldest = sockets.sort((a, b) => opened(a) - opened(b)).slice(0, sockets.length - MAX_LIVE_SOCKETS);
+    for (const ws of oldest) {
+      await this.#drop(ws);
+      try {
+        ws.close(CLOSE_REPLACED, `at most ${MAX_LIVE_SOCKETS} live sockets`);
+      } catch {
+        try {
+          ws.close(1000, "replaced"); // a runtime that refuses 1008 from a server socket (celld takes 1000 and 3000-4999)
+        } catch {
+          // already closed
+        }
+      }
+    }
   }
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
