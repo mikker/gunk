@@ -35,6 +35,7 @@
 .agent-diff span { color: var(--muted); }
 .agent-diff del { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); text-decoration: line-through; }
 .agent-diff ins { text-decoration: none; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.agent-diff del + ins { margin-left: 0.6ch; }
 
 .agent-working { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; }
 .agent-pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1s infinite; flex: none; }
