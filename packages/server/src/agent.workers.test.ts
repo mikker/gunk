@@ -71,7 +71,7 @@ describe("the agent", () => {
     expect(errorsOf(t.entries)).toEqual([false, false]);
     expect(toolResults(t.entries).map((e) => e.toolName)).toEqual(["read_item", "edit_body"]);
     expect(JSON.stringify(toolResults(t.entries)[0]!.content)).toContain("Hello world");
-    expect(toolResults(t.entries)[1]!.details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: " Gunk", newText: " world", atEnd: true } });
+    expect(toolResults(t.entries)[1]!.details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: "Hello Gunk", newText: "Hello world", atStart: true, atEnd: true } });
     expect(lastText(t.entries)).toBe("Done.");
 
     // The item's title and kind are in the system prompt.

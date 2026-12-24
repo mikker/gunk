@@ -91,7 +91,7 @@ describe("the agent's live socket", () => {
     expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
     expect(entries[0]!.content).toBe("Greet Gunk");
     const details = entries[2]!.details as AgentEditDetails;
-    expect(details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: " Gunk", newText: " world", atEnd: true } });
+    expect(details).toEqual({ itemId: item.id, textRev: expect.any(Number), undo: { kind: "text", oldText: "Hello Gunk", newText: "Hello world", atStart: true, atEnd: true } });
     expect(live.messages.some((m) => m.type === "update" && m.live?.busy === true)).toBe(true);
 
     // The same as the transcript says.

@@ -3,9 +3,11 @@
 // the body and data whole, so Undo doesn't restore: it reverses just the one
 // edit, and only while that edit is still there.
 //
-// - Body: the edit's new span with at least a character of context on each
-//   side (so typing right next to it counts as a change), more until it is
-//   unique, and whether that context reached the body's start or end. The
+// - Body: the edit's new span with at least eight characters of context on
+//   each side (fewer only at the body's start or end), more until it is
+//   unique, and whether that context reached the body's start or end. So
+//   typing near it counts as a change, and a span that's a single common
+//   character plus a neighbour can't match the wrong place after a reload. The
 //   client replaces it with the old span only while it is still there exactly
 //   once (web/src/agent/undo.ts).
 // - Data: the value at the op's path before and after. The client puts `before`
@@ -16,7 +18,7 @@
 import { type AgentUndo, applyDataOp, type DataOp, getAt, type Json, jsonByteLength } from "@gunk/shared";
 
 /** Context sizes tried around a text edit, in characters, until its span is unique. */
-const CONTEXT = [1, 8, 16, 32, 64, 128, 256];
+const CONTEXT = [8, 16, 32, 64, 128, 256];
 type TextUndo = Extract<AgentUndo, { kind: "text" }>;
 
 /** Undo data for a value bigger than this isn't kept in the transcript: use History. */

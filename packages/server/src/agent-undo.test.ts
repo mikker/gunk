@@ -9,17 +9,23 @@ const patch = (text: string, oldText: string, newText: string) => {
 };
 
 describe("bodyUndo", () => {
-  test("reverses a replacement, with a character of context and the body's end", () => {
+  test("reverses a replacement, with eight characters of context (fewer at the body's ends)", () => {
     const u = bodyUndo("Hello world", "world", "Gunk")!;
-    expect(u).toEqual({ kind: "text", oldText: " Gunk", newText: " world", atEnd: true });
+    expect(u).toEqual({ kind: "text", oldText: "Hello Gunk", newText: "Hello world", atStart: true, atEnd: true });
     expect(applyTextUndo("Hello Gunk", u)).toBe("Hello world");
-    // Typing right after it, elsewhere, or a second copy: no longer the edit.
+    // Typing next to it, near it, or a second copy: no longer the edit.
     expect(applyTextUndo("Hello Gunks", u)).toBeNull();
     expect(applyTextUndo("Hello Gunk Gunk", u)).toBeNull();
-    expect(applyTextUndo("Oh. Hello Gunk", u)).toBe("Oh. Hello world");
-    const mid = bodyUndo("a final word", "final", "draft")!;
-    expect(mid).toEqual({ kind: "text", oldText: " draft ", newText: " final " });
-    expect(applyTextUndo("a draftly word", mid)).toBeNull();
+    expect(applyTextUndo("Oh. Hello Gunk", u)).toBeNull(); // the context reached the start
+    const long = "It was the final word of the night";
+    const mid = bodyUndo(long, "final", "draft")!;
+    expect(mid).toEqual({ kind: "text", oldText: "was the draft word of", newText: "was the final word of" });
+    expect(applyTextUndo("It was the draft word of the night", mid)).toBe(long);
+    expect(applyTextUndo("It was the draftly word of the night", mid)).toBeNull();
+    expect(applyTextUndo("It was teh draft word of the night", mid)).toBeNull();
+    // A one-character edit next to common text still carries enough to be found only where it was.
+    const one = bodyUndo("a b a b a b c", "c", "d")!;
+    expect(one.oldText.length).toBeGreaterThanOrEqual(9);
     expect(bodyUndo("x", "x", "y")).toEqual({ kind: "text", oldText: "y", newText: "x", atStart: true, atEnd: true });
     expect(applyTextUndo("yz", bodyUndo("x", "x", "y")!)).toBeNull();
   });
