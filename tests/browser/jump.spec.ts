@@ -18,7 +18,7 @@ test("jump from mobile feed and editor, restore each scroll position and close o
   await trigger.click();
   await expect(input).toBeFocused();
   await input.fill(titles[0]!);
-  await page.getByRole("option", { name: titles[0] }).click();
+  await page.getByRole("option", { name: titles[0], exact: true }).click();
   const editor = page.locator(".cm-content");
   await expect(editor).toContainText(titles[0]!);
   const scroll = page.locator(".doc-scroll");
@@ -26,8 +26,8 @@ test("jump from mobile feed and editor, restore each scroll position and close o
   await page.keyboard.press("Meta+k");
   await expect(input).toBeFocused();
   await input.fill(prefix);
-  await expect(page.getByRole("option", {name: titles[1]})).toBeVisible();
-  await input.press("ArrowDown");
+  await expect(page.getByRole("option", {name: titles[1], exact: true})).toBeVisible();
+  // The other document is the first row (this one isn't listed; the agent's "Ask: …" may follow).
   await input.press("Enter");
   await expect(editor).toContainText(titles[1]!);
   await expect.poll(() => sockets).toBe(2);
@@ -53,7 +53,7 @@ test("unsynced editor refuses a switch and browser back", async ({page, context}
   await page.keyboard.type("unsynced");
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox", {name:"Find or run a command"}).fill(b.item.title);
-  await page.getByRole("option", {name:b.item.title}).click();
+  await page.getByRole("option", {name:b.item.title, exact: true}).click();
   await expect(page.getByText(/Wait for your edits/)).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(base() + "/_/items/" + a.item.id);
@@ -83,9 +83,10 @@ test("Jump warms only the capability and reads fresh metadata on selection", asy
   expect(sockets).toBe(2);
   // A refreshed result list can temporarily displace the warmed hit.
   await input.fill(crypto.randomUUID());
-  await expect(page.getByText("No matches")).toBeVisible();
+  // No document (at most the agent's "Ask: …").
+  await expect(page.getByRole("option").filter({ hasNotText: "Ask:" })).toHaveCount(0);
   await input.fill(b.item.title);
-  await expect(page.getByRole("option", { name: b.item.title })).toBeVisible();
+  await expect(page.getByRole("option", { name: b.item.title, exact: true })).toBeVisible();
   await input.press("Enter");
   await expect(page.locator(".cm-content")).toContainText("Jump destination");
   expect(reads).toBe(1);
@@ -122,7 +123,9 @@ test("phone toolbar keeps six peers and app actions in view", async ({ page, con
     const shots = process.env.GUNK_E2E_SHOTS;
     if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png` });
     await page.getByRole("button", { name: "More actions" }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Files (1)", "History", "Show preview"]);
+    // The agent's when it's on (run.ts's fake model).
+    const agent = process.env.GUNK_E2E_ANTHROPIC ? ["Agent"] : [];
+    await expect(page.getByRole("menuitem")).toHaveText(["Files (1)", "History", ...agent, "Show preview"]);
     if (shots) await page.screenshot({ path: `${shots}/toolbar-menu-${width}.png` });
     await page.keyboard.press("Escape");
   }

@@ -348,14 +348,13 @@ export function ItemPage({ id }: { id: string }) {
               <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
             {secondary.map(({ id: actionId, icon, label, active }) => (
-              // The agent's button stays on a phone; the others fold into the overflow menu there.
-              <Button key={icon} variant="ghost" icon={icon} class={`${icon === "sparkle" ? "bar-agent" : "bar-secondary"}${active ? " is-on" : ""}`}
+              <Button key={icon} variant="ghost" icon={icon} class={`bar-secondary${active ? " is-on" : ""}`}
                 onClick={() => run(actionId)} title={icon === "files" ? "Files" : icon === "sparkle" ? `Agent (${formatKeys("mod+j", isMac)})` : label}
                 aria-label={icon === "panel" ? "Preview" : label} aria-pressed={icon === "panel" || icon === "sparkle" ? active : undefined}>
                 {icon === "files" && files.length ? String(files.length) : null}
               </Button>
             ))}
-            <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.filter((x) => x.id !== "item.agent").map((x) => x.id), { item: subject })} />
+            <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.map((x) => x.id), { item: subject })} />
             {meta.hasIndexHtml && (
               <Popover
                 open={pop === "install"}
