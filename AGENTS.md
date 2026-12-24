@@ -237,6 +237,26 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any unseals, and a
   key read under OLD is re-sealed under NEW; drop OLD once every key was read
   (or re-entered). AgentDO also refuses more than 30 prompts a minute per user.
+- **Live socket** (`GET /api/agent/ws`, protocol in `shared/src/agent-live.ts`):
+  hibernatable sockets on `AgentDO`, one pi-durable watch per watched item,
+  re-made from the sockets' attachments when the object wakes; clients resume
+  with `after` (the newest entry they have). `agent-live.ts` turns pi-durable's
+  view into our own messages (the browser never sees pi-durable's shapes);
+  every commit re-checks the item access (`accessCheckMs()`), and a disabled
+  user's socket closes 4001. The UI offers the agent while `GET /api/agent/key`
+  says `active !== null`.
+- **Undo** (`agent-undo.ts`): edit results carry `details.undo`, the reverse of
+  that one edit (a text span with its neighbours, or a data path's value before
+  and after). The drawer applies it only while the edit is still there
+  (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`); History's
+  restore would put back everything since, and snapshots are ten minutes apart.
+- **Web:** `web/src/agent/`: `available.ts` in the item page's chunk; the
+  drawer, its socket client and rows in their own chunk. Actions `item.agent`
+  (⌘J) and `agent.ask` (⌘K's last row, "Ask: <query>").
+- **e2e:** `tests/lib/fake-anthropic.ts` is a scripted Messages API (per item,
+  by the ID in the system prompt); `run.ts` starts it and stores an org key
+  whose base URL is the fake's (`PUT /api/settings/agent`). Not on workerd,
+  which refuses loopback: `agent.spec.ts` skips.
 - `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
   on a real runtime with no key (a fake Messages API; on workerd, a fake key
   against api.anthropic.com), including a run killed mid-request that the
