@@ -9,7 +9,7 @@ import { Icon } from "../ui/icons";
 import { Button, toastError } from "../ui/kit";
 import { type AgentProblem, clearProblem, conversation, loadEarlier, sendPrompt, stopRun, subscribeConversation, watchConversation } from "./live";
 import { type Diff, type Row, rows, undoOf } from "./rows";
-import { undoEdit } from "./undo";
+import { markUndone, undoEdit, wasUndone } from "./undo";
 import "./agent.css";
 
 export type AgentDrawerProps = {
@@ -117,7 +117,7 @@ function RowView({ row, item, onHistory }: { row: Row; item: string; onHistory: 
             <Icon name={row.name === "read_item" ? "eye" : row.name === "update_data" ? "sliders" : "pencil"} size={14} />
             <span>{row.label}</span>
             {row.status === "running" && <span class="agent-pulse" aria-hidden="true" />}
-            <UndoButton item={item} undo={undoOf(row)} onHistory={onHistory} />
+            <UndoButton item={item} call={row.key} undo={undoOf(row)} onHistory={onHistory} />
           </div>
           {row.error && <p class="agent-tool-error">{row.error}</p>}
           {row.diff && row.status !== "error" && <DiffView diff={row.diff} />}
@@ -140,8 +140,8 @@ function DiffView({ diff }: { diff: Diff }) {
 
 type UndoState = "idle" | "working" | "done" | "changed";
 
-function UndoButton({ item, undo, onHistory }: { item: string; undo: AgentUndo | null; onHistory: () => void }) {
-  const [s, setS] = useState<UndoState>("idle");
+function UndoButton({ item, call, undo, onHistory }: { item: string; call: string; undo: AgentUndo | null; onHistory: () => void }) {
+  const [s, setS] = useState<UndoState>(() => (wasUndone(item, call) ? "done" : "idle"));
   if (!undo) return null;
   if (s === "done") return <span class="agent-undone">Undone</span>;
   if (s === "changed") {
@@ -156,7 +156,9 @@ function UndoButton({ item, undo, onHistory }: { item: string; undo: AgentUndo |
       onClick={async () => {
         setS("working");
         try {
-          setS(await undoEdit(item, undo));
+          const r = await undoEdit(item, undo);
+          if (r === "done") markUndone(item, call);
+          setS(r);
         } catch (e) {
           setS("idle");
           toastError(e);

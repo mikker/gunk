@@ -2,13 +2,22 @@
 // reverses just that edit, and only while it is still there. Nothing is
 // restored from History, which would put back everything since.
 
-import { type AgentUndo, applyTextUndo, type Json } from "@gunk/shared";
+import { type AgentUndo, applyTextUndo, getAt, type Json } from "@gunk/shared";
 import { api, ApiError } from "../lib/api";
 
 export type UndoResult = "done" | "changed";
+type DataUndo = Extract<AgentUndo, { kind: "data" }>;
 
-const dataUrl = (item: string, path: string) =>
-  `/api/items/${encodeURIComponent(item)}/data${path.split("/").slice(1).map((s) => `/${encodeURIComponent(s)}`).join("")}`;
+const dataRoot = (item: string) => `/api/items/${encodeURIComponent(item)}/data`;
+
+/**
+ * The URL of the data at `path`; null for the one pointer a URL can't name: "/" (the root's "" key), as
+ * `/data/` reads as the root itself.
+ */
+export function dataUrl(item: string, path: string): string | null {
+  if (path === "/") return null;
+  return dataRoot(item) + path.split("/").slice(1).map((s) => `/${encodeURIComponent(s)}`).join("");
+}
 
 export function sameJson(a: Json | undefined, b: Json | undefined): boolean {
   if (a === b) return true;
@@ -20,24 +29,82 @@ export function sameJson(a: Json | undefined, b: Json | undefined): boolean {
   return ka.length === Object.keys(bo).length && ka.every((k) => k in bo && sameJson((a as Record<string, Json>)[k], bo[k]));
 }
 
+/** The write that puts a data edit back, given the data now; "changed" when the edit isn't there any more. */
+export function dataUndoWrite(item: string, root: Json, undo: DataUndo): "changed" | { method: "PUT" | "DELETE"; url: string; json?: Json } {
+  let now: Json | undefined;
+  try {
+    now = getAt(root, undo.path);
+  } catch {
+    now = undefined;
+  }
+  if (!sameJson(now, undo.after?.value)) return "changed";
+  const url = dataUrl(item, undo.path);
+  if (url !== null) return undo.before ? { method: "PUT", url, json: undo.before.value } : { method: "DELETE", url };
+  // "/": the root's "" key, written as the whole root (the If-Match keeps anything else in it as it is).
+  if (typeof root !== "object" || root === null || Array.isArray(root)) return "changed";
+  const next: Record<string, Json> = { ...root };
+  if (undo.before) next[""] = undo.before.value;
+  else delete next[""];
+  return { method: "PUT", url: dataRoot(item), json: next };
+}
+
 /** "changed" when the edit isn't there any more (someone changed that part since, or it was undone). */
 export async function undoEdit(item: string, undo: AgentUndo): Promise<UndoResult> {
   try {
     if (undo.kind === "text") return await undoText(item, undo);
-    const url = dataUrl(item, undo.path);
-    const res = await fetch(url, { headers: { "Gunk-Harness": "web" }, credentials: "same-origin" });
-    if (res.status !== 200 && res.status !== 404) throw new ApiError(res.status, `http_${res.status}`, res.statusText);
+    // The whole data, for its revision: a path that isn't there (404) has no ETag, and the write must still
+    // fail if anything changed since this read.
+    const res = await fetch(dataRoot(item), { headers: { "Gunk-Harness": "web" }, credentials: "same-origin" });
+    if (!res.ok) throw new ApiError(res.status, `http_${res.status}`, res.statusText);
     const etag = res.headers.get("ETag");
-    const now = res.status === 200 ? ((await res.json()) as Json) : undefined;
-    if (!sameJson(now, undo.after?.value)) return "changed";
-    // A 404 at a nested path doesn't say the data's revision: then without If-Match.
-    const headers: Record<string, string> = etag ? { "If-Match": etag } : {};
-    if (undo.before) await api(url, { method: "PUT", json: undo.before.value, headers });
-    else await api(url, { method: "DELETE", headers });
+    if (!etag) throw new ApiError(res.status, "no_etag", "the data came without its revision");
+    const write = dataUndoWrite(item, (await res.json()) as Json, undo);
+    if (write === "changed") return "changed";
+    await api(write.url, { method: write.method, ...(write.json !== undefined ? { json: write.json } : {}), headers: { "If-Match": etag } });
     return "done";
   } catch (e) {
     if (e instanceof ApiError && (e.code === "conflict" || e.status === 412)) return "changed";
     throw e;
+  }
+}
+
+// Undone edits, per tab: an undo already done isn't offered again after a reload (the edit's span may be back
+// by then, put there by the undo itself). Keyed by item and tool call; the newest few hundred kept.
+
+const UNDONE_KEY = "gunk.agent.undone";
+const UNDONE_MAX = 500;
+export type UndoneStore = Pick<Storage, "getItem" | "setItem">;
+
+function tabStore(): UndoneStore | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null; // storage blocked
+  }
+}
+
+function undoneList(s: UndoneStore): string[] {
+  try {
+    const v: unknown = JSON.parse(s.getItem(UNDONE_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function wasUndone(item: string, call: string, s: UndoneStore | null = tabStore()): boolean {
+  return s !== null && undoneList(s).includes(`${item} ${call}`);
+}
+
+export function markUndone(item: string, call: string, s: UndoneStore | null = tabStore()): void {
+  if (!s) return;
+  const id = `${item} ${call}`;
+  const list = undoneList(s).filter((x) => x !== id);
+  list.push(id);
+  try {
+    s.setItem(UNDONE_KEY, JSON.stringify(list.slice(-UNDONE_MAX)));
+  } catch {
+    // Full or blocked: Undo is offered again after a reload, and finds the edit changed.
   }
 }
 
