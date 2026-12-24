@@ -12,6 +12,14 @@ import type { EntryRecord, JsonObject } from "@earendil-works/pi-durable";
 import type { AgentEntry, AgentLiveServerMessage, AgentLiveState, AgentTranscript, Json } from "@gunk/shared";
 import { AGENT_BUDGET, AGENT_NO_KEY } from "./agent-keys";
 
+/**
+ * Most characters of a tool result's content sent to clients. The drawer shows a result in
+ * words ("Read the document") and only an error's message from its content, so a longer one
+ * (a read_item window can be 100k characters) goes out as a stub; the transcript keeps it whole
+ * for the model.
+ */
+export const MAX_CLIENT_RESULT_CHARS = 2_000;
+
 /** A transcript entry, flattened for clients (AgentEntry). */
 export function flatten(e: EntryRecord): AgentEntry {
   const m = e.model?.[0];
@@ -21,6 +29,8 @@ export function flatten(e: EntryRecord): AgentEntry {
   out.content = m.content as unknown as Json;
   if ("timestamp" in m && typeof m.timestamp === "number") out.timestamp = m.timestamp;
   if (m.role === "toolResult") {
+    const chars = JSON.stringify(m.content).length;
+    if (chars > MAX_CLIENT_RESULT_CHARS) out.content = [{ type: "text", text: `(${chars} characters, not sent)` }];
     out.toolName = m.toolName;
     out.toolCallId = m.toolCallId;
     if (m.isError) out.isError = true;

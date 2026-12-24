@@ -81,6 +81,36 @@ describe("the agent", () => {
     expect(meta.item.updatedBy).toMatchObject({ actor: `user:${u.user.id}`, harness: "agent" });
   });
 
+  it("reads a big item in windows, and sends clients a stub of each read", async () => {
+    const u = await newUser();
+    const big = "a".repeat(100_000) + "MARKER" + "b".repeat(100_000);
+    const item = await createItem(u.cookie, { body: big, data: { notes: "n".repeat(30_000), todos: [{ t: "milk" }] } });
+    await script(u.user.id, [
+      { tool: "read_item", args: {} },
+      { tool: "read_item", args: { offset: 80_000 } },
+      { tool: "read_item", args: { offset: 160_000, dataPath: "/todos" } },
+      { text: "Read it." },
+    ]);
+    expect(await ask(u.user.id, item.id, "Read it all", u.cookie)).toEqual({ status: "done" });
+
+    // What the model got: windows of the body, pointing at the next, and the data outlined, then narrowed.
+    const requests = await inAgent(u.user.id, (agent) => agent.requests);
+    const results = (r: string) => (JSON.parse(r) as { messages: { role: string; content: { text?: string }[] }[] }).messages.filter((m) => m.role === "toolResult").map((m) => JSON.parse(m.content[0]!.text!) as Record<string, unknown>);
+    const [first, second, third] = results(requests.at(-1)!);
+    expect(first).toMatchObject({ bodyLength: big.length, offset: 0, truncated: true, next: 80_000, dataTruncated: true, dataOutline: { keys: { notes: "string of 30000 characters", todos: "array of 1" } } });
+    expect(first!.body).toHaveLength(80_000);
+    expect(second).toMatchObject({ offset: 80_000, truncated: true, next: 160_000 });
+    expect(second).not.toHaveProperty("dataOutline");
+    expect(second!.body).toContain("MARKER");
+    expect(third).toMatchObject({ offset: 160_000, truncated: false, dataPath: "/todos", data: [{ t: "milk" }] });
+    expect(requests.at(-1)!.length).toBeLessThan(400_000);
+
+    // What clients get: a stub for each read; the drawer only words it.
+    const reads = toolResults((await transcript(item.id, u.cookie)).entries);
+    expect(reads.map((e) => e.isError ?? false)).toEqual([false, false, false]);
+    for (const r of reads.slice(0, 2)) expect(r.content).toEqual([{ type: "text", text: expect.stringMatching(/^\(\d+ characters, not sent\)$/) }]);
+  });
+
   it("updates data with the data ops", async () => {
     const u = await newUser();
     const item = await createItem(u.cookie, { data: { todos: [] } });

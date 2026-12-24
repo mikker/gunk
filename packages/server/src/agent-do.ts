@@ -534,9 +534,11 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 const IDLE = { busy: false, tools: [], retry: null, runFailure: null, queued: [] } as const satisfies AgentLiveState;
 
 function send(ws: WebSocket, msg: AgentLiveServerMessage): void {
+  const json = JSON.stringify(msg);
   try {
-    ws.send(JSON.stringify(msg));
-  } catch {
-    // closed meanwhile
+    ws.send(json);
+  } catch (e) {
+    // Closed meanwhile; otherwise say so, as a drawer that missed this waits for it.
+    if (ws.readyState === WebSocket.OPEN) console.error("agent live send failed", json.length, String(e));
   }
 }

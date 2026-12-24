@@ -25,6 +25,7 @@ import {
   type TokenScope,
   userActor,
 } from "@gunk/shared";
+import { bodyWindow, dataView, MAX_READ_BODY_CHARS, MAX_READ_DATA_CHARS, READ_OUTPUT_BYTES } from "./agent-read";
 import { AgentItemDoc, AgentUserDoc, runScope } from "./agent-state";
 import { bodyUndo, dataUndo } from "./agent-undo";
 import { indexStub, itemStub } from "./context";
@@ -85,21 +86,31 @@ export function itemTools(env: Env) {
   const readItem = defineTool({
     name: "read_item",
     description:
-      "Read the current item: its title, Markdown body (with textRev), JSON data (with dataRev), and whether you may edit it.",
-    parameters: obj({}),
+      `Read the current item: its title, whether you may edit it, its Markdown body (with textRev) and its JSON data (with dataRev). ` +
+      `The body comes in windows of at most ${MAX_READ_BODY_CHARS} characters: when truncated is true, call again with offset set to next for the rest. ` +
+      `Data whose JSON is over ${MAX_READ_DATA_CHARS} characters comes as an outline (dataOutline); pass dataPath, a JSON pointer, to read a part of it. ` +
+      `Data is left out when you pass an offset without a dataPath.`,
+    parameters: obj({
+      offset: opt(int({ minimum: 0, description: "Where in the body to start, in characters (default 0)" })),
+      length: opt(int({ minimum: 1, maximum: MAX_READ_BODY_CHARS, description: `How many body characters to read (default and most ${MAX_READ_BODY_CHARS})` })),
+      dataPath: opt(str({ description: 'A JSON pointer into the data, e.g. "/todos/3"; "" (the default) for all of it' })),
+    }),
     replay: "safe",
-    execute: (_args, api) =>
+    // pi-durable cuts longer output (50 KB by default); the windows above are sized to fit this.
+    outputLimits: { maxBytes: READ_OUTPUT_BYTES },
+    execute: (args, api) =>
       onItem(env, api, async (item, caller) => {
-        const r = await item.getItem(caller, { body: true, data: true });
+        const withData = !args.offset || args.dataPath !== undefined;
+        const r = await item.getItem(caller, { body: true, data: withData });
         if (!r.ok) return fail(r.error);
         const s = r.value;
         return ok({
           title: s.meta.title,
-          body: s.body ?? "",
-          textRev: s.textRev,
-          data: s.data ?? null,
-          dataRev: s.dataRev,
           canWrite: s.access.write,
+          textRev: s.textRev,
+          ...bodyWindow(s.body ?? "", args.offset, args.length),
+          dataRev: s.dataRev,
+          ...(withData ? dataView(s.data ?? null, args.dataPath) : {}),
         });
       }),
   });

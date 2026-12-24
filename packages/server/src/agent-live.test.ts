@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { EntryRecord, JsonObject } from "@earendil-works/pi-durable";
-import { firstMessage, liveOf, nextMessage, type ViewLike } from "./agent-live";
+import { firstMessage, flatten, liveOf, MAX_CLIENT_RESULT_CHARS, nextMessage, type ViewLike } from "./agent-live";
 
 const user = (id: number, text: string) => ({ id, conversationId: 1, kind: "pi.user", model: [{ role: "user", content: text, timestamp: 5 }] }) as unknown as EntryRecord;
 const view = (entries: EntryRecord[], live: JsonObject = {}, inbox: JsonObject = {}, before?: number): ViewLike => ({
@@ -58,5 +58,20 @@ describe("messages", () => {
     expect(m.sent.entry).toBe(6);
     // Nothing new: the client's own newest stands.
     expect(firstMessage("I", view([], {}, {}, 9), 9).sent.entry).toBe(9);
+  });
+});
+
+describe("flatten", () => {
+  const result = (text: string, isError = false) =>
+    ({ id: 3, conversationId: 1, kind: "pi.tool-result", model: [{ role: "toolResult", toolCallId: "c", toolName: "read_item", content: [{ type: "text", text }], isError, timestamp: 1 }] }) as unknown as EntryRecord;
+
+  test("sends a short tool result whole", () => {
+    expect(flatten(result('{"body":"hi"}'))).toEqual({ id: 3, kind: "pi.tool-result", role: "toolResult", toolName: "read_item", toolCallId: "c", content: [{ type: "text", text: '{"body":"hi"}' }], timestamp: 1 });
+  });
+
+  test("sends a stub for a long one", () => {
+    const e = flatten(result("x".repeat(MAX_CLIENT_RESULT_CHARS)));
+    expect(e.content).toEqual([{ type: "text", text: expect.stringMatching(/^\(\d+ characters, not sent\)$/) }]);
+    expect(e).toMatchObject({ toolName: "read_item", toolCallId: "c" });
   });
 });
