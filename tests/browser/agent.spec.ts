@@ -1,0 +1,136 @@
+// The agent drawer on the item page (packages/web/src/agent/), against a fake
+// Anthropic Messages API (lib/fake-anthropic.ts) that run.ts starts and points
+// the server at. Skipped without it (workerd, or a server you started).
+
+import { expect, type Page, test } from "@playwright/test";
+import { fakeAnthropicClient, type Reply, text, tool } from "../lib/fake-anthropic";
+import { api, base, logIn } from "./env";
+
+const fakeUrl = process.env.GUNK_E2E_ANTHROPIC;
+test.skip(!fakeUrl, "needs the fake Messages API (GUNK_E2E_ANTHROPIC, set by run.ts)");
+const fake = () => fakeAnthropicClient(fakeUrl!);
+
+async function openItem(page: Page, body: string, replies: Reply[], data?: unknown) {
+  const { item } = await api().create({ title: `Agent ${crypto.randomUUID().slice(0, 8)}`, body, ...(data ? { data } : {}) });
+  await fake().script(item.id, replies);
+  await page.goto(`${base()}/_/items/${item.id}`);
+  await expect(page.locator(".cm-content")).toContainText(body.split("\n")[0]!);
+  return item;
+}
+
+const drawer = (page: Page) => page.getByRole("complementary", { name: "Agent" });
+
+async function ask(page: Page, prompt: string) {
+  const box = drawer(page).getByRole("textbox", { name: "Ask the agent" });
+  await box.fill(prompt);
+  await box.press("Enter");
+}
+
+test("asks the agent: its edits show live in the editor and in the drawer, and Undo takes each back", async ({ page, context }) => {
+  await logIn(context);
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const item = await openItem(page, "We leave on Friday.", [
+    tool("read_item"),
+    tool("edit_body", { oldText: "Friday", newText: "Saturday" }),
+    tool("update_data", { op: "set", path: "/status", value: "ready" }),
+    text("Moved it to Saturday and marked it ready.", 50),
+  ], { status: "draft" });
+
+  await page.getByRole("button", { name: "Agent" }).click();
+  await expect(drawer(page).getByRole("textbox", { name: "Ask the agent" })).toBeFocused();
+  // Shift+Enter is a new line, not a send.
+  const box = drawer(page).getByRole("textbox", { name: "Ask the agent" });
+  await box.press("Shift+Enter");
+  await expect(box).toHaveValue("\n");
+  await ask(page, "Move it to Saturday");
+
+  await expect(drawer(page).getByText("Moved it to Saturday and marked it ready.")).toBeVisible();
+  await expect(drawer(page).getByText("Move it to Saturday", { exact: true })).toBeVisible();
+  await expect(drawer(page).getByText("Read the document")).toBeVisible();
+  const edit = drawer(page).locator(".agent-tool", { hasText: "Edited the body" });
+  await expect(edit.locator("del")).toHaveText("Friday");
+  await expect(edit.locator("ins")).toHaveText("Saturday");
+  const data = drawer(page).locator(".agent-tool", { hasText: "Updated data" });
+  await expect(data).toContainText('Set /status to "ready"');
+  // The edit reached the open editor through its own sync.
+  await expect(page.locator(".cm-content")).toContainText("We leave on Saturday.");
+  expect((await api().json("GET", `/api/items/${item.id}/data`)).status).toBe("ready");
+
+  await edit.getByRole("button", { name: "Undo" }).click();
+  await expect(edit).toContainText("Undone");
+  await expect(page.locator(".cm-content")).toContainText("We leave on Friday.");
+  await data.getByRole("button", { name: "Undo" }).click();
+  await expect(data).toContainText("Undone");
+  expect((await api().json("GET", `/api/items/${item.id}/data`)).status).toBe("draft");
+  expect(errors).toEqual([]);
+});
+
+test("Undo refuses an edit changed since, and points at History", async ({ page, context }) => {
+  await logIn(context);
+  await openItem(page, "Status: draft", [tool("edit_body", { oldText: "draft", newText: "final" }), text("Done.")]);
+  // Its key opens it, once the page knows the agent is on.
+  await expect(page.getByRole("button", { name: "Agent" })).toBeVisible();
+  await page.keyboard.press("Control+j");
+  await ask(page, "Finalize");
+  const edit = drawer(page).locator(".agent-tool", { hasText: "Edited the body" });
+  await expect(page.locator(".cm-content")).toContainText("Status: final");
+  // Someone edits the same words.
+  await page.locator(".cm-content").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("ly");
+  await expect(page.locator(".cm-content")).toContainText("Status: finally");
+  await edit.getByRole("button", { name: "Undo" }).click();
+  await expect(edit).toContainText("Changed since");
+  await expect(page.locator(".cm-content")).toContainText("Status: finally");
+  await edit.getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("complementary", { name: "History" })).toBeVisible();
+});
+
+test("Stop ends a run", async ({ page, context }) => {
+  await logIn(context);
+  await openItem(page, "Waiting", ["hang"]);
+  await page.getByRole("button", { name: "Agent" }).click();
+  await ask(page, "Think hard");
+  await expect(drawer(page).getByRole("status")).toHaveText("Working…");
+  await drawer(page).getByRole("button", { name: "Stop" }).click();
+  await expect(drawer(page).getByText("Stopped.")).toBeVisible();
+  await expect(drawer(page).getByRole("button", { name: "Stop" })).toHaveCount(0);
+});
+
+test("⌘K asks the agent what was typed, and opens the drawer", async ({ page, context }) => {
+  await logIn(context);
+  await openItem(page, "Notes", [text("Here's a summary.")]);
+  await expect(page.getByRole("button", { name: "Agent" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const input = page.getByRole("combobox", { name: "Find or run a command" });
+  await input.fill("summarize this");
+  const options = page.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await expect(options.last()).toHaveText("Ask: summarize this");
+  await options.last().click();
+  await expect(drawer(page).getByText("summarize this", { exact: true })).toBeVisible();
+  await expect(drawer(page).getByText("Here's a summary.")).toBeVisible();
+});
+
+test("without a model key the agent isn't offered, and a refused prompt says where to set one", async ({ page, context }) => {
+  await logIn(context);
+  const noKey = { status: 403, contentType: "application/json", body: JSON.stringify({ error: { code: "forbidden", message: "no model key", details: { reason: "agent_no_key" } } }) };
+  await page.route("**/api/agent/items/*/transcript*", (r) => r.fulfill(noKey));
+  await openItem(page, "Plain", []);
+  await expect(page.getByRole("button", { name: "History" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Agent" })).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find or run a command" }).fill("summarize");
+  await expect(page.getByRole("option", { name: /^Ask:/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // The key goes while the page is open: the prompt is refused, with a way to set one.
+  await page.unroute("**/api/agent/items/*/transcript*");
+  await page.route("**/api/agent/items/*/prompt", (r) => r.fulfill(noKey));
+  await page.reload();
+  await page.getByRole("button", { name: "Agent" }).click();
+  await ask(page, "Hello");
+  await expect(drawer(page).getByRole("alert")).toContainText("The agent needs a model key.");
+  await expect(drawer(page).getByRole("link", { name: "Set a key in Settings → Agent" })).toHaveAttribute("href", "/_/settings/agent");
+  await expect(drawer(page).getByRole("textbox", { name: "Ask the agent" })).toHaveValue("Hello");
+});

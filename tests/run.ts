@@ -11,6 +11,7 @@
 //   GUNK_E2E_TIMEOUT=600 bun run e2e    # the whole run's limit in seconds (default 300)
 
 import { join } from "node:path";
+import { type FakeAnthropic, startFakeAnthropic } from "./lib/fake-anthropic";
 import { type FakeGithub, startFakeGithub } from "./lib/fake-github";
 import { runtime, startServer } from "./lib/server";
 
@@ -22,6 +23,9 @@ const children = new Set<{ kill(signal?: number): void }>();
 let server: Awaited<ReturnType<typeof startServer>> | null = null;
 // The server's GitHub (PLAN-AUTH §2.3): a fake the auth tests program over HTTP.
 let github: FakeGithub | null = null;
+// The agent's model (PLAN-AGENT): a fake Messages API the agent tests script. workerd refuses
+// connections to loopback, so there the agent tests skip.
+let anthropic: FakeAnthropic | null = null;
 
 // A watchdog for the whole run: a hang anywhere fails it instead of stalling.
 const limitS = Number(process.env.GUNK_E2E_TIMEOUT ?? 300);
@@ -30,6 +34,7 @@ const watchdog = setTimeout(async () => {
   for (const c of children) c.kill(9);
   await Promise.race([server?.stop(), Bun.sleep(10_000)]);
   await github?.stop();
+  await anthropic?.stop();
   process.exit(1);
 }, limitS * 1000);
 
@@ -45,15 +50,22 @@ async function step(cmd: string[], extra: Record<string, string | undefined> = {
 try {
   if (!process.env.GUNK_E2E_URL) {
     github = await startFakeGithub();
-    server = await startServer({ vars: github.vars });
+    if (runtime() !== "workerd") anthropic = await startFakeAnthropic();
+    server = await startServer({ vars: { ...github.vars, ...anthropic?.vars } });
   }
 } catch (e) {
   console.error(`e2e: FAILED: the server didn't start\n${String(e)}`);
   await github?.stop();
+  await anthropic?.stop();
   process.exit(1);
 }
 // GUNK_E2E_GITHUB: the fake GitHub's URL, only when this run wired the server to it.
-const env: Record<string, string> = { GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base, ...(github ? { GUNK_E2E_GITHUB: github.url } : {}) };
+// GUNK_E2E_ANTHROPIC: the fake model's URL, likewise.
+const env: Record<string, string> = {
+  GUNK_E2E_URL: process.env.GUNK_E2E_URL ?? server!.base,
+  ...(github ? { GUNK_E2E_GITHUB: github.url } : {}),
+  ...(anthropic ? { GUNK_E2E_ANTHROPIC: anthropic.url } : {}),
+};
 console.log(`e2e: server at ${env.GUNK_E2E_URL}${runtime() === "wrangler" ? "" : ` (${runtime()})`}`);
 
 let failed = false;
@@ -71,6 +83,7 @@ try {
 } finally {
   await server?.stop();
   await github?.stop();
+  await anthropic?.stop();
   clearTimeout(watchdog);
 }
 
