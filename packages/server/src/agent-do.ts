@@ -129,7 +129,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       await this.#arm(this.#harness.wake());
       this.#harness.resume();
       await this.#settleAlarm();
-    }).then(() => this.#rewatchAll()).catch((e) => console.error("agent rewatch failed", String(e)));
+    }).then(() => this.rewatchAll()).catch((e) => console.error("agent rewatch failed", String(e)));
   }
 
   // -------------------------------------------------------------------------
@@ -247,7 +247,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 
   async transcript(uid: string, itemId: string, page: { limit?: number; before?: number } = {}): Promise<RpcResult<AgentTranscript>> {
     return this.#guard(uid, async () => {
-      const r = await this.#canRead(uid, itemId);
+      const r = await this.canRead(uid, itemId);
       if (!r.ok) return r;
       const conversation = await this.#existing(itemId);
       if (!conversation) return ok({ itemId, busy: false, entries: [], before: null, runFailure: null });
@@ -353,7 +353,8 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     }
   }
 
-  async #canRead(uid: string, itemId: string): Promise<RpcResult<unknown>> {
+  /** Whether `uid` may read the item now. Protected for the tests. */
+  protected async canRead(uid: string, itemId: string): Promise<RpcResult<unknown>> {
     // ro is enough to read; the transcript holds what the tools read from the item.
     return itemStub(this.env, itemId).getMeta(await callerFor(this.env, uid, "ro"));
   }
@@ -396,7 +397,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 
   // -------------------------------------------------------------------------
   // The live socket's watches. In memory: a hibernated object loses them, and
-  // #rewatchAll() makes them again from the sockets' attachments when it wakes.
+  // rewatchAll() makes them again from the sockets' attachments when it wakes.
 
   #live = new Map<WebSocket, Map<string, LiveWatch>>();
   #key: ReturnType<typeof signingKey> | undefined;
@@ -407,7 +408,8 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     return m;
   }
 
-  async #rewatchAll(): Promise<void> {
+  /** Makes the watches again from the sockets' attachments, when the object wakes. Protected for the tests. */
+  protected async rewatchAll(): Promise<void> {
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() as LiveAttachment | null;
       for (const [item, sent] of Object.entries(att?.items ?? {})) {
@@ -416,18 +418,52 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     }
   }
 
+  /**
+   * Watches `item` on `ws`, replacing any watch of it there. Calls for one item on one socket
+   * can overlap (a client's watch while the wake's rewatchAll() runs, or a quick unwatch): only
+   * the newest call counts, and the swap is synchronous, so a socket never has two watches of an
+   * item (which would send each entry and each streamed append twice).
+   */
   async #watch(ws: WebSocket, item: string, after: number | undefined): Promise<void> {
+    const turn = this.#nextTurn(ws, item);
     const att = ws.deserializeAttachment() as LiveAttachment;
     const allowed = await this.#access(att.uid, item);
+    if (!this.#isTurn(ws, item, turn)) return; // a newer watch or unwatch of it came meanwhile
     if (allowed !== "ok") return this.#refuse(ws, item, allowed);
-    await this.#unwatch(ws, item);
+    this.#stopWatch(ws, item);
     const w: LiveWatch = { item, after, handle: null, starting: false, stopped: false, sent: null, checkedAt: Date.now() };
     this.#watchesOf(ws).set(item, w);
     this.#remember(ws, item, after ?? null);
     const conversation = await this.#existing(item);
+    if (w.stopped) return;
     if (conversation) return this.#start(ws, w, conversation);
     // None yet: an empty view now, so the client knows; the watch starts with the item's first prompt (#startPending).
     send(ws, { type: "view", item, entries: [], before: null, live: IDLE, text: null });
+  }
+
+  /** Watch and unwatch calls per socket and item, so an older one still in flight gives way. */
+  #turns = new Map<WebSocket, Map<string, number>>();
+
+  #nextTurn(ws: WebSocket, item: string): number {
+    let m = this.#turns.get(ws);
+    if (!m) this.#turns.set(ws, (m = new Map()));
+    const turn = (m.get(item) ?? 0) + 1;
+    m.set(item, turn);
+    return turn;
+  }
+
+  #isTurn(ws: WebSocket, item: string, turn: number): boolean {
+    return this.#turns.get(ws)?.get(item) === turn;
+  }
+
+  /** Stops `item`'s watch on `ws`, if any, at once: it sends nothing more. */
+  #stopWatch(ws: WebSocket, item: string): void {
+    const watches = this.#live.get(ws);
+    const w = watches?.get(item);
+    if (!w) return;
+    w.stopped = true;
+    watches!.delete(item);
+    void w.handle?.stop().catch((e) => console.error("agent unwatch failed", String(e)));
   }
 
   async #start(ws: WebSocket, w: LiveWatch, conversation: Conversation): Promise<void> {
@@ -460,27 +496,23 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     }
   }
 
-  async #unwatch(ws: WebSocket, item: string): Promise<void> {
-    const watches = this.#live.get(ws);
-    const w = watches?.get(item);
-    if (w) {
-      w.stopped = true;
-      watches!.delete(item);
-      await w.handle?.stop();
-    }
+  #unwatch(ws: WebSocket, item: string): void {
+    this.#nextTurn(ws, item); // a watch of it still in flight gives way
+    this.#stopWatch(ws, item);
     this.#remember(ws, item, undefined);
   }
 
   async #drop(ws: WebSocket): Promise<void> {
     const watches = this.#live.get(ws);
     this.#live.delete(ws);
+    this.#turns.delete(ws);
     for (const w of watches?.values() ?? []) {
       w.stopped = true;
       await w.handle?.stop();
     }
   }
 
-  /** Records the newest entry `ws` has of `item` (undefined: not watched), for #rewatchAll. */
+  /** Records the newest entry `ws` has of `item` (undefined: not watched), for rewatchAll. */
   #remember(ws: WebSocket, item: string, entry: number | null | undefined): void {
     try {
       const att = ws.deserializeAttachment() as LiveAttachment;
@@ -498,7 +530,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     this.#key ??= signingKey(this.env.SIGNING_KEY);
     if (!(await verifyId(await this.#key, item))) return "item";
     try {
-      return (await this.#canRead(uid, item)).ok ? "ok" : "item";
+      return (await this.canRead(uid, item)).ok ? "ok" : "item";
     } catch (e) {
       if (e instanceof GunkError && e.code === "unauthorized") return "user";
       throw e;
@@ -526,7 +558,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       }
       return;
     }
-    await this.#unwatch(ws, item);
+    this.#unwatch(ws, item);
     send(ws, { type: "error", item, code: "not_found", message: "no such item" });
   }
 }

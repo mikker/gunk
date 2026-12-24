@@ -83,6 +83,33 @@ export class AgentDO extends RealAgentDO {
     await this.ctx.storage.put("script", { steps, next: 0 } satisfies Script);
   }
 
+  #held: { count: number; waiting: (() => void)[] } | null = null;
+
+  /** Holds the next `count` access checks until all of them are waiting, then lets them go together. */
+  holdReads(count: number): void {
+    this.#held = { count, waiting: [] };
+  }
+
+  protected override async canRead(uid: string, itemId: string) {
+    const r = await super.canRead(uid, itemId);
+    const held = this.#held;
+    if (held) {
+      await new Promise<void>((resolve) => {
+        held.waiting.push(resolve);
+        if (held.waiting.length === held.count) {
+          this.#held = null;
+          for (const go of held.waiting) go();
+        }
+      });
+    }
+    return r;
+  }
+
+  /** What the object does on waking: make the watches again from the sockets' attachments. */
+  rewatch(): Promise<void> {
+    return this.rewatchAll();
+  }
+
   release(): void {
     this.#gate.resolve();
   }

@@ -133,6 +133,34 @@ describe("the agent's live socket", () => {
     again.ws.close(1000);
   });
 
+  it("keeps one watch when the wake's rewatch races a client's watch", async () => {
+    const u = await newUser();
+    const item = await createItem(u.cookie, { body: "x" });
+    await script(u.user.id, [{ text: "first" }, { text: "second" }]);
+    const live = await connect(u.cookie);
+    live.send({ type: "watch", item: item.id });
+    await body(await post(`/api/agent/items/${item.id}/prompt`, { content: "1" }, u.cookie), 202);
+    await live.until((m) => idle(m) && entriesOf(live, item.id).some((e) => JSON.stringify(e.content).includes("first")));
+
+    // As on a wake: the attachments' watches are made again while the client's own watch arrives.
+    await runInDurableObject(agentOf(u.user.id), async (a: AgentDO, state) => {
+      const ws = state.getWebSockets()[0]!;
+      a.holdReads(3);
+      await Promise.all([a.rewatch(), a.webSocketMessage(ws, JSON.stringify({ type: "watch", item: item.id })), a.rewatch()]);
+    });
+    const at = live.messages.length;
+    await body(await post(`/api/agent/items/${item.id}/prompt`, { content: "2" }, u.cookie), 202);
+    await live.until((m) => idle(m) && JSON.stringify(m).includes("second"), at);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    // One watch: each entry and each change once.
+    const updates = live.messages.slice(at).filter((m) => m.type === "update");
+    const ids = updates.flatMap((m) => (m.type === "update" ? (m.entries ?? []).map((e) => e.id) : []));
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(updates.filter((m) => m.type === "update" && m.live?.busy === true)).toHaveLength(1);
+    live.ws.close(1000);
+  });
+
   it("refuses an item the user can't read, and malformed frames", async () => {
     const owner = await newUser();
     const stranger = await newUser();
