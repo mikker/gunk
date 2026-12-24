@@ -250,6 +250,16 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   and after). The drawer applies it only while the edit is still there
   (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`); History's
   restore would put back everything since, and snapshots are ten minutes apart.
+- **Retention:** a transcript holds what the tools read, so copies of the item.
+  When an access check (a prompt, the transcript, a live watch) answers `gone`
+  or `not_found`, AgentDO drops that item's conversation: its run stops, it
+  leaves `AgentUserDoc`, and a later prompt starts a new one. pi-durable 1.11
+  can't delete a conversation (a reset only changes what the model sees), so
+  its entries stay in the object's storage, unreachable, and its usage still
+  counts toward the budget. A disabled user's conversations are kept as they
+  are (they may be enabled again). Deleting dropped conversations' entries,
+  and items deleted while nobody looks, is left to a sweep that doesn't exist
+  yet.
 - **Web:** `web/src/agent/`: `available.ts` in the item page's chunk; the
   drawer, its socket client and rows in their own chunk. Actions `item.agent`
   (⌘J) and `agent.ask` (⌘K's last row, "Ask: <query>").

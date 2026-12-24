@@ -218,7 +218,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       // The item, as the user sees it now: any role may ask; the tools need write to change it.
       const caller = await callerFor(this.env, input.uid, input.scope);
       const r = await itemStub(this.env, input.itemId).getItem(caller, { body: false, data: false });
-      if (!r.ok) return r;
+      if (!r.ok) return this.#lost(input.itemId, r);
       const item = { itemId: input.itemId, title: r.value.meta.title, kind: (r.value.meta.hasIndexHtml ? "app" : "document") as ItemKind };
 
       const conversation = await this.#conversationFor(input.uid, item.itemId, key);
@@ -248,7 +248,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   async transcript(uid: string, itemId: string, page: { limit?: number; before?: number } = {}): Promise<RpcResult<AgentTranscript>> {
     return this.#guard(uid, async () => {
       const r = await this.canRead(uid, itemId);
-      if (!r.ok) return r;
+      if (!r.ok) return this.#lost(itemId, r);
       const conversation = await this.#existing(itemId);
       if (!conversation) return ok({ itemId, busy: false, entries: [], before: null, runFailure: null });
       const limit = Math.min(Math.max(1, Math.floor(page.limit ?? PAGE)), MAX_PAGE);
@@ -357,6 +357,40 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   protected async canRead(uid: string, itemId: string): Promise<RpcResult<unknown>> {
     // ro is enough to read; the transcript holds what the tools read from the item.
     return itemStub(this.env, itemId).getMeta(await callerFor(this.env, uid, "ro"));
+  }
+
+  /**
+   * An access check failed: when the item is deleted or expired (gone), or no longer the user's
+   * to read (not_found), its conversation is dropped first (#forget). Returns `r`.
+   */
+  async #lost<T>(itemId: string, r: Extract<RpcResult<T>, { ok: false }>): Promise<typeof r> {
+    if (r.error.code === "gone" || r.error.code === "not_found") await this.#forget(itemId);
+    return r;
+  }
+
+  /**
+   * Drops the item's conversation: its run stops, and nothing reaches it again (a later prompt
+   * on the item, once the user may read it again, starts a new one). pi-durable 1.11 can't
+   * delete a conversation, and a reset only changes what the model sees, so its entries, with
+   * the copies of the item they hold, stay in this object's storage, unreachable, until a sweep
+   * deletes them; its usage stays in the budget (spentUsd()).
+   */
+  async #forget(itemId: string): Promise<void> {
+    const id = (await this.#harness.snapshot(AgentUserDoc, context))?.items[itemId];
+    if (id === undefined) return;
+    const conversationId = Number(id) as ConversationId;
+    await this.#harness.commit(async (tx) => {
+      const user = await tx.doc(AgentUserDoc);
+      if (user.items[itemId] === id) delete user.items[itemId];
+      const doc = await tx.doc(AgentItemDoc, conversationId);
+      doc.title = "";
+      doc.scopes = {};
+    }, context);
+    const conversation = await this.#harness.conversation(conversationId, context);
+    if (!conversation) return;
+    await this.#arm({ ...this.#harness.wake(), active: true });
+    await conversation.abort(context);
+    await this.#settleAlarm();
   }
 
   async #uid(): Promise<string | null> {
@@ -530,7 +564,10 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
     this.#key ??= signingKey(this.env.SIGNING_KEY);
     if (!(await verifyId(await this.#key, item))) return "item";
     try {
-      return (await this.canRead(uid, item)).ok ? "ok" : "item";
+      const r = await this.canRead(uid, item);
+      if (r.ok) return "ok";
+      await this.#lost(item, r);
+      return "item";
     } catch (e) {
       if (e instanceof GunkError && e.code === "unauthorized") return "user";
       throw e;

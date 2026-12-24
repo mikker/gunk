@@ -4,7 +4,9 @@
 
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import type { AgentEntry, AgentTranscript, RpcResult, TokenScope } from "@gunk/shared";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { describe, expect, it } from "vitest";
+import { AgentUserDoc } from "./agent-state";
 import type { Env } from "./env";
 import type { AgentDO, Step } from "./testing/agent-entry";
 import { admin, body, call, createItem, newUser, post } from "./testing/http";
@@ -274,6 +276,36 @@ describe("the agent", () => {
     expect(t).toMatchObject({ ok: false, error: { code: "not_found" } });
     // Nor can they read the conversation over HTTP any more.
     expect((await call(`/api/agent/items/${item.id}/transcript`, { headers: member.cookie })).status).toBe(404);
+  });
+
+  it("drops an item's conversation once the item is deleted, or no longer the user's", async () => {
+    const owner = await newUser();
+    const member = await newUser();
+    const conversationOf = (uid: string, itemId: string) =>
+      inAgent(uid, async (agent) => (await agent.harness.snapshot(AgentUserDoc, BACKGROUND_CONTEXT))?.items[itemId]);
+
+    // Deleted: the transcript answers gone, and the conversation is dropped.
+    const doomed = await createItem(owner.cookie, { body: "secret plans" });
+    await script(owner.user.id, [{ tool: "read_item", args: {} }, { text: "read" }]);
+    expect(await ask(owner.user.id, doomed.id, "Read", owner.cookie)).toEqual({ status: "done" });
+    expect(await conversationOf(owner.user.id, doomed.id)).toBeDefined();
+    expect((await call(`/api/items/${doomed.id}`, { method: "DELETE", headers: owner.cookie })).status).toBe(202);
+    expect([404, 410]).toContain((await call(`/api/agent/items/${doomed.id}/transcript`, { headers: owner.cookie })).status);
+    expect(await conversationOf(owner.user.id, doomed.id)).toBeUndefined();
+
+    // Unshared: dropped at the next check, and shared again it starts afresh.
+    const item = await createItem(owner.cookie, { body: "shared", orgAccess: "write" });
+    await script(member.user.id, [{ text: "one" }, { text: "two" }]);
+    expect(await ask(member.user.id, item.id, "1", member.cookie)).toEqual({ status: "done" });
+    const first = await conversationOf(member.user.id, item.id);
+    await body(await post(`/api/items/${item.id}/share`, { orgAccess: "none" }, owner.cookie));
+    expect((await prompt(item.id, "again", member.cookie)).status).toBe(404);
+    expect(await conversationOf(member.user.id, item.id)).toBeUndefined();
+    await body(await post(`/api/items/${item.id}/share`, { orgAccess: "write" }, owner.cookie));
+    expect((await transcript(item.id, member.cookie)).entries).toEqual([]);
+    expect(await ask(member.user.id, item.id, "2", member.cookie)).toEqual({ status: "done" });
+    expect(await conversationOf(member.user.id, item.id)).not.toBe(first);
+    expect((await transcript(item.id, member.cookie)).entries.filter((e) => e.role === "user").map((e) => e.content)).toEqual(["2"]);
   });
 
   it("refuses an item the user can't see, and acts for an admin as a plain member", async () => {
