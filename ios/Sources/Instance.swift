@@ -246,7 +246,8 @@ private struct Page: UIViewRepresentable {
         }
 
         // The page's ground sets the status bar's style: its theme-color, index.html's light and dark metas, which
-        // follow the system's scheme as the page does (it has no scheme of its own). None yet: the system's style.
+        // follow the system's scheme as the page does, or the theme the user chose in Settings (lib/appearance.ts
+        // points both metas at it). None yet: the system's style.
         func attach(_ view: WKWebView) {
             self.view = view
             ground = view.observe(\.themeColor, options: [.initial, .new]) { [weak self] view, _ in

@@ -8,7 +8,8 @@
     <link rel="preload" as="fetch" href="/api/session" crossorigin />
     <link rel="icon" href="/_/favicon.svg" type="image/svg+xml" />
     <!-- Installable app (PWA): the manifest, home-screen icons, and the bar colours
-         (styles.css --bg, light and dark). The service worker is registered in main.tsx. -->
+         (styles.css --bg, light and dark; lib/appearance.ts points both at a theme the user
+         chose). The service worker is registered in main.tsx. -->
     <link rel="manifest" href="/_/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/_/icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />

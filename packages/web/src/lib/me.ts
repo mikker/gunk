@@ -51,6 +51,12 @@ export function getMe(): Me | null {
   return current;
 }
 
+/** Calls `l` whenever who is signed in (or their record) changes. Returns the unsubscribe. */
+export function subscribeMe(l: () => void): () => void {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
 /** Signed in as `me`, or (null) signed out. */
 export function setMe(me: Me | null): void {
   current = me;

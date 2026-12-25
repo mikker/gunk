@@ -1,10 +1,11 @@
-// Settings (PLAN-AUTH §4.4), its own chunk: profile, API tokens, the agent's key
+// Settings (PLAN-AUTH §4.4), its own chunk: profile, appearance, API tokens, the agent's key
 // (PLAN-AGENT §1), teams, and for admins users, invites and the org. Team owners also see invites for their teams.
 
 import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
 import { pickSection, SECTION_ICONS, sections, type SectionId } from "../lib/settings";
 import { Agent, OrgAgent } from "../settings/Agent";
+import { Appearance } from "../settings/Appearance";
 import { Invites } from "../settings/Invites";
 import { Org } from "../settings/Org";
 import { Profile } from "../settings/Profile";
@@ -24,6 +25,9 @@ export function Settings({ section }: { section: string | null }) {
   switch (current as SectionId) {
     case "profile":
       body = <Profile />;
+      break;
+    case "appearance":
+      body = <Appearance />;
       break;
     case "tokens":
       body = <Tokens />;

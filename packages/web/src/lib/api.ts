@@ -4,6 +4,7 @@
 import { linkRoot } from "@gunk/shared";
 import type {
   AgentTranscript,
+  Appearance,
   AgentKeyInput,
   AgentKeyStatus,
   AgentSettingsPatchInput,
@@ -114,7 +115,13 @@ export type CreateInput = {
   teamAccess?: MemberAccess;
   orgAccess?: MemberAccess;
 };
-export type MePatch = { name?: string; email?: string | null; currentPassword?: string; password?: { current?: string; next: string } };
+export type MePatch = {
+  name?: string;
+  email?: string | null;
+  currentPassword?: string;
+  password?: { current?: string; next: string };
+  appearance?: Appearance | null;
+};
 export type UserChange = { role?: UserRole; status?: UserStatus; name?: string; revokeSessions?: boolean };
 export type InviteInput = { email?: string; role?: UserRole; teamId?: string; teamRole?: TeamRole; ttl?: string };
 export type TokenInput = { name: string; scope: TokenScope; teamId?: string; ttl?: string };

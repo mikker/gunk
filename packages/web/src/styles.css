@@ -787,6 +787,13 @@ body {
 .reveal { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius); background: var(--sunk); }
 .reveal p { margin: 0; }
 .reveal .link-field { align-self: stretch; }
+/* Appearance: each accent a swatch, a radio drawn in its own colour. */
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatches input[type="radio"] { width: 22px; height: 22px; border: 0; background: var(--accent-fill); transition: box-shadow 0.15s, transform 0.15s; }
+@media (hover: hover) { .swatches input[type="radio"]:hover { transform: scale(1.12); } }
+.swatches input:not([data-accent]) { --accent-fill: var(--text); }
+.swatches input[type="radio"]:checked { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-fill); }
+.swatches input[type="radio"]:focus-visible { outline-offset: 5px; }
 .callout { padding: 12px; border-radius: var(--radius-lg); background: var(--hover); }
 .callout code { font-family: var(--mono); font-size: 0.92em; }
 

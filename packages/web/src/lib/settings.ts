@@ -3,11 +3,12 @@
 import { SLUG_MAX_LENGTH } from "@gunk/shared";
 import type { Me } from "./me";
 
-export type SectionId = "profile" | "tokens" | "agent" | "teams" | "users" | "invites" | "org";
+export type SectionId = "profile" | "appearance" | "tokens" | "agent" | "teams" | "users" | "invites" | "org";
 export type Section = { id: SectionId; label: string };
 
 export const SECTION_ICONS = {
   profile: "pencil",
+  appearance: "contrast",
   tokens: "key",
   agent: "sparkle",
   teams: "users",
@@ -21,6 +22,7 @@ export function sections(me: Pick<Me, "admin" | "teams">): Section[] {
   const teamOwner = Object.values(me.teams).includes("owner");
   return [
     { id: "profile", label: "Profile" },
+    { id: "appearance", label: "Appearance" },
     { id: "tokens", label: "API tokens" },
     { id: "agent", label: "Agent" },
     { id: "teams", label: "Teams" },
