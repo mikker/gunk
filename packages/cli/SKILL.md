@@ -35,8 +35,8 @@ are served under the item's root (`/s/<token>/…`), so **use relative paths** (
 `localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `gunk.data`.**
 
 **How it should look:** unless the user gave you design direction, run `gunk kit` (or fetch `<server>/_kit.md`) before
-writing the UI, and follow it. It's Gunk's UI kit: link `<link rel="stylesheet" href="/_kit.css">` (root-relative,
-like `/_sdk.js`), write plain semantic HTML and use its few classes, so the app looks like the rest of Gunk.
+writing the UI, and follow it. It's Gunk's UI kit: it says how to link `/_kit.css` and names the few classes to use;
+the stylesheet alone isn't enough. That way the app looks like the rest of Gunk.
 
 ## The SDK for apps: `<script src="/_sdk.js"></script>`
 

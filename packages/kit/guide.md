@@ -143,3 +143,4 @@ Force a scheme with `<html data-scheme="dark">` (or `light`). Colours you add yo
 - Don't put a heading in small caps above a heading ("eyebrows"), and don't repeat the title in the body.
 - Don't use one-sided borders or coloured edge bars to mark state: use `aria-pressed`, `.badge` or `--hover`.
 - Don't set `font-size` or colours on elements the kit already styles; change a token instead.
+- Don't take colours, fonts or a layout from another skill or library: map them onto the kit's tokens.
