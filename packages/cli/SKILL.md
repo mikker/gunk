@@ -31,8 +31,12 @@ it deleted (`deleted` in `--json`). Symlinks that lead outside the folder are sk
 
 `push` prints an `open:` owner link (expires in 1 h) and, when shared, `view:`/`edit:` links: give the user those. Files
 are served under the item's root (`/s/<token>/…`), so **use relative paths** (`./app.js`, Vite `base: './'`); only
-`/_sdk.js` is root-relative. Every artifact runs in a CSP sandbox with an opaque origin: no cookies, and
+`/_sdk.js` and `/_kit.css` are root-relative. Every artifact runs in a CSP sandbox with an opaque origin: no cookies, and
 `localStorage`/`sessionStorage` are an in-memory shim that forgets on reload. **Persist with `gunk.data`.**
+
+**How it should look:** unless the user gave you design direction, run `gunk kit` (or fetch `<server>/_kit.md`) before
+writing the UI, and follow it. It's Gunk's UI kit: link `<link rel="stylesheet" href="/_kit.css">` (root-relative,
+like `/_sdk.js`), write plain semantic HTML and use its few classes, so the app looks like the rest of Gunk.
 
 ## The SDK for apps: `<script src="/_sdk.js"></script>`
 
