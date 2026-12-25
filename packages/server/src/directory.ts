@@ -15,6 +15,8 @@ import {
   mintUserId,
   normalizeEmail,
   ok,
+  parseAppearance,
+  type Appearance,
   type CreateDeviceInput,
   type CreateInviteInput,
   type CreateUserInput,
@@ -86,6 +88,8 @@ type UserRow = {
   email_verified: number;
   created_at: string;
   last_login_at: string | null;
+  /** JSON (an Appearance with something in it), or NULL. */
+  appearance: string | null;
 };
 
 function userRow(sql: Sql, uid: string): UserRow | null {
@@ -108,7 +112,19 @@ function toUser(sql: Sql, r: UserRow): UserRecord {
     identities,
     createdAt: r.created_at,
     lastLoginAt: r.last_login_at,
+    ...appearanceOf(r.appearance),
   };
+}
+
+/** `{ appearance }` from the stored JSON, or nothing when there's none (or it no longer parses). */
+function appearanceOf(json: string | null): { appearance?: Appearance } {
+  if (!json) return {};
+  try {
+    const a = parseAppearance(JSON.parse(json));
+    return a && Object.keys(a).length > 0 ? { appearance: a } : {};
+  } catch {
+    return {};
+  }
 }
 
 export function getUser(sql: Sql, uid: string): UserRecord | null {
@@ -239,6 +255,12 @@ export function updateUser(sql: Sql, uid: string, patch: UserPatch): RpcResult<U
     args.push(role, status);
   }
   if (changedAccess || patch.revokeSessions) sets.push("session_version = session_version + 1");
+  if (patch.appearance !== undefined) {
+    const a = patch.appearance === null ? {} : parseAppearance(patch.appearance);
+    if (!a) return err("bad_request", "appearance must be { accent?, theme? } with a known accent and theme");
+    sets.push("appearance = ?");
+    args.push(Object.keys(a).length > 0 ? JSON.stringify(a) : null);
+  }
   if (patch.lastLoginAt !== undefined) {
     sets.push("last_login_at = ?");
     args.push(patch.lastLoginAt);

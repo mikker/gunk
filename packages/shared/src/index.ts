@@ -25,3 +25,4 @@ export * from "./access";
 export * from "./api";
 export * from "./references";
 export * from "./relaunch";
+export * from "./appearance";

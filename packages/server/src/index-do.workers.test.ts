@@ -63,7 +63,7 @@ describe("migration from a v1 database", () => {
       const ix = new IndexDO(state, env); // what the next wake runs
       new IndexDO(state, env); // and again: a no-op
 
-      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(6);
+      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(7);
       // 6: the agent's keys and budget ledger.
       for (const t of ["agent_keys", "agent_spend"]) expect(state.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", t).toArray()).toHaveLength(1);
       // The token is now the legacy owner's, with its actor unchanged.
@@ -138,7 +138,7 @@ describe("migration from a v2 database: verified emails", () => {
       const ix = new IndexDO(state, env);
       new IndexDO(state, env); // idempotent
       const sql = state.storage.sql;
-      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(6);
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(7);
       const flag = (id: string) => sql.exec<{ v: number }>("SELECT email_verified AS v FROM users WHERE id = ?", id).one().v;
       expect([flag(ids.locked), flag(ids.gh), flag(ids.typed)]).toEqual([1, 1, 0]);
       expect((await ix.verifiedEmailUser("locked@x.io"))?.uid).toBe(ids.locked);

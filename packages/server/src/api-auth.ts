@@ -12,7 +12,7 @@
 //                                      "authorization_pending" | "slow_down" | "denied" | "expired"
 //   POST   /api/auth/device/approve    { userCode, approve? } -> { device }; without `approve`, just the device (for the page).
 //                                      Cookie sessions only: a token can't mint more tokens.
-//   PATCH  /api/me                     { name?, email?, currentPassword?, password?: { current?, next } } -> { user }
+//   PATCH  /api/me                     { name?, email?, currentPassword?, password?: { current?, next }, appearance?: { accent?, theme? } | null } -> { user }
 //                                      email and password: cookie sessions only; a new email needs
 //                                      currentPassword when the user has a password
 //   DELETE /api/me/identities/:provider -> { unlinked: true }
@@ -33,10 +33,12 @@ import {
   mintUserCode,
   normalizeEmail,
   normalizeUserCode,
+  parseAppearance,
   parseInviteCode,
   passwordProblem,
   type PrincipalRecord,
   type SessionInfo,
+  type UserPatch,
   sessionClearCookie,
   sessionSetCookie,
   signSession,
@@ -289,10 +291,16 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
   const uid = requireUser(a.p);
   const b = await readJsonObject(c.request);
   const index = indexStub(c.env);
-  const patch: { name?: string; email?: string | null } = {};
+  const patch: UserPatch = {};
   if (b.name !== undefined) {
     if (typeof b.name !== "string") throw new GunkError("bad_request", "name must be a string");
     patch.name = b.name;
+  }
+  // The dashboard's look: anyone signed in may change their own, a token too.
+  if (b.appearance !== undefined) {
+    const a = b.appearance === null ? {} : parseAppearance(b.appearance);
+    if (!a) throw new GunkError("bad_request", "appearance must be { accent?, theme? } with a known accent and theme");
+    patch.appearance = a;
   }
   const current = await c.state.principals.get(uid, () => index, { fresh: true });
   if (!current) throw new GunkError("unauthorized", "authentication required");
@@ -324,7 +332,7 @@ export async function mePatch(c: Ctx, a: Authed): Promise<Response> {
     if (right === null) return rateLimited();
     if (!right) throw new GunkError("forbidden", "the current password is wrong");
   }
-  const profileChanged = patch.name !== undefined || patch.email !== undefined;
+  const profileChanged = patch.name !== undefined || patch.email !== undefined || patch.appearance !== undefined;
   if (profileChanged) unwrap(await index.updateUser(uid, patch));
   if (pw) unwrap(await index.setPassword(uid, await hashPassword(pw.next)));
 

@@ -18,6 +18,7 @@
 //   6  The agent's keys (PLAN-AGENT §1): agent_keys (a user's own model key,
 //      sealed), agent_spend (each user's spend on the org key this month). The
 //      org key and the agent settings are settings rows (agent-key-store.ts).
+//   7  users.appearance: the dashboard's accent and theme, as JSON, or NULL.
 //
 // Every step sniffs before it acts, so migrate() is idempotent and cheap to run
 // on every wake. The version is kept in `schema_info` (workerd refuses
@@ -25,7 +26,7 @@
 
 import { LEGACY_OWNER_ID, LEGACY_OWNER_NAME } from "@gunk/shared";
 
-export const INDEX_SCHEMA_VERSION = 6;
+export const INDEX_SCHEMA_VERSION = 7;
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS items(
@@ -279,6 +280,9 @@ export function migrate(sql: SqlStorage, atomically: (fn: () => void) => void): 
     }
 
     if (!/\bicon_json\b/.test(items)) run(sql, "ALTER TABLE items ADD COLUMN icon_json TEXT");
+
+    // 7: the user's appearance.
+    if (!/\bappearance\b/.test(tableSql(sql, "users"))) run(sql, "ALTER TABLE users ADD COLUMN appearance TEXT");
 
     if (indexSchemaVersion(sql) !== INDEX_SCHEMA_VERSION) {
       run(sql, "DELETE FROM schema_info");

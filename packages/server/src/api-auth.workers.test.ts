@@ -58,6 +58,22 @@ describe("invites, registration and password login", () => {
     expect(legacy).toMatchObject({ user: { id: "usr_owner" }, via: "legacy_password" });
   });
 
+  it("PATCH /api/me saves the appearance, the session returns it, and null clears it", async () => {
+    const u = await newUser();
+    const patch = (json: unknown) => call("/api/me", { method: "PATCH", headers: u.cookie, body: JSON.stringify(json) });
+    const saved = await body<{ user: { appearance?: unknown } }>(await patch({ appearance: { accent: "teal", theme: "dark" } }));
+    expect(saved.user.appearance).toEqual({ accent: "teal", theme: "dark" });
+    const session = await body<{ user: { appearance?: unknown } }>(await call("/api/session", { headers: u.cookie }));
+    expect(session.user.appearance).toEqual({ accent: "teal", theme: "dark" });
+    // The system theme is the default, so it isn't stored.
+    expect((await body<{ user: { appearance?: unknown } }>(await patch({ appearance: { accent: "blue", theme: "system" } }))).user.appearance).toEqual({ accent: "blue" });
+    for (const bad of [{ accent: "red" }, { theme: "dim" }, "blue", { accent: "blue", font: "serif" }]) {
+      expect((await patch({ appearance: bad })).status).toBe(400);
+    }
+    const cleared = await body<{ user: { appearance?: unknown } }>(await patch({ appearance: null }));
+    expect(cleared.user.appearance).toBeUndefined();
+  });
+
   it("password change keeps this session and logs out the others; log out everywhere", async () => {
     const u = await newUser();
     const other = cookieOf(await post("/api/auth/login", { email: u.email, password: "correct horse battery" }));
