@@ -35,7 +35,7 @@
   .cell { display: grid; gap: 4px; justify-items: start; min-width: 0; }
   .cell > .cap { font: 10.5px var(--mono); color: var(--faint); }
   .cell dialog { position: static; display: block; margin: 0; animation: none; }
-  .cell .toast { position: static; max-width: 320px; transform: none; animation: none; }
+  .cell .toast { position: static; margin: 0; animation: none; }
   .cell .toolbar { position: relative; padding: 0 12px; width: 100%; border-radius: 8px; border: 1px dashed var(--border); }
   .cell.wide { width: 100%; justify-items: stretch; }
   .demo-box { padding: 8px 10px; border-radius: 6px; background: var(--hover); font-size: 12px; color: var(--muted); }
@@ -46,7 +46,7 @@
   .frame .cap { font: 11px var(--mono); color: var(--faint); }
   .frame-box { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
   .frame-box iframe { display: block; border: 0; transform-origin: 0 0; background: transparent; }
-  #guide { white-space: pre-wrap; max-width: 820px; font-size: 13px; }
+  #guide-text { white-space: pre-wrap; max-width: 820px; font-size: 13px; }
   .probe { position: absolute; width: 0; height: 0; overflow: hidden; }
 </style>
 </head>
@@ -81,8 +81,8 @@
   <section data-view="atoms">
     <div class="panes"><div class="pane light" id="light"></div><div class="pane dark" id="dark"></div></div>
   </section>
-  <section data-view="apps" hidden><div class="apps" id="apps"></div></section>
-  <section data-view="guide" hidden><pre id="guide"></pre></section>
+  <section data-view="apps" hidden><div class="apps" id="app-list"></div></section>
+  <section data-view="guide" hidden><pre id="guide-text"></pre></section>
 </div>
 
 <div class="probe"><div class="pane light"><i id="probe-light"></i></div><div class="pane dark"><i id="probe-dark"></i></div></div>
@@ -175,6 +175,7 @@ function applyState(el, state) {
 
 function frag(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
+let uid = 0;
 function renderAtoms(pane) {
   pane.replaceChildren();
   for (const atom of ATOMS) {
@@ -191,6 +192,8 @@ function renderAtoms(pane) {
         const cell = document.createElement("div");
         cell.className = "cell" + (atom.wide ? " wide" : "");
         const el = frag(v.html);
+        const group = ++uid; // each cell's radios are their own group
+        for (const r of el.querySelectorAll("[name]")) r.name += "-" + group;
         applyState(el, state);
         cell.append(el);
         if ((v.states || atom.states || []).length > 1) cell.insertAdjacentHTML("beforeend", `<span class="cap">${state}</span>`);
@@ -215,7 +218,7 @@ const APPS = [
   { file: "settings.html", title: "Settings" },
 ];
 const SIZES = [{ name: "phone", w: 390, h: 780 }, { name: "desktop", w: 1100, h: 760 }];
-const appsEl = document.getElementById("apps");
+const appsEl = document.getElementById("app-list");
 for (const app of APPS) {
   const sec = frag(`<section class="app"><h2>${app.title} <small><a href="/examples/${app.file}" target="_blank">open</a></small></h2><div class="frames"></div></section>`);
   for (const s of SIZES) {
@@ -267,7 +270,7 @@ touch.checked = localStorage.getItem("studio.touch") === "1";
 const syncTouch = () => { for (const p of document.querySelectorAll(".stage .pane")) p.classList.toggle("touch", touch.checked); };
 touch.addEventListener("change", () => { localStorage.setItem("studio.touch", touch.checked ? "1" : ""); syncTouch(); });
 syncTouch();
-async function loadGuide() { document.getElementById("guide").textContent = await (await fetch("/guide.md")).text(); }
+async function loadGuide() { document.getElementById("guide-text").textContent = await (await fetch("/guide.md")).text(); }
 
 // ---------- Tokens ----------
 const LENGTHS = [

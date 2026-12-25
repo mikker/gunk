@@ -182,7 +182,9 @@ input[type="checkbox"]:not(.switch):checked::before {
   height: 0.7em;
   background: var(--accent-text);
   clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 26%, 86% 12%, 38% 72%);
+  animation: kit-pop 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
+@keyframes kit-pop { from { transform: scale(0.4); } }
 input[type="checkbox"]:indeterminate { border-color: var(--accent-fill); background: linear-gradient(var(--accent-text), var(--accent-text)) center / 55% 2px no-repeat var(--accent-fill); }
 input[type="checkbox"].switch { width: 2.3em; height: 1.3em; place-content: center start; padding: 2px; border: 0; border-radius: 99px; background: var(--card-border-hover); }
 input[type="checkbox"].switch::before { content: ""; width: calc(1.3em - 4px); height: calc(1.3em - 4px); border-radius: 50%; background: var(--field); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 0.15s cubic-bezier(0.3, 1.4, 0.6, 1); }
@@ -316,8 +318,7 @@ a.card { text-decoration: none; transition: border-color 0.12s; }
 /* Toast: a short note at the bottom. Show with hidden=false, hide after a few seconds. */
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  inset: auto 0 calc(var(--space-4) + env(safe-area-inset-bottom));
   z-index: 100;
   display: flex;
   align-items: center;
@@ -328,13 +329,14 @@ a.card { text-decoration: none; transition: border-color 0.12s; }
   border-radius: var(--radius-lg);
   background: var(--accent-fill);
   color: var(--accent-text);
+  width: fit-content;
+  margin-inline: auto;
   box-shadow: var(--overlay-shadow);
-  transform: translateX(-50%);
   animation: kit-toast 0.2s ease-out;
 }
 .toast.danger { background: var(--danger); color: var(--danger-text); }
 .toast > :is(button, .button) { height: auto; margin: -4px -8px -4px 0; padding: 4px 8px; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-@keyframes kit-toast { from { opacity: 0; transform: translate(-50%, 8px); } }
+@keyframes kit-toast { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; }
