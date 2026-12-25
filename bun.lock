@@ -16,6 +16,7 @@
         "gunk": "./src/main.ts",
       },
       "dependencies": {
+        "@gunk/kit": "workspace:*",
         "@gunk/shared": "workspace:*",
         "@gunk/templates": "workspace:*",
       },

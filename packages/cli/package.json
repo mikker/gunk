@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "The `gunk` CLI and SKILL.md (PLAN §7).",
+  "description": "The `gunk` CLI and SKILL.md (PLAN \u00a77).",
   "bin": {
     "gunk": "./src/main.ts"
   },
@@ -15,6 +15,7 @@
     "build": "bun build src/main.ts --compile --outfile dist/gunk"
   },
   "dependencies": {
+    "@gunk/kit": "workspace:*",
     "@gunk/shared": "workspace:*",
     "@gunk/templates": "workspace:*"
   }

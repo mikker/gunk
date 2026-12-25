@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { KIT_CSS, KIT_GUIDE, KIT_VERSION } from "@gunk/kit";
 import { attributionHeaders, filePath, pointerPath } from "./client";
 import { describeDelta } from "./commands/watch";
 import { itemRef } from "./context";
@@ -43,7 +44,7 @@ test("describeDelta", () => {
 test("every PLAN §7 command exists, and help works", async () => {
   const names = COMMANDS.map((c) => c.name).sort();
   expect(names).toEqual(
-    ["login", "new", "push", "ls", "get", "links", "backlinks", "set", "merge", "append", "del", "text", "watch", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update", "templates", "whoami", "teams", "invite", "tokens", "config"].sort(),
+    ["login", "new", "push", "ls", "get", "links", "backlinks", "set", "merge", "append", "del", "text", "watch", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update", "templates", "kit", "whoami", "teams", "invite", "tokens", "config"].sort(),
   );
   let out = "";
   let err = "";
@@ -59,6 +60,25 @@ test("every PLAN §7 command exists, and help works", async () => {
   err = "";
   expect(await main(["ls"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
+});
+
+test("kit prints the bundled guide or stylesheet, offline", async () => {
+  let out = "";
+  const io = { stdout: (s: string) => void (out += s), stderr: () => {}, stdin: async () => "", isTTY: false };
+  const env = { GUNK_CONFIG: "/nonexistent/c.json" };
+  expect(await main(["kit"], io, env)).toBe(0);
+  expect(out).toBe(KIT_GUIDE.endsWith("\n") ? KIT_GUIDE : KIT_GUIDE + "\n");
+  expect(out).toContain('<link rel="stylesheet" href="/_kit.css">');
+  out = "";
+  expect(await main(["kit", "--css"], io, env)).toBe(0);
+  expect(out).toBe(KIT_CSS);
+  out = "";
+  expect(await main(["kit", "--json"], io, env)).toBe(0);
+  expect(JSON.parse(out)).toEqual({ version: KIT_VERSION, guide: KIT_GUIDE });
+  out = "";
+  expect(await main(["kit", "--css", "--json"], io, env)).toBe(0);
+  expect(JSON.parse(out)).toEqual({ version: KIT_VERSION, css: KIT_CSS });
+  expect(await main(["kit", "extra"], io, env)).toBe(2);
 });
 
 test("templates are listed without a server, and an unknown one is a usage error", async () => {

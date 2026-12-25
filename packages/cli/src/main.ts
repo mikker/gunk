@@ -7,6 +7,7 @@ import { append, del, merge, set } from "./commands/data";
 import { history, restore } from "./commands/history";
 import { backlinks, get, links, ls, newItem, pin, rm, templates } from "./commands/items";
 import { invite } from "./commands/invite";
+import { kit } from "./commands/kit";
 import { login } from "./commands/login";
 import { push } from "./commands/push";
 import { open, share } from "./commands/share";
@@ -26,6 +27,7 @@ export const COMMANDS: Command[] = [
   login,
   newItem,
   templates,
+  kit,
   push,
   ls,
   get,
@@ -68,7 +70,7 @@ export function usage(): string {
     "",
     "<item> is an ID, a slug, or a dashboard URL. Every command takes --json.",
     "Run `gunk <command> --help` for its options.",
-    "`gunk --skill` prints the agent skill (SKILL.md).",
+    "`gunk --skill` prints the agent skill (SKILL.md); `gunk kit` the UI guide for apps.",
   ].join("\n");
 }
 
