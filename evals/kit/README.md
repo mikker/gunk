@@ -13,10 +13,12 @@ folder:
   checkout), `GUNK_URL` and `GUNK_TOKEN` set. Claude Code: a project skill, `.claude/skills/gunk/SKILL.md`. Codex:
   `.agents/skills/gunk/SKILL.md`. pi: `--skill`.
 - **mcp**: the gunk MCP server (`<url>/mcp`, bearer token) and nothing else: no skill, no CLI on `PATH`.
-  Claude Code: `--mcp-config`. Codex: `-c mcp_servers.gunk.*`. pi: skipped.
+  Claude Code: `--mcp-config`. Codex: `-c mcp_servers.gunk.*`. pi: its built-in MCP client (`-e builtin:mcp`), the
+  server in a private `mcp.json`, tools exposed `direct`.
 
 The agent runs in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox with a private `/tmp` (its
-folder is `/tmp/work`), so parallel runs don't share `/tmp/todo-app`, and nothing it can see names the eval. The
+folder is `/tmp/work`), so parallel runs don't share `/tmp/todo-app`, and nothing it can see names the eval. `~/dev`
+and this checkout are hidden, and in MCP mode there's no CLI anywhere inside. The
 user's own skills, plugins, `CLAUDE.md` and gunk install stay out (`--setting-sources project`, a `PATH` without
 any `gunk`, a private `XDG_CONFIG_HOME`). Each run's token belongs to a team of its own, so its items are the
 team's. A `gunk` wrapper logs every CLI call.
@@ -47,7 +49,8 @@ bun run dev -- --port 8791 --persist-to /tmp/gunk-kit-eval-state  # as a backgro
 bun evals/kit/run.ts --harness claude --models haiku,sonnet,opus --modes skill,mcp --jobs 4 \
   --out evals/kit/results/claude.json
 bun evals/kit/run.ts --harness codex --models default,gpt-5.1-codex-mini --modes skill,mcp
-bun evals/kit/run.ts --harness pi --models anthropic/claude-sonnet-4-5,openai/gpt-5 --modes skill
+set -a; . ~/.cache/gunk-kit-evals/openai.env; set +a   # OPENAI_API_KEY, for pi; the sandbox passes the environment on
+bun evals/kit/run.ts --harness pi --models openai/gpt-6.1-sol,openai/gpt-6-luna --modes skill,mcp --jobs 4
 bun evals/kit/report.ts evals/kit/results/*.json   # the Markdown table
 ```
 
@@ -55,4 +58,6 @@ Options: `--prompts todo,poll,dashboard,control`, `--repeat N`, `--jobs N`, `--t
 `GUNK_EVAL_URL` (default `http://127.0.0.1:8791`) and `GUNK_EVAL_BOOTSTRAP` point it at another local server.
 Never point it at gunk.work: each run creates a team and a token.
 
-The codex and pi adapters in [harness.ts](harness.ts) are untested: neither was logged in where this was written.
+The codex adapter in [harness.ts](harness.ts) is untested: codex wasn't logged in where this was written. pi reads
+provider keys from the environment (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) and its config from a private
+`PI_CODING_AGENT_DIR`, so your own pi settings, packages and logins don't apply.

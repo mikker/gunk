@@ -121,27 +121,49 @@ const codex: Harness = {
   },
 };
 
-// pi: `pi -p --mode json`, with discovery off (skills, context files, extensions) and the skill passed with --skill.
-// No MCP mode. UNTESTED: pi had no provider logged in on the machine these evals were written on.
+// pi: `pi -p --mode json`, with discovery off (skills, context files, extensions, prompt templates) and its config
+// folder a private one (PI_CODING_AGENT_DIR), so the user's packages, settings and MCP servers stay out. The skill
+// goes in with --skill. MCP: the gunk server in that folder's mcp.json, its tools `direct` (declared to the model
+// like built-in tools, as Claude Code and Codex do), not pi's default `codemode`. Provider keys come from the
+// environment (OPENAI_API_KEY, ANTHROPIC_API_KEY), which the sandbox passes through.
 const pi: Harness = {
-  modes: ["skill"],
+  modes: ["skill", "mcp"],
   invoke(s) {
-    put(join(s.home, "skills/gunk/SKILL.md"), s.skill);
-    return {
-      argv: [
-        "pi", "-p", "--mode", "json", "--no-session", "--no-context-files", "--no-extensions", "--no-skills",
-        "--skill", join(s.homeIn, "skills/gunk"), "--model", s.model, s.prompt,
-      ],
-      env: {},
-    };
+    const argv = [
+      "pi", "-p", "--mode", "json", "--no-session", "--no-context-files", "--no-extensions", "--no-skills",
+      "--no-prompt-templates", "--no-themes", "--offline", "--model", s.model,
+    ];
+    if (s.mode === "skill") {
+      put(join(s.home, "skills/gunk/SKILL.md"), s.skill);
+      argv.push("--no-mcp", "--skill", join(s.homeIn, "skills/gunk"));
+    } else {
+      argv.push("-e", "builtin:mcp"); // --no-extensions turns the built-in MCP support off too
+      put(join(s.home, "pi/mcp.json"), JSON.stringify({
+        mcpServers: {
+          gunk: { url: s.mcpUrl, headers: { Authorization: "Bearer ${GUNK_MCP_TOKEN}" }, exposure: "direct" },
+        },
+      }));
+    }
+    argv.push("--", s.prompt);
+    return { argv, env: { PI_CODING_AGENT_DIR: join(s.homeIn, "pi"), PI_TELEMETRY: "0", GUNK_MCP_TOKEN: s.token } };
   },
   calls(t) {
     return lines(t)
       .filter((l) => l.type === "tool_execution_start")
       .map((l) => ({ name: String(l.toolName ?? ""), input: JSON.stringify(l.args ?? {}) }));
   },
-  summary() {
-    return { costUsd: null, error: null };
+  summary(t) {
+    // Each assistant message's message_end carries its usage and cost; the last one says how the run ended.
+    const msgs = lines(t)
+      .filter((l) => l.type === "message_end")
+      .map((l) => l.message as { role?: string; usage?: { cost?: { total?: number } }; stopReason?: string; errorMessage?: string })
+      .filter((m) => m?.role === "assistant");
+    const cost = msgs.reduce((sum, m) => sum + (m.usage?.cost?.total ?? 0), 0);
+    const last = msgs.at(-1);
+    return {
+      costUsd: msgs.length ? cost : null,
+      error: !last ? "no reply" : last.stopReason === "error" || last.stopReason === "aborted" ? String(last.errorMessage ?? last.stopReason) : null,
+    };
   },
 };
 

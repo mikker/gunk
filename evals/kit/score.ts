@@ -76,8 +76,10 @@ export function scorePage(html: string, localCss: string[] = []): PageScore {
   const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1] ?? "");
   const inline = [...html.matchAll(/\sstyle\s*=\s*("([^"]*)"|'([^']*)')/gi)].map((m) => m[2] ?? m[3] ?? "");
   const css = [...styles, ...inline, ...localCss].join("\n");
+  // Colours in declarations only: a selector like `#add {` is an ID, not a hex colour.
+  const values = css.replace(/[^{};]*\{/g, "{");
   const colors = new Set(
-    (css.match(/#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch|oklab)\([^)]*\)/gi) ?? []).map((c) => c.toLowerCase()),
+    (values.match(/#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch|oklab)\([^)]*\)/gi) ?? []).map((c) => c.toLowerCase()),
   );
   const classes = new Set<string>();
   for (const m of html.matchAll(/class(?:Name)?\s*=\s*["'`]([^"'`]*)["'`]/g)) {

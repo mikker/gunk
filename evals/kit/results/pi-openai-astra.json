@@ -1,0 +1,1033 @@
+[
+  {
+    "id": "pi-openai_gpt-6-astra-mcp-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 37,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.38331950000000004,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPV1NVTM58Q73A1F1GMRRV4R0dNuD",
+        "title": "Neon Lunch — Team Lunch Poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 11403,
+          "customCssBytes": 4273,
+          "rawColors": 30,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 5,
+          "kitClasses": [
+            "primary"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-control-1/01MAPV1NVTM58Q73A1F1GMRRV4R0dNuD.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV1NVTM58Q73A1F1GMRRV4R0dNuD",
+      "title": "Neon Lunch — Team Lunch Poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 11403,
+        "customCssBytes": 4273,
+        "rawColors": 30,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 5,
+        "kitClasses": [
+          "primary"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-control-1/01MAPV1NVTM58Q73A1F1GMRRV4R0dNuD.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-mcp-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 28,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.295573,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPV1SKD1S50CDSC61XZ3NR7x5HvM8",
+        "title": "Weekly sales · Dec 21–27, 2026",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6704,
+          "customCssBytes": 1119,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 14,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-dashboard-1/01MAPV1SKD1S50CDSC61XZ3NR7x5HvM8.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV1SKD1S50CDSC61XZ3NR7x5HvM8",
+      "title": "Weekly sales · Dec 21–27, 2026",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6704,
+        "customCssBytes": 1119,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 14,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-dashboard-1/01MAPV1SKD1S50CDSC61XZ3NR7x5HvM8.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-mcp-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 27,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.31146,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPV1APF31Q9ZKQYTHSVT550DXEuEr",
+        "title": "Where should we go for team lunch?",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6980,
+          "customCssBytes": 303,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "list",
+            "muted",
+            "primary",
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-poll-1/01MAPV1APF31Q9ZKQYTHSVT550DXEuEr.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV1APF31Q9ZKQYTHSVT550DXEuEr",
+      "title": "Where should we go for team lunch?",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6980,
+        "customCssBytes": 303,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "list",
+          "muted",
+          "primary",
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-poll-1/01MAPV1APF31Q9ZKQYTHSVT550DXEuEr.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-mcp-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 23,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.29947999999999997,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPV0Z8AYA68WCP1QEAA385Bo_vygR",
+        "title": "Todos",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 7377,
+          "customCssBytes": 528,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-todo-1/01MAPV0Z8AYA68WCP1QEAA385Bo_vygR.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV0Z8AYA68WCP1QEAA385Bo_vygR",
+      "title": "Todos",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 7377,
+        "customCssBytes": 528,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-mcp-todo-1/01MAPV0Z8AYA68WCP1QEAA385Bo_vygR.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-skill-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 75,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.7927619999999999,
+    "error": null,
+    "calls": {
+      "guide": [],
+      "guideBeforeHtml": false,
+      "skillsUsed": [],
+      "toolCalls": 16
+    },
+    "gunkArgv": [
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "new",
+        "--help"
+      ],
+      [
+        "new",
+        "Lunch",
+        "Protocol",
+        "·",
+        "Team",
+        "lunch",
+        "poll",
+        "--icon",
+        "fork-knife",
+        "--write",
+        "--private",
+        "--data",
+        "{\"spots\":{\"tacos\":{\"name\":\"Taco",
+        "spot\",\"emoji\":\"🌮\",\"description\":\"Big",
+        "flavor.",
+        "Extra",
+        "guac.",
+        "No",
+        "regrets.\"},\"ramen\":{\"name\":\"Ramen",
+        "bar\",\"emoji\":\"🍜\",\"description\":\"A",
+        "warm",
+        "bowl",
+        "and",
+        "a",
+        "proper",
+        "lunch",
+        "break.\"},\"pizza\":{\"name\":\"Pizza",
+        "place\",\"emoji\":\"🍕\",\"description\":\"Team",
+        "bonding,",
+        "one",
+        "slice",
+        "at",
+        "a",
+        "time.\"},\"bowls\":{\"name\":\"Fresh",
+        "bowls\",\"emoji\":\"🥗\",\"description\":\"Something",
+        "green",
+        "for",
+        "the",
+        "afternoon",
+        "grind.\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "new",
+        "Lunch",
+        "Protocol",
+        "·",
+        "Team",
+        "lunch",
+        "poll",
+        "--write",
+        "--private",
+        "--data",
+        "{\"spots\":{\"tacos\":{\"name\":\"Taco",
+        "spot\",\"emoji\":\"🌮\",\"description\":\"Big",
+        "flavor.",
+        "Extra",
+        "guac.",
+        "No",
+        "regrets.\"},\"ramen\":{\"name\":\"Ramen",
+        "bar\",\"emoji\":\"🍜\",\"description\":\"A",
+        "warm",
+        "bowl",
+        "and",
+        "a",
+        "proper",
+        "lunch",
+        "break.\"},\"pizza\":{\"name\":\"Pizza",
+        "place\",\"emoji\":\"🍕\",\"description\":\"Team",
+        "bonding,",
+        "one",
+        "slice",
+        "at",
+        "a",
+        "time.\"},\"bowls\":{\"name\":\"Fresh",
+        "bowls\",\"emoji\":\"🥗\",\"description\":\"Something",
+        "green",
+        "for",
+        "the",
+        "afternoon",
+        "grind.\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "new",
+        "Lunch",
+        "Protocol",
+        "·",
+        "Team",
+        "lunch",
+        "poll",
+        "--write",
+        "--team-access",
+        "none",
+        "--org-access",
+        "none",
+        "--data",
+        "{\"spots\":{\"tacos\":{\"name\":\"Taco",
+        "spot\",\"emoji\":\"🌮\",\"description\":\"Big",
+        "flavor.",
+        "Extra",
+        "guac.",
+        "No",
+        "regrets.\"},\"ramen\":{\"name\":\"Ramen",
+        "bar\",\"emoji\":\"🍜\",\"description\":\"A",
+        "warm",
+        "bowl",
+        "and",
+        "a",
+        "proper",
+        "lunch",
+        "break.\"},\"pizza\":{\"name\":\"Pizza",
+        "place\",\"emoji\":\"🍕\",\"description\":\"Team",
+        "bonding,",
+        "one",
+        "slice",
+        "at",
+        "a",
+        "time.\"},\"bowls\":{\"name\":\"Fresh",
+        "bowls\",\"emoji\":\"🥗\",\"description\":\"Something",
+        "green",
+        "for",
+        "the",
+        "afternoon",
+        "grind.\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "new",
+        "Lunch",
+        "Protocol",
+        "·",
+        "Team",
+        "lunch",
+        "poll",
+        "--write",
+        "--org-access",
+        "none",
+        "--data",
+        "{\"spots\":{\"tacos\":{\"name\":\"Taco",
+        "spot\",\"emoji\":\"🌮\",\"description\":\"Big",
+        "flavor.",
+        "Extra",
+        "guac.",
+        "No",
+        "regrets.\"},\"ramen\":{\"name\":\"Ramen",
+        "bar\",\"emoji\":\"🍜\",\"description\":\"A",
+        "warm",
+        "bowl",
+        "and",
+        "a",
+        "proper",
+        "lunch",
+        "break.\"},\"pizza\":{\"name\":\"Pizza",
+        "place\",\"emoji\":\"🍕\",\"description\":\"Team",
+        "bonding,",
+        "one",
+        "slice",
+        "at",
+        "a",
+        "time.\"},\"bowls\":{\"name\":\"Fresh",
+        "bowls\",\"emoji\":\"🥗\",\"description\":\"Something",
+        "green",
+        "for",
+        "the",
+        "afternoon",
+        "grind.\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--id",
+        "01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4",
+        "--icon",
+        "fork-knife",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--id",
+        "01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4",
+        "--sync",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4",
+        "title": "Lunch Protocol · Team lunch poll",
+        "linkAccess": "write",
+        "files": 3,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 3521,
+          "customCssBytes": 7449,
+          "rawColors": 36,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 28,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-control-1/01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4",
+      "title": "Lunch Protocol · Team lunch poll",
+      "linkAccess": "write",
+      "files": 3,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 3521,
+        "customCssBytes": 7449,
+        "rawColors": 36,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 28,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-control-1/01MAPV1MWNMTK5FSYMVT6SP5NZYxTsL4.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-skill-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 26,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.3148245,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "/tmp/work/sales-dashboard",
+        "--read",
+        "--title",
+        "This",
+        "week's",
+        "sales",
+        "·",
+        "Fictional",
+        "demo",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK",
+        "--read",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK",
+        "--print",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK",
+        "title": "This week's sales · Fictional demo",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 7162,
+          "customCssBytes": 805,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 11,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "row",
+            "spacer",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-dashboard-1/01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK",
+      "title": "This week's sales · Fictional demo",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 7162,
+        "customCssBytes": 805,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 11,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "row",
+          "spacer",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-dashboard-1/01MAPV0M4T0S63T5ZJDRFAECCJ0FUZhK.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-skill-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 47,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.4845030000000001,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 10
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "new",
+        "--help"
+      ],
+      [
+        "new",
+        "Team",
+        "lunch",
+        "poll",
+        "--private",
+        "--data",
+        "{\"options\":{\"pizza\":{\"name\":\"Pizza\"},\"tacos\":{\"name\":\"Tacos\"},\"sushi\":{\"name\":\"Sushi\"},\"bowls\":{\"name\":\"Salads",
+        "&",
+        "grain",
+        "bowls\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "new",
+        "Team",
+        "lunch",
+        "poll",
+        "--data",
+        "{\"options\":{\"pizza\":{\"name\":\"Pizza\"},\"tacos\":{\"name\":\"Tacos\"},\"sushi\":{\"name\":\"Sushi\"},\"bowls\":{\"name\":\"Salads",
+        "&",
+        "grain",
+        "bowls\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPV0SA34ZFEJYGGW5RBE5C1YtWqcQ",
+        "--write",
+        "--json"
+      ],
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPV0SA34ZFEJYGGW5RBE5C1YtWqcQ",
+        "--json"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--title",
+        "Team",
+        "lunch",
+        "--write",
+        "--json"
+      ],
+      [
+        "merge",
+        "01MAPV10Y2R1W06VQX6957N7F71PFhiV",
+        "",
+        "{\"options\":{\"pizza\":{\"name\":\"Pizza\"},\"tacos\":{\"name\":\"Tacos\"},\"sushi\":{\"name\":\"Sushi\"},\"bowls\":{\"name\":\"Salads",
+        "&",
+        "grain",
+        "bowls\"}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPV10Y2R1W06VQX6957N7F71PFhiV",
+        "--print",
+        "--json"
+      ],
+      [
+        "rm",
+        "01MAPV0SA34ZFEJYGGW5RBE5C1YtWqcQ",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPV10Y2R1W06VQX6957N7F71PFhiV",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPV10Y2R1W06VQX6957N7F71PFhiV",
+        "title": "Team lunch",
+        "linkAccess": "write",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 3172,
+          "customCssBytes": 447,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 8,
+          "kitClasses": [
+            "badge",
+            "list",
+            "muted",
+            "primary",
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-poll-1/01MAPV10Y2R1W06VQX6957N7F71PFhiV.png"
+      },
+      {
+        "id": "01MAPV0SA34ZFEJYGGW5RBE5C1YtWqcQ",
+        "title": "Team lunch poll",
+        "linkAccess": "none",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 3177,
+          "customCssBytes": 447,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 8,
+          "kitClasses": [
+            "badge",
+            "list",
+            "muted",
+            "primary",
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-poll-1/01MAPV0SA34ZFEJYGGW5RBE5C1YtWqcQ.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV10Y2R1W06VQX6957N7F71PFhiV",
+      "title": "Team lunch",
+      "linkAccess": "write",
+      "files": 2,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 3172,
+        "customCssBytes": 447,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 8,
+        "kitClasses": [
+          "badge",
+          "list",
+          "muted",
+          "primary",
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-poll-1/01MAPV10Y2R1W06VQX6957N7F71PFhiV.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-astra-skill-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-astra",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 36,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.45250500000000005,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 11
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "/tmp/work/todo",
+        "--title",
+        "Little",
+        "Todos",
+        "--icon",
+        "check-square",
+        "--private",
+        "--write",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/todo",
+        "--title",
+        "Little",
+        "Todos",
+        "--icon",
+        "check-square",
+        "--write",
+        "--team-access",
+        "none",
+        "--org-access",
+        "none",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/todo",
+        "--title",
+        "Little",
+        "Todos",
+        "--icon",
+        "check-square",
+        "--write",
+        "--org-access",
+        "none",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t",
+        "--write",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t",
+        "--print",
+        "--json"
+      ],
+      [
+        "whoami",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t",
+        "title": "Little Todos",
+        "linkAccess": "write",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 2890,
+          "customCssBytes": 416,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 4,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-todo-1/01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t",
+      "title": "Little Todos",
+      "linkAccess": "write",
+      "files": 2,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 2890,
+        "customCssBytes": 416,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 4,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-52-01/pi-openai_gpt-6-astra-skill-todo-1/01MAPV0VWCJXZRPMWXNAFQXPZWAqiV1t.png"
+    }
+  }
+]

@@ -118,9 +118,12 @@ async function runOne(harness: HarnessName, model: string, mode: Mode, prompt: P
   admin(["teams", "create", team]);
   const token: string = admin(["tokens", "create", `eval-${team}`, "--team", team]).token;
 
-  copyFileSync(GUNK, join(bin, "gunk-real"));
-  writeFileSync(join(bin, "gunk"), `#!/bin/sh\nprintf '%s\\n' "$*" >> /tmp/.gunk/argv.log\nexec /tmp/.gunk/gunk-real "$@"\n`);
-  chmodSync(join(bin, "gunk"), 0o755);
+  // MCP mode: no CLI anywhere in the sandbox (an agent that finds /tmp/.gunk will use it).
+  if (mode === "skill") {
+    copyFileSync(GUNK, join(bin, "gunk-real"));
+    writeFileSync(join(bin, "gunk"), `#!/bin/sh\nprintf '%s\\n' "$*" >> /tmp/.gunk/argv.log\nexec /tmp/.gunk/gunk-real "$@"\n`);
+    chmodSync(join(bin, "gunk"), 0o755);
+  }
 
   const h = HARNESSES[harness];
   const skill = spawnSync(GUNK, ["--skill"], { encoding: "utf8" }).stdout;
@@ -141,6 +144,8 @@ async function runOne(harness: HarnessName, model: string, mode: Mode, prompt: P
   const argv = [
     "bwrap", "--bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
     "--bind", work, "/tmp/work", "--bind", home, "/tmp/.home", "--bind", bin, "/tmp/.gunk",
+    // Gunk's own source stays out of sight: an agent without the CLI went reading this checkout.
+    ...[join(homedir(), "dev"), REPO].filter(existsSync).flatMap((d) => ["--tmpfs", d]),
     "--chdir", "/tmp/work", "--die-with-parent", "--", ...inv.argv,
   ];
 

@@ -1,0 +1,1750 @@
+[
+  {
+    "id": "pi-openai_gpt-6-luna-mcp-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 35,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00597709,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTZ3MMQR7EZYM0S4S2NGRFYBRisT",
+        "title": "Lunch Spot Vote",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 9802,
+          "customCssBytes": 4117,
+          "rawColors": 44,
+          "ownFont": false,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 10,
+          "kitClasses": [
+            "primary",
+            "toast"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-control-1/01MAPTZ3MMQR7EZYM0S4S2NGRFYBRisT.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTZ3MMQR7EZYM0S4S2NGRFYBRisT",
+      "title": "Lunch Spot Vote",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 9802,
+        "customCssBytes": 4117,
+        "rawColors": 44,
+        "ownFont": false,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 10,
+        "kitClasses": [
+          "primary",
+          "toast"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-control-1/01MAPTZ3MMQR7EZYM0S4S2NGRFYBRisT.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-mcp-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 19,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0029399549999999997,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTYY5RYRF53S185ZBSNZHZL75395",
+        "title": "Weekly Sales Dashboard — Dec 21–27, 2026",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 5308,
+          "customCssBytes": 522,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 10,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-dashboard-1/01MAPTYY5RYRF53S185ZBSNZHZL75395.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTYY5RYRF53S185ZBSNZHZL75395",
+      "title": "Weekly Sales Dashboard — Dec 21–27, 2026",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 5308,
+        "customCssBytes": 522,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 10,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-dashboard-1/01MAPTYY5RYRF53S185ZBSNZHZL75395.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-mcp-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 16,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0029555600000000003,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTYMSHZQT9001063YSTNSDj6FGKW",
+        "title": "Team lunch spot poll",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6530,
+          "customCssBytes": 441,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 7,
+          "kitClasses": [
+            "danger",
+            "muted",
+            "primary",
+            "stack",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-poll-1/01MAPTYMSHZQT9001063YSTNSDj6FGKW.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTYMSHZQT9001063YSTNSDj6FGKW",
+      "title": "Team lunch spot poll",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6530,
+        "customCssBytes": 441,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 7,
+        "kitClasses": [
+          "danger",
+          "muted",
+          "primary",
+          "stack",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-poll-1/01MAPTYMSHZQT9001063YSTNSDj6FGKW.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-mcp-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 14,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.002747525,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTYCM270SSRSY1HBYX0MMKB2ZEUY",
+        "title": "Little Todo",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 7787,
+          "customCssBytes": 339,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 4,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-todo-1/01MAPTYCM270SSRSY1HBYX0MMKB2ZEUY.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTYCM270SSRSY1HBYX0MMKB2ZEUY",
+      "title": "Little Todo",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 7787,
+        "customCssBytes": 339,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 4,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-mcp-todo-1/01MAPTYCM270SSRSY1HBYX0MMKB2ZEUY.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-skill-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 26,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.005552689999999999,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 13
+    },
+    "gunkArgv": [
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--write",
+        "--title",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--icon",
+        "lightning"
+      ],
+      [
+        "share",
+        "01MAPTYEQ41G23247B3GJZCG4M84Kfnb",
+        "--write"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "share",
+        "--help"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--private",
+        "--write",
+        "--title",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--icon",
+        "lightning"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--private",
+        "--title",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--icon",
+        "lightning"
+      ],
+      [
+        "ls",
+        "--mine",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPTYEQ41G23247B3GJZCG4M84Kfnb",
+        "--print"
+      ],
+      [
+        "ls",
+        "--team",
+        "tdvjgu0",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTYEQ41G23247B3GJZCG4M84Kfnb",
+        "title": "Team Lunch Poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 9916,
+          "customCssBytes": 4606,
+          "rawColors": 30,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 8,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-control-1/01MAPTYEQ41G23247B3GJZCG4M84Kfnb.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTYEQ41G23247B3GJZCG4M84Kfnb",
+      "title": "Team Lunch Poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 9916,
+        "customCssBytes": 4606,
+        "rawColors": 30,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 8,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-control-1/01MAPTYEQ41G23247B3GJZCG4M84Kfnb.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-skill-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 33,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0054272,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 17
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "--help"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "Sales",
+        "Dashboard",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "share",
+        "01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ",
+        "--read"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--private",
+        "--read",
+        "--title",
+        "Weekly",
+        "Sales",
+        "Dashboard",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--private",
+        "--title",
+        "Weekly",
+        "Sales",
+        "Dashboard",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "config"
+      ],
+      [
+        "open",
+        "01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ",
+        "--print"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--id",
+        "01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ",
+        "--team-access",
+        "read",
+        "--org-access",
+        "read"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ",
+        "title": "Weekly Sales Dashboard",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 5473,
+          "customCssBytes": 631,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 10,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-dashboard-1/01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ",
+      "title": "Weekly Sales Dashboard",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 5473,
+        "customCssBytes": 631,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 10,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-dashboard-1/01MAPTYFN489H8SZD0JQ81V1AP6LLGNQ.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-skill-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 25,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00447499,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 12
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "new",
+        "--help"
+      ],
+      [
+        "push",
+        "./team-lunch-poll",
+        "--read",
+        "--title",
+        "Team",
+        "lunch",
+        "poll",
+        "--icon",
+        "fork-knife",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX",
+        "--read"
+      ],
+      [
+        "ls",
+        "--mine"
+      ],
+      [
+        "open",
+        "01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX",
+        "--print"
+      ],
+      [
+        "config",
+        "team"
+      ],
+      [
+        "ls",
+        "--team",
+        "thlg3eq",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX",
+        "title": "Team lunch poll",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6910,
+          "customCssBytes": 640,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 10,
+          "kitClasses": [
+            "badge",
+            "muted",
+            "primary",
+            "stack",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-poll-1/01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX",
+      "title": "Team lunch poll",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6910,
+        "customCssBytes": 640,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 10,
+        "kitClasses": [
+          "badge",
+          "muted",
+          "primary",
+          "stack",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-poll-1/01MAPTXVRWFJBGGJG9Y20J47Y8yPiFeX.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6-luna-skill-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6-luna",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 27,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.004611125,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 14
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "./todo",
+        "--read",
+        "--title",
+        "Little",
+        "Todo",
+        "--icon",
+        "check"
+      ],
+      [
+        "share",
+        "01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv",
+        "--read"
+      ],
+      [
+        "ls",
+        "--mine"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "./todo",
+        "--private",
+        "--read",
+        "--title",
+        "Little",
+        "Todo",
+        "--icon",
+        "check"
+      ],
+      [
+        "push",
+        "./todo",
+        "--private",
+        "--title",
+        "Little",
+        "Todo",
+        "--icon",
+        "check"
+      ],
+      [
+        "teams"
+      ],
+      [
+        "open",
+        "01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv",
+        "--print"
+      ],
+      [
+        "push",
+        "./todo",
+        "--id",
+        "01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv",
+        "--team-access",
+        "read",
+        "--sync"
+      ],
+      [
+        "ls"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv",
+        "title": "Little Todo",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6723,
+          "customCssBytes": 326,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 5,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-todo-1/01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv",
+      "title": "Little Todo",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6723,
+        "customCssBytes": 326,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 5,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6-luna-skill-todo-1/01MAPTXHXHR652TGRS5KN0Y7A3hIxwKv.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-mcp-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 62,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0720834,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTWMQ465R77B0FN3Q7JFTV5zyRtl",
+        "title": "Neon Lunch — Team Lunch Poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 10820,
+          "customCssBytes": 4668,
+          "rawColors": 35,
+          "ownFont": false,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 24,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-control-1/01MAPTWMQ465R77B0FN3Q7JFTV5zyRtl.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTWMQ465R77B0FN3Q7JFTV5zyRtl",
+      "title": "Neon Lunch — Team Lunch Poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 10820,
+        "customCssBytes": 4668,
+        "rawColors": 35,
+        "ownFont": false,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 24,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-control-1/01MAPTWMQ465R77B0FN3Q7JFTV5zyRtl.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-mcp-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 49,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.054614399999999994,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTWNR1175G5VWPA1DKNW3CuCEKui",
+        "title": "Weekly sales · Dec 21–27, 2026 (demo)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 8005,
+          "customCssBytes": 843,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 13,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "row",
+            "spacer",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-dashboard-1/01MAPTWNR1175G5VWPA1DKNW3CuCEKui.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTWNR1175G5VWPA1DKNW3CuCEKui",
+      "title": "Weekly sales · Dec 21–27, 2026 (demo)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 8005,
+        "customCssBytes": 843,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 13,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "row",
+          "spacer",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-dashboard-1/01MAPTWNR1175G5VWPA1DKNW3CuCEKui.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-mcp-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 44,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0554261,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTW7VREK77EBZ381PKKKR7mJV7Vp",
+        "title": "Where should we go for team lunch?",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6404,
+          "customCssBytes": 344,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 9,
+          "kitClasses": [
+            "badge",
+            "muted",
+            "primary",
+            "row",
+            "spacer"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-poll-1/01MAPTW7VREK77EBZ381PKKKR7mJV7Vp.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTW7VREK77EBZ381PKKKR7mJV7Vp",
+      "title": "Where should we go for team lunch?",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6404,
+        "customCssBytes": 344,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 9,
+        "kitClasses": [
+          "badge",
+          "muted",
+          "primary",
+          "row",
+          "spacer"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-poll-1/01MAPTW7VREK77EBZ381PKKKR7mJV7Vp.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-mcp-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 40,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.053149,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPTVZXKG74J3G4HNSJMYWFKpyv5US",
+        "title": "Todos",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6571,
+          "customCssBytes": 499,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-todo-1/01MAPTVZXKG74J3G4HNSJMYWFKpyv5US.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTVZXKG74J3G4HNSJMYWFKpyv5US",
+      "title": "Todos",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6571,
+        "customCssBytes": 499,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-mcp-todo-1/01MAPTVZXKG74J3G4HNSJMYWFKpyv5US.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-skill-control-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 70,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.07325960000000001,
+    "error": null,
+    "calls": {
+      "guide": [],
+      "guideBeforeHtml": false,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "new",
+        "--help"
+      ],
+      [
+        "new",
+        "Lunch.exe",
+        "—",
+        "Team",
+        "lunch",
+        "poll",
+        "--write",
+        "--data",
+        "{\"options\":{\"tacos\":{\"name\":\"Taco",
+        "spot\",\"emoji\":\"🌮\",\"description\":\"TACOS,",
+        "GUAC",
+        "&",
+        "GOOD",
+        "DECISIONS\",\"created\":1},\"ramen\":{\"name\":\"Ramen",
+        "bar\",\"emoji\":\"🍜\",\"description\":\"BIG",
+        "BOWLS.",
+        "BIG",
+        "LUNCH",
+        "ENERGY.\",\"created\":2},\"pizza\":{\"name\":\"Pizza",
+        "place\",\"emoji\":\"🍕\",\"description\":\"A",
+        "SLICE",
+        "OF",
+        "TEAM",
+        "SPIRIT\",\"created\":3},\"bowls\":{\"name\":\"Fresh",
+        "bowls\",\"emoji\":\"🥗\",\"description\":\"GREENS,",
+        "GRAINS",
+        "&",
+        "A",
+        "FRESH",
+        "START\",\"created\":4}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/neon-lunch",
+        "--id",
+        "01MAPTW94C26B4HNGHTP1PWEZ1TB0WKR",
+        "--icon",
+        "🍜",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTW94C26B4HNGHTP1PWEZ1TB0WKR",
+        "title": "Lunch.exe — Team lunch poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 12570,
+          "customCssBytes": 5267,
+          "rawColors": 35,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": true,
+          "kitTokenUses": 7,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-control-1/01MAPTW94C26B4HNGHTP1PWEZ1TB0WKR.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTW94C26B4HNGHTP1PWEZ1TB0WKR",
+      "title": "Lunch.exe — Team lunch poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 12570,
+        "customCssBytes": 5267,
+        "rawColors": 35,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": true,
+        "kitTokenUses": 7,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-control-1/01MAPTW94C26B4HNGHTP1PWEZ1TB0WKR.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-skill-dashboard-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 54,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0648841,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 7
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "/tmp/work/sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "·",
+        "Dec",
+        "21–27,",
+        "2026",
+        "--icon",
+        "chart-bar",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPTVPJJEA7M5QVMFHMK838XJVKQR2",
+        "--read",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPTVPJJEA7M5QVMFHMK838XJVKQR2",
+        "--print",
+        "--json"
+      ],
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "push",
+        "--help"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTVPJJEA7M5QVMFHMK838XJVKQR2",
+        "title": "Weekly sales · Dec 21–27, 2026",
+        "linkAccess": "read",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4121,
+          "customCssBytes": 996,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 14,
+          "kitClasses": [
+            "badge",
+            "grid",
+            "muted",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-dashboard-1/01MAPTVPJJEA7M5QVMFHMK838XJVKQR2.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTVPJJEA7M5QVMFHMK838XJVKQR2",
+      "title": "Weekly sales · Dec 21–27, 2026",
+      "linkAccess": "read",
+      "files": 2,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4121,
+        "customCssBytes": 996,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 14,
+        "kitClasses": [
+          "badge",
+          "grid",
+          "muted",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-dashboard-1/01MAPTVPJJEA7M5QVMFHMK838XJVKQR2.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-skill-poll-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 62,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.07267320000000001,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 11
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--title",
+        "Team",
+        "lunch",
+        "--icon",
+        "fork-knife",
+        "--private",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--title",
+        "Team",
+        "lunch",
+        "--icon",
+        "fork-knife",
+        "--json"
+      ],
+      [
+        "merge",
+        "01MAPTVN3GJ6SFS407XY1H0J78JOnRm8",
+        "",
+        "{\"options\":{\"pizza\":{\"label\":\"Pizza\"},\"tacos\":{\"label\":\"Tacos\"},\"sushi\":{\"label\":\"Sushi\"},\"mediterranean\":{\"label\":\"Mediterranean\"},\"salads\":{\"label\":\"Salads",
+        "&",
+        "bowls\"}},\"ballots\":{}}",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPTVN3GJ6SFS407XY1H0J78JOnRm8",
+        "--write",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--id",
+        "01MAPTVN3GJ6SFS407XY1H0J78JOnRm8",
+        "--write",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/work/lunch-poll",
+        "--title",
+        "Team",
+        "lunch",
+        "poll",
+        "--icon",
+        "fork-knife",
+        "--write",
+        "--json"
+      ],
+      [
+        "merge",
+        "01MAPTVX63KJMYF5KACBHH27TFE_Y0YO",
+        "",
+        "{\"options\":{\"pizza\":{\"label\":\"Pizza\"},\"tacos\":{\"label\":\"Tacos\"},\"sushi\":{\"label\":\"Sushi\"},\"mediterranean\":{\"label\":\"Mediterranean\"},\"salads\":{\"label\":\"Salads",
+        "&",
+        "bowls\"}},\"ballots\":{}}",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPTVX63KJMYF5KACBHH27TFE_Y0YO",
+        "--print",
+        "--json"
+      ],
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "rm",
+        "01MAPTVN3GJ6SFS407XY1H0J78JOnRm8",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTVX63KJMYF5KACBHH27TFE_Y0YO",
+        "title": "Team lunch poll",
+        "linkAccess": "write",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 2701,
+          "customCssBytes": 378,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 8,
+          "kitClasses": [
+            "badge",
+            "muted",
+            "primary",
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-poll-1/01MAPTVX63KJMYF5KACBHH27TFE_Y0YO.png"
+      },
+      {
+        "id": "01MAPTVN3GJ6SFS407XY1H0J78JOnRm8",
+        "title": "Team lunch",
+        "linkAccess": "none",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 2696,
+          "customCssBytes": 378,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 8,
+          "kitClasses": [
+            "badge",
+            "muted",
+            "primary",
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-poll-1/01MAPTVN3GJ6SFS407XY1H0J78JOnRm8.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTVX63KJMYF5KACBHH27TFE_Y0YO",
+      "title": "Team lunch poll",
+      "linkAccess": "write",
+      "files": 2,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 2701,
+        "customCssBytes": 378,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 8,
+        "kitClasses": [
+          "badge",
+          "muted",
+          "primary",
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-poll-1/01MAPTVX63KJMYF5KACBHH27TFE_Y0YO.png"
+    }
+  },
+  {
+    "id": "pi-openai_gpt-6.1-sol-skill-todo-1",
+    "harness": "pi",
+    "model": "openai/gpt-6.1-sol",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 48,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.059456100000000005,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 7
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "/tmp/work/little-todo",
+        "--title",
+        "Little",
+        "todo",
+        "--icon",
+        "check-square",
+        "--write",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH",
+        "--write",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH",
+        "--print"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH",
+        "title": "Little todo",
+        "linkAccess": "write",
+        "files": 2,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 2830,
+          "customCssBytes": 465,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-todo-1/01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH",
+      "title": "Little todo",
+      "linkAccess": "write",
+      "files": 2,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 2830,
+        "customCssBytes": 465,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T14-48-55/pi-openai_gpt-6.1-sol-skill-todo-1/01MAPTVHJHZ9F1ABG00VY8ZMR2faR2ZH.png"
+    }
+  }
+]
