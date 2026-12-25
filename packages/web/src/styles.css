@@ -538,6 +538,7 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
 .prose pre code { background: none; padding: 0; }
 .prose blockquote { margin: 0; padding: 0 0 0 2ch; color: var(--muted); }
 .prose blockquote::before { content: none; }
+.prose input[type="checkbox"] { margin: 0 0.4em 0 0.1em; vertical-align: -0.15em; }
 .prose table { border-collapse: collapse; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 4px 10px; }
 .prose hr { border: 0; height: 1px; background: var(--border); }
@@ -794,6 +795,7 @@ body {
 .swatches input:not([data-accent]) { --accent-fill: var(--text); }
 .swatches input[type="radio"]:checked { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-fill); }
 .swatches input[type="radio"]:focus-visible { outline-offset: 5px; }
+@media (pointer: coarse) { .swatches { gap: 14px; } .swatches input[type="radio"] { width: 30px; height: 30px; } }
 .callout { padding: 12px; border-radius: var(--radius-lg); background: var(--hover); }
 .callout code { font-family: var(--mono); font-size: 0.92em; }
 
