@@ -1,6 +1,6 @@
 {
   "name": "@gunk/cli",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "description": "The `gunk` CLI and SKILL.md (PLAN \u00a77).",
