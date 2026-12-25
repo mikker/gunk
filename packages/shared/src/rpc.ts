@@ -14,6 +14,7 @@ import type { ErrorCode } from "./errors";
 import type { DataOp, Json } from "./json";
 import type { ArtifactTarget } from "./routes";
 import type {
+  Appearance,
   ApiTokenRecord,
   Attribution,
   CapabilityRole,
@@ -436,6 +437,8 @@ export type UserPatch = {
   revokeSessions?: boolean;
   /** ISO 8601: a successful login. */
   lastLoginAt?: string;
+  /** Replaces the user's appearance; null (or {}) goes back to the defaults. */
+  appearance?: Appearance | null;
 };
 
 export type CreateInviteInput = {

@@ -261,6 +261,15 @@ export type UserRole = "admin" | "member";
 export type UserStatus = "active" | "disabled";
 
 /** A row of IndexDO's `users`, without the password hash or session version. */
+/** The kit's named accents: `<html data-accent="…">` (packages/kit/kit.css). */
+export type Accent = "blue" | "violet" | "pink" | "orange" | "amber" | "green" | "teal";
+
+/** Light or dark, or whatever the system says. */
+export type Theme = "system" | "light" | "dark";
+
+/** How the dashboard looks to one user. Absent fields are the defaults: monochrome, the system's theme. */
+export type Appearance = { accent?: Accent; theme?: Theme };
+
 export type UserRecord = {
   /** usr_… (principal.ts); LEGACY_OWNER_ID for the seeded owner. */
   id: string;
@@ -277,6 +286,8 @@ export type UserRecord = {
   createdAt: string;
   /** ISO 8601. */
   lastLoginAt: string | null;
+  /** The dashboard's look for this user, when they chose one. */
+  appearance?: Appearance;
 };
 
 export type TeamRecord = {
