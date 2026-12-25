@@ -90,7 +90,7 @@
 
 <script>
 // ---------- Atoms: each variant once, shown in every state ----------
-const BUTTON_STATES = ["default", "hover", "focus", "active", "disabled", "loading"];
+const BUTTON_STATES = ["default", "hover", "focus", "active", "pressed", "open", "disabled", "loading"];
 const FIELD_STATES = ["default", "hover", "focus", "disabled", "invalid"];
 const ATOMS = [
   { name: "Text", wide: true, variants: [{ html: `<div>
@@ -127,6 +127,8 @@ const ATOMS = [
   { name: "Other inputs", wide: true, variants: [{ html: `<div class="stack"><input type="range" value="40"><div class="row"><input type="color" value="#171717"><input type="file"></div></div>` }] },
   { name: "Tabs", states: ["default", "hover", "focus"], variants: [
     { label: "buttons (aria-pressed)", html: `<div class="tabs"><button aria-pressed="true">Day</button><button data-t>Week</button><button>Month</button></div>` },
+    { label: "role=radio (aria-checked)", html: `<div class="tabs" role="radiogroup" aria-label="Layout"><button role="radio" aria-checked="true">Grid</button><button role="radio" aria-checked="false" data-t>List</button></div>` },
+    { label: ".icon buttons", html: `<div class="tabs"><button class="icon" aria-pressed="true" aria-label="Add">${plus()}</button><button class="icon" data-t aria-label="More">⋯</button></div>` },
     { label: "radios in labels", html: `<div class="tabs"><label><input type="radio" name="r1" checked> All</label><label data-t><input type="radio" name="r1"> Open</label><label><input type="radio" name="r1"> Done</label></div>` },
   ] },
   { name: "Badge", variants: [{ html: `<span class="row"><span class="badge">Draft</span><span class="badge primary">3 new</span><span class="badge danger">Overdue</span></span>` }] },
@@ -167,6 +169,8 @@ function applyState(el, state) {
     case "active": t.classList.add("is-active"); break;
     case "disabled": if ("disabled" in t) t.disabled = true; else t.setAttribute("aria-disabled", "true"); break;
     case "loading": t.setAttribute("aria-busy", "true"); break;
+    case "pressed": t.setAttribute("aria-pressed", "true"); break;
+    case "open": t.setAttribute("aria-haspopup", "menu"); t.setAttribute("aria-expanded", "true"); break;
     case "invalid": t.setAttribute("aria-invalid", "true"); break;
     case "checked": t.checked = true; break;
     case "indeterminate": t.indeterminate = true; break;

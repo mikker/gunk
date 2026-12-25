@@ -123,6 +123,9 @@ button, .button, input:is([type="submit"], [type="button"], [type="reset"]), ::f
 .ghost:is(button, .button) { border-color: transparent; background: transparent; box-shadow: none; }
 .ghost.danger:is(button, .button) { color: var(--danger); }
 .icon:is(button, .button) { width: var(--control); padding: 0; flex: none; }
+/* Pressed: a toggle that's on (aria-pressed="true"). Open: its menu or popover shows (aria-haspopup + aria-expanded="true"). */
+:is(button, .button):not(.primary, .danger):where([aria-pressed="true"], [aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]) { background: var(--hover); }
+.primary:is(button, .button):where([aria-haspopup]:not([aria-haspopup="false"])[aria-expanded="true"]) { background: color-mix(in srgb, var(--accent-fill) 88%, var(--bg)); }
 :is(button, .button, .badge) svg:not([width]) { width: 1.15em; height: 1.15em; flex: none; }
 :is(button, input, select, textarea, .button):disabled, .button[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; transform: none; }
 input[type="file"] { padding: 0; height: auto; border: 0; background: none; color: var(--muted); font: inherit; }
@@ -313,11 +316,12 @@ a.card { text-decoration: none; transition: border-color 0.12s; }
 .badge.primary { background: var(--accent-fill); color: var(--accent-text); }
 .badge.danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 
-/* Tabs: one of a few, as buttons (aria-pressed / aria-selected), links (aria-current) or radios in labels. */
+/* Tabs: one of a few, as buttons (aria-pressed / aria-selected / aria-checked), links (aria-current) or radios in labels. */
 .tabs { display: inline-flex; gap: 2px; max-width: 100%; justify-self: start; padding: 2px; border-radius: calc(var(--radius) + 2px); background: var(--hover); overflow-x: auto; scrollbar-width: none; vertical-align: middle; }
 .tabs > :is(button, a, label) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: 1 0 auto; height: calc(var(--control) - 4px); margin: 0; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; box-shadow: none; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transform: none; }
 @media (hover: hover) { .tabs > :is(button, a, label):hover { background: transparent; color: var(--text); } }
-.tabs > :is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"]), label:has(:checked)) { background: var(--bg); color: var(--text); box-shadow: var(--picker-shadow); }
+.tabs > :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"]), label:has(:checked)) { background: var(--bg); color: var(--text); box-shadow: var(--picker-shadow); }
+.tabs > .icon { width: calc(var(--control) - 4px); }
 .tabs > label > input { position: absolute; opacity: 0; pointer-events: none; }
 .tabs > label:has(:focus-visible) { outline: var(--ring); }
 

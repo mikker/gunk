@@ -58,6 +58,8 @@ and `legend`, `details` and `summary`, `dialog`, `progress`, `meter`, `output`.
 - A label wraps its field: text above, `<small>` hint below. `aria-invalid="true"` turns field and hint red.
 - `form` and `fieldset` lay their children out in a column with even gaps.
 - `aria-busy="true"` on a button or any box shows a spinner. `disabled` dims.
+- A toggle button shows it's on with `aria-pressed="true"`; a button that opens a menu (`aria-haspopup`) looks
+  pressed while `aria-expanded="true"`.
 - `<dialog>`: open with `showModal()`; put its buttons in a last `<form method="dialog" class="row">` (they sit at the end).
 - `<progress value="0.4">`; without `value` it shimmers (indeterminate).
 
@@ -73,7 +75,7 @@ and `legend`, `details` and `summary`, `dialog`, `progress`, `meter`, `output`.
 | `spacer` | empty `span` | In a row or toolbar: pushes what follows to the end. |
 | `card` | `div`, `a` | Bordered surface for one group. |
 | `list` | `ul`, `ol` | Rows with a rule between; text grows, buttons and badges keep their size. |
-| `tabs` | `div`, `nav` | Segmented control: buttons with `aria-pressed`, links with `aria-current`, or radios in labels. |
+| `tabs` | `div`, `nav` | Segmented control: buttons with `aria-pressed` (or `role="radio"` and `aria-checked`), links with `aria-current`, or radios in labels. `icon` buttons stay square. |
 | `badge` | `span` | Small pill: a count, a status. |
 | `primary` | button, `.badge` | The main action / a highlighted badge. |
 | `danger` | button, `.badge`, `.toast`, text | Destructive, or an error. |
