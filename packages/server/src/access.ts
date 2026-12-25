@@ -16,6 +16,7 @@ import {
   type ResolvedAccess,
   type Role,
   type RpcResult,
+  type ShareInput,
 } from "@gunk/shared";
 
 export { RANK, userAccess, type UserRule } from "@gunk/shared";
@@ -88,6 +89,31 @@ function resolved(meta: ItemMeta, basis: AccessBasis): Resolved | null {
 
 function userRole(meta: ItemMeta, g: UserGrant): Role | null {
   return userAccess(meta, g)?.role ?? null;
+}
+
+/**
+ * A team service token's rule for links (A11): items its team owns (`ownerId:
+ * null`, its `teamId`) and it can edit are its to share by link. Only links: the
+ * matrix keeps it a team member, so the item's team, team and org access, owner
+ * and deletion stay with the team's owners and admins.
+ */
+export function teamTokenSharesLinks(meta: ItemMeta, grant: Grant, access: ResolvedAccess): boolean {
+  if (grant.kind !== "user" || grant.uid !== null || meta.ownerId !== null || meta.teamId === null) return false;
+  return grant.teams[meta.teamId] !== undefined && access.role !== "view";
+}
+
+/** Whether `access` (of `grant` at `meta`) manages the item's links: may see them, and with write, change them. */
+export function managesLinks(meta: ItemMeta, grant: Grant | null, access: ResolvedAccess): boolean {
+  return access.role === "owner" || (grant !== null && teamTokenSharesLinks(meta, grant, access));
+}
+
+/** The first part of `input` beyond links that would change `meta`, or null when it changes links only. */
+export function changeBeyondLinks(meta: ItemMeta, input: ShareInput): "owner" | "team" | "team access" | "org access" | null {
+  if (input.ownerId !== undefined && input.ownerId !== meta.ownerId) return "owner";
+  if (input.teamId !== undefined && input.teamId !== meta.teamId) return "team";
+  if (input.teamAccess !== undefined && input.teamAccess !== meta.teamAccess) return "team access";
+  if (input.orgAccess !== undefined && input.orgAccess !== meta.orgAccess) return "org access";
+  return null;
 }
 
 /** Link guests are rate-limited (LIMITS.guestWritesPerSecond); org users and caps are not. */

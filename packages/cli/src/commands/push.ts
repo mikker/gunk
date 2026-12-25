@@ -7,7 +7,7 @@ import { type Client, filePath, itemPath } from "../client";
 import { type Command, getItem, itemRef, shareUrls, tryOpenCapability } from "../context";
 import { bytes } from "../format";
 import { collectFiles, type LocalFile } from "../walk";
-import { lifecycleInput, sharedWith, urlLines } from "./items";
+import { lifecycleInput, linkHint, sharedWith, urlLines } from "./items";
 
 const CONCURRENCY = 4;
 
@@ -145,7 +145,7 @@ export const push: Command = {
       ...deleted.map((p) => `deleted ${p}`),
       ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
       ...urlLines(urls),
-      ...(urls.viewUrl ? [] : ["(not shared: `gunk share " + id + " --read` for a link)"]),
+      ...linkHint(id, item, urls, "--read", "a link"),
     ]);
   },
 };

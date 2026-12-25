@@ -254,7 +254,7 @@ The content type comes from the file extension; contentType is used only when th
   {
     name: "item_share",
     title: "Share an item",
-    description: `Change who can open an item. Only its owner (or a team owner, for team items) can. Absent fields stay as they are.
+    description: `Change who can open an item. Only its owner (or a team owner, for team items) can; a team token can set linkAccess and rotate on items its team owns. Absent fields stay as they are.
 Inside the org:
 - team: file it in a team you belong to; teamAccess: what that team's members get ("none", "read", "write").
 - orgAccess: what everyone in the org gets.

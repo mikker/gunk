@@ -83,6 +83,19 @@ async function errorCode(api: Api | Session, method: string, path: string, body?
 }
 
 const item = (id: string) => `/api/items/${id}`;
+
+/** Runs the CLI from source as `token`, with its config in `work`. */
+function cliAs(work: string, token: string): (args: string[]) => Promise<{ out: string; err: string; code: number }> {
+  const cli = join(import.meta.dir, "../../packages/cli/src/main.ts");
+  const env = { ...process.env, GUNK_CONFIG: join(work, "config.json"), GUNK_NO_UPDATE_NOTICE: "1", GUNK_URL: base, GUNK_TOKEN: token };
+  return async (args) => {
+    const p = Bun.spawn(["bun", cli, ...args], { env, stdout: "pipe", stderr: "pipe" });
+    const timer = setTimeout(() => p.kill(9), 30_000);
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    clearTimeout(timer);
+    return { out, err, code };
+  };
+}
 const writeData = (api: Api, id: string) => status(api, "PUT", `${item(id)}/data/n`, 1);
 
 async function create(api: Api, input: Record<string, unknown>): Promise<any> {
@@ -363,15 +376,7 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
   test("`gunk push` and `gunk new --template` with a team token: done, without an owner link", async () => {
     const svc = await alice.session.token("rw", { teamId: design.id });
     const work = await mkdtemp(join(tmpdir(), "gunk-team-push-"));
-    const cli = join(import.meta.dir, "../../packages/cli/src/main.ts");
-    const env = { ...process.env, GUNK_CONFIG: join(work, "config.json"), GUNK_NO_UPDATE_NOTICE: "1", GUNK_URL: base, GUNK_TOKEN: svc.token };
-    const gunk = async (args: string[]) => {
-      const p = Bun.spawn(["bun", cli, ...args], { env, stdout: "pipe", stderr: "pipe" });
-      const timer = setTimeout(() => p.kill(9), 30_000);
-      const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-      clearTimeout(timer);
-      return { out, err, code };
-    };
+    const gunk = cliAs(work, svc.token);
     try {
       await Bun.write(join(work, "site", "index.html"), "<!doctype html><title>bot</title>");
       const pushed = await gunk(["push", join(work, "site"), "--json"]);
@@ -385,6 +390,54 @@ describe.skipIf(!LANDED)("the access matrix over HTTP (U1–U7)", () => {
       const made = await gunk(["new", "--template", "canvas", `bot canvas ${R}`, "--json"]);
       expect(made.code, made.err).toBe(0);
       expect(JSON.parse(made.out)).toMatchObject({ template: "canvas", ownerUrl: null, item: { teamId: design.id } });
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("team service tokens share their team's items by link, and only those", async () => {
+    const svc = await alice.session.token("rw", { teamId: design.id });
+    const work = await mkdtemp(join(tmpdir(), "gunk-team-share-"));
+    const gunk = cliAs(work, svc.token);
+    try {
+      await Bun.write(join(work, "site", "index.html"), "<!doctype html><title>bot</title>");
+      // push --write: the links come back, so nothing says it isn't shared.
+      const pushed = await gunk(["push", join(work, "site"), "--write", "--json"]);
+      expect(pushed.code, pushed.err).toBe(0);
+      const p = JSON.parse(pushed.out);
+      expect(p.item).toMatchObject({ ownerId: null, teamId: design.id, linkAccess: "write" });
+      expect(p.viewUrl).toStartWith(base);
+      expect(p.editUrl).toStartWith(base);
+      const page = await fetch(p.viewUrl);
+      expect(page.status).toBe(200);
+      await page.arrayBuffer();
+      const human = await gunk(["push", join(work, "site"), "--id", p.id, "--read"]);
+      expect(human.code, human.err).toBe(0);
+      expect(human.out).toContain("view: ");
+      expect(human.out).not.toContain("not shared");
+      // gunk share, on an item it made private.
+      const made = await gunk(["push", join(work, "site"), "--json"]);
+      const id = JSON.parse(made.out).id;
+      const shared = await gunk(["share", id, "--read"]);
+      expect(shared.code, shared.err).toBe(0);
+      expect(shared.out).toContain("view: ");
+      // Links only: not the team's or the org's access, the owner, or delete.
+      expect(await errorCode(svc, "POST", `${item(id)}/share`, { orgAccess: "read" })).toMatchObject({ status: 403, code: "forbidden" });
+      expect(await errorCode(svc, "POST", `${item(id)}/share`, { teamAccess: "read" })).toMatchObject({ status: 403, code: "forbidden" });
+      expect(await status(svc, "DELETE", item(id))).toBe(403);
+      // A member's item shared with the team is the member's to share.
+      expect(await errorCode(svc, "POST", `${item(teamWrite.id)}/share`, { linkAccess: "read" })).toMatchObject({ status: 403, code: "forbidden" });
+      const theirs = await gunk(["share", teamWrite.id, "--read"]);
+      expect(theirs.code).not.toBe(0);
+      expect(theirs.err).toContain("team token");
+      // Another team's token doesn't reach it; a read-only one can't change it.
+      const t = teamOf(await admin.json("POST", "/api/teams", { slug: `other-${R}`, name: "Other" }));
+      expect(await status(admin, "PUT", `/api/teams/${t.id}/members/${alice.id}`, { role: "owner" })).toBe(200);
+      const otherSvc = await alice.session.token("rw", { teamId: t.id });
+      expect(await status(otherSvc, "POST", `${item(id)}/share`, { linkAccess: "write" })).toBe(404);
+      const ro = await alice.session.token("ro", { teamId: design.id });
+      expect(await errorCode(ro, "POST", `${item(id)}/share`, { linkAccess: "write" })).toMatchObject({ status: 403, code: "read_only" });
+      expect((await svc.json("GET", `${item(id)}?body=0&data=0`)).item.linkAccess).toBe("read");
     } finally {
       await rm(work, { recursive: true, force: true });
     }

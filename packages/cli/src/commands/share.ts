@@ -16,7 +16,8 @@ export const share: Command = {
     "--none/--read/--write set link access: private, a view link, or view + edit links. With no flag, keeps everything\n" +
     "(use it to print links, or with --rotate to revoke old ones). --team moves it to a team (--no-team out of one),\n" +
     "--team-access sets what its members get, --org-access what everyone in the org gets. --owner hands it to a person,\n" +
-    "--to-team to its team. Changing sharing needs the item's owner, a team owner, or an admin.",
+    "--to-team to its team. Changing sharing needs the item's owner, a team owner, or an admin; a team token may set the\n" +
+    "link access (and rotate links) of items its team owns.",
   flags: {
     ...ACCESS_FLAGS,
     "no-team": { type: "boolean" },

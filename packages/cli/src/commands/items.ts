@@ -119,7 +119,7 @@ async function newFromTemplate(ctx: Ctx, t: Template, body: string | undefined, 
     `Created ${id}  ${r.item.title} (from the ${t.name} template)${sharedWith(r.item)}`,
     ...(open ? [`open: ${open.url}  (owner link, expires ${new Date(open.expiresAt).toLocaleString()})`] : []),
     ...urlLines(r),
-    ...(r.viewUrl ? [] : [`(not shared: \`gunk share ${id} --write\` for links others can use)`]),
+    ...linkHint(id, r.item, r, "--write", "links others can use"),
   ]);
 }
 
@@ -142,6 +142,16 @@ export function lifecycleInput(ctx: Ctx): { ttl?: string; pinned?: true } {
   const pin = bool(ctx.args, "pin");
   if (ttl && pin) throw new UsageError("use --ttl or --pin, not both");
   return pin ? { pinned: true } : ttl ? { ttl } : {};
+}
+
+/**
+ * The line under an item without link URLs: how to share it, or, when it is
+ * shared by link but these credentials don't manage it, that it is.
+ */
+export function linkHint(id: string, item: { linkAccess: string }, urls: { viewUrl: string | null }, flag: "--read" | "--write", what: string): string[] {
+  if (urls.viewUrl) return [];
+  if (item.linkAccess !== "none") return [`(shared by link; only those who manage its sharing see the links)`];
+  return [`(not shared: \`gunk share ${id} ${flag}\` for ${what})`];
 }
 
 export function urlLines(r: { viewUrl: string | null; editUrl: string | null }): string[] {

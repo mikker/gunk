@@ -53,7 +53,7 @@ import {
   type RpcError,
   userAccess,
 } from "@gunk/shared";
-import { isGuest, resolveGrant, type LinkSecrets, type Resolved } from "./access";
+import { changeBeyondLinks, isGuest, managesLinks, resolveGrant, teamTokenSharesLinks, type LinkSecrets, type Resolved } from "./access";
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
@@ -164,11 +164,11 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   /**
    * The meta as the API returns it. Link tokens only for callers who manage
-   * sharing (role owner); the edit link only with write, so a read-only token
-   * gets nothing to escalate with.
+   * its links (role owner, or a team token on its team's item); the edit link
+   * only with write, so a read-only token gets nothing to escalate with.
    */
-  private async ownerMeta(meta: ItemMeta, access: Pick<ResolvedAccess, "role" | "write">): Promise<OwnerItemMeta> {
-    if (access.role !== "owner") return toOwnerMeta(meta, NO_TOKENS);
+  private async ownerMeta(meta: ItemMeta, access: ResolvedAccess, grant: Grant | null): Promise<OwnerItemMeta> {
+    if (!managesLinks(meta, grant, access)) return toOwnerMeta(meta, NO_TOKENS);
     const tokens = await this.tokens(meta);
     return toOwnerMeta(meta, access.write ? tokens : { ...tokens, editToken: null });
   }
@@ -184,14 +184,14 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     const uid = actorUserId(input.by.actor);
     if (uid && input.by.name) this.item.rememberPerson(uid, input.by.name);
     await this.pushIndexNow();
-    return ok({ meta: await this.ownerMeta(meta, OWNER_ACCESS), tokens: await this.tokens(meta) });
+    return ok({ meta: await this.ownerMeta(meta, OWNER_ACCESS, null), tokens: await this.tokens(meta) });
   }
 
   async getMeta(caller: Caller): Promise<RpcResult<OwnerItemMeta>> {
     await this.warm(caller.grant);
     const c = this.check(caller.grant);
     if (!c.ok) return c;
-    return ok(await this.ownerMeta(c.value.meta, c.value.access));
+    return ok(await this.ownerMeta(c.value.meta, c.value.access, caller.grant));
   }
 
   async getItem(caller: Caller, opts: { body: boolean; data: boolean }): Promise<RpcResult<ItemSnapshot>> {
@@ -207,7 +207,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
       snap.body = this.item.text();
     }
     if (opts.data) snap.data = this.item.data().root;
-    return ok({ meta: await this.ownerMeta(meta, c.value.access), ...snap });
+    return ok({ meta: await this.ownerMeta(meta, c.value.access, caller.grant), ...snap });
   }
 
   async patchMeta(caller: Caller, patch: MetaPatch): Promise<RpcResult<OwnerItemMeta>> {
@@ -218,13 +218,22 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     if (!r.ok) return r;
     this.scheduleAlarm();
     await this.pushIndexNow();
-    return ok(await this.ownerMeta(r.value, c.value.access));
+    return ok(await this.ownerMeta(r.value, c.value.access, caller.grant));
   }
 
   async share(caller: Caller, input: ShareInput): Promise<RpcResult<{ meta: OwnerItemMeta; tokens: ShareTokens }>> {
     await this.warm(caller.grant);
-    const c = this.check(caller.grant, OWNER_WRITE);
+    const c = this.check(caller.grant, ANY);
     if (!c.ok) return c;
+    if (c.value.access.role !== "owner") {
+      // A team token shares its team's items by link (A11), and changes nothing else.
+      if (!teamTokenSharesLinks(c.value.meta, caller.grant, c.value.access)) {
+        return err("forbidden", isTeamToken(caller.grant) ? TEAM_TOKEN_SHARES : "only the item's owner can do this");
+      }
+      const beyond = changeBeyondLinks(c.value.meta, input);
+      if (beyond) return err("forbidden", `a team token can change an item's link access, not its ${beyond}`);
+    }
+    if (!c.value.access.write) return err("read_only", "read-only access");
     // Handing a person's item to someone else is theirs (or an admin's) to do: a team
     // owner manages a member's team-shared item (U3) but can't take it over.
     const owner = c.value.meta.ownerId;
@@ -242,8 +251,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     }
     // The caller may have handed the item away: show what they can still see.
     const after = resolveGrant(meta, caller.grant, null);
-    const access = after.ok ? after.value.access : { role: "view" as const, write: false };
-    return ok({ meta: await this.ownerMeta(meta, access), tokens: access.role === "owner" && access.write ? await this.tokens(meta) : NO_TOKENS });
+    const access: ResolvedAccess = after.ok ? after.value.access : { role: "view", write: false, member: false, accessVersion: meta.accessVersion };
+    const links = managesLinks(meta, caller.grant, access) && access.write;
+    return ok({ meta: await this.ownerMeta(meta, access, caller.grant), tokens: links ? await this.tokens(meta) : NO_TOKENS });
   }
 
   async openCapability(caller: Caller, role: CapabilityRole): Promise<RpcResult<OpenedCapability>> {
@@ -588,7 +598,13 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 }
 
 /** What a creator (or anyone managing sharing) sees. */
-const OWNER_ACCESS = { role: "owner", write: true } as const;
+const OWNER_ACCESS: ResolvedAccess = { role: "owner", write: true, member: true, accessVersion: 0 };
+const TEAM_TOKEN_SHARES = "a team token can only share items its team owns and it can edit";
+
+/** A team service token: a user grant with no person behind it. */
+function isTeamToken(g: Grant): boolean {
+  return g.kind === "user" && g.uid === null;
+}
 const NO_TOKENS: ShareTokens = { viewToken: null, editToken: null };
 
 /** Whether a facade request writes (so the early access check needs write access). */

@@ -1093,6 +1093,48 @@ describe("users and teams", () => {
     expect(code(await stub.getMeta(other))).toBe("not_found");
   });
 
+  test("team service tokens share their team's items by link, and nothing more", async () => {
+    const { stub } = await newItem({ ownerId: null, teamId: T, teamAccess: "write", orgAccess: "none", linkAccess: "write", by: bot.by });
+    // It sees the links of its team's items, and sets and rotates them.
+    const meta = value(await stub.getMeta(bot));
+    expect(meta.viewToken).not.toBeNull();
+    expect(meta.editToken).not.toBeNull();
+    const shared = value(await stub.share(bot, { linkAccess: "read" }));
+    expect(shared.meta.linkAccess).toBe("read");
+    expect(shared.tokens.viewToken).not.toBeNull();
+    expect(shared.tokens.editToken).toBeNull();
+    const rotated = value(await stub.share(bot, { rotate: "view" }));
+    expect(rotated.tokens.viewToken).not.toBe(shared.tokens.viewToken);
+    // The values it already has are no change.
+    expect(code(await stub.share(bot, { linkAccess: "none", teamId: T, teamAccess: "write", ownerId: null }))).toBe("ok");
+    // Not the item's team, team or org access, or owner; nor delete it.
+    for (const input of [{ teamAccess: "read" as const }, { orgAccess: "read" as const }, { teamId: null }, { ownerId: "usr_0aaaaaaaaaaaaaaaaaaaaaaaaa" }])
+      expect(code(await stub.share(bot, { linkAccess: "read", ...input }))).toBe("forbidden");
+    expect(value(await stub.getMeta(bot)).linkAccess).toBe("none");
+    expect(code(await stub.delete(bot))).toBe("forbidden");
+    // A read-only team token sees the view link but changes nothing.
+    expect(code(await stub.share(bot, { linkAccess: "write" }))).toBe("ok");
+    const ro = user(null, { [T]: "member" }, "ro");
+    expect(value(await stub.getMeta(ro))).toMatchObject({ editToken: null });
+    expect(value(await stub.getMeta(ro)).viewToken).not.toBeNull();
+    expect(code(await stub.share(ro, { linkAccess: "none" }))).toBe("read_only");
+  });
+
+  test("team service tokens can't share items their team doesn't own", async () => {
+    // A member's item shared with the team: the token edits it, but it isn't the team's.
+    const { stub: personal } = await aliceItem({ teamId: T, teamAccess: "write", linkAccess: "read" });
+    expect(value(await personal.getMeta(bot))).toMatchObject({ viewToken: null, editToken: null });
+    expect(code(await personal.share(bot, { linkAccess: "write" }))).toBe("forbidden");
+    // The team's, but read-only to the team.
+    const { stub: readOnly } = await newItem({ ownerId: null, teamId: T, teamAccess: "read", orgAccess: "none", linkAccess: "read", by: bot.by });
+    expect(value(await readOnly.getMeta(bot))).toMatchObject({ viewToken: null, editToken: null });
+    expect(code(await readOnly.share(bot, { linkAccess: "write" }))).toBe("forbidden");
+    // Another team's: not even there.
+    const other = user(null, { team_01jyyyyyyyyyyyyyyyyyyyyyyy: "member" });
+    const { stub: theirs } = await newItem({ ownerId: null, teamId: T, teamAccess: "write", orgAccess: "write", by: bot.by });
+    expect(code(await theirs.share(other, { linkAccess: "read" }))).toBe("not_found");
+  });
+
   test("openCapability returns the caller's role, lowered to view for read, and the rule that gave it", async () => {
     const { stub } = await aliceItem({ teamId: T, teamAccess: "write" });
     expect(value(await stub.openCapability(member, "write"))).toMatchObject({ role: "edit", rule: "team" });
