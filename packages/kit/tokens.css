@@ -47,6 +47,11 @@
   --shadow-c: light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 25%));
   --picker-shadow: 0 1px 2px var(--shadow-c);
   --overlay-shadow: 0 2px 6px var(--shadow-c), 0 8px 24px var(--shadow-c);
+  --raised: light-dark(#fff, #262626);
+  --raised-edge: light-dark(#d4d4d4, #444);
+  --raised-shadow: 0 1px 2px var(--shadow-c), inset 0 1px light-dark(transparent, rgb(255 255 255 / 4%));
+  --fill-edge: rgb(0 0 0 / 10%);
+  --fill-shadow: inset 0 1px rgb(255 255 255 / 18%), 0 1px 2px var(--shadow-c);
   --preview: light-dark(#525252, #d4d4d4);
   --on-color: var(--bg);
 

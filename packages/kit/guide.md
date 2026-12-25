@@ -109,11 +109,10 @@ Colour: `--bg`, `--text`, `--muted`, `--faint`, `--border`, `--hover` (quiet fil
 (14), `--text-lg` (17), `--text-xl` (24). Shape: `--radius` (6), `--radius-lg` (8), `--control` (30, 40 on phones).
 Space: `--space-1` … `--space-6`. Page: `--page`.
 
-One accent, if the app has a reason for colour (a brand, a game):
-
-```css
-:root { --accent: #2f5bd3; --accent-fill: #2f5bd3; --accent-text: #fff; }
-```
+One accent, if the app has a reason for colour (a brand, a game): `<html data-accent="blue">` (or `violet`, `pink`,
+`orange`, `amber`, `green`, `teal`), tuned for light and dark. It colours links, focus, the `primary` button,
+checked controls and bars; nothing else. A colour of your own: set `--accent` (text), `--accent-fill` and
+`--accent-text` on `:root`.
 
 Force a scheme with `<html data-scheme="dark">` (or `light`). Colours you add yourself: `light-dark(#light, #dark)`.
 

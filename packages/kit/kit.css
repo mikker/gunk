@@ -8,6 +8,17 @@
   :root { --control: var(--control-touch); --text-md: var(--text-touch); }
 }
 
+/* Accent: data-accent="blue" on <html> (or any box) tints links, the primary
+   button, checks, switches, bars and focus, tuned for light and dark. */
+[data-accent] { --accent-text: #fff; --ring: 1px solid var(--accent); --selection: color-mix(in srgb, var(--accent-fill) 16%, transparent); }
+[data-accent="blue"] { --accent: light-dark(#2563eb, #60a5fa); --accent-fill: light-dark(#2563eb, #3b82f6); }
+[data-accent="violet"] { --accent: light-dark(#7c3aed, #a78bfa); --accent-fill: light-dark(#7c3aed, #8b5cf6); }
+[data-accent="pink"] { --accent: light-dark(#db2777, #f472b6); --accent-fill: light-dark(#db2777, #ec4899); }
+[data-accent="orange"] { --accent: light-dark(#c2410c, #fb923c); --accent-fill: light-dark(#ea580c, #f97316); }
+[data-accent="amber"] { --accent: light-dark(#b45309, #fbbf24); --accent-fill: #f59e0b; --accent-text: #1c1917; }
+[data-accent="green"] { --accent: light-dark(#15803d, #4ade80); --accent-fill: #16a34a; }
+[data-accent="teal"] { --accent: light-dark(#0f766e, #2dd4bf); --accent-fill: #0d9488; }
+
 /* Base */
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -74,8 +85,8 @@ a { color: var(--accent); text-decoration: underline; text-decoration-color: col
 :where(tbody tr:last-child) > * { border-bottom: 0; }
 :where(caption) { padding-bottom: var(--space-2); text-align: left; color: var(--muted); }
 
-/* Buttons: a quiet fill; .primary is the one main action, .danger destroys,
-   .ghost drops the fill, .icon is square. */
+/* Buttons: a raised surface with a border; .primary is the one main action,
+   .danger destroys, .ghost drops the surface, .icon is square. */
 button, .button, input:is([type="submit"], [type="button"], [type="reset"]), ::file-selector-button {
   display: inline-flex;
   align-items: center;
@@ -83,9 +94,11 @@ button, .button, input:is([type="submit"], [type="button"], [type="reset"]), ::f
   gap: var(--space-2);
   height: var(--control);
   padding: 0 var(--space-3);
-  border: 0;
+  border: 1px solid var(--card-border-hover);
+  border-bottom-color: var(--raised-edge);
   border-radius: var(--radius);
-  background: var(--hover);
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
   color: var(--text);
   font: inherit;
   font-weight: 500;
@@ -98,16 +111,16 @@ button, .button, input:is([type="submit"], [type="button"], [type="reset"]), ::f
   transition: background-color 0.12s, color 0.12s, transform 0.08s;
 }
 @media (hover: hover) {
-  :is(button, .button, input:is([type="submit"], [type="button"], [type="reset"])):where(:not(:disabled)):hover { background: color-mix(in srgb, var(--hover), var(--text) 6%); }
+  :is(button, .button, input:is([type="submit"], [type="button"], [type="reset"])):where(:not(:disabled)):hover { background: color-mix(in srgb, var(--raised), var(--text) 4%); }
   :is(button, .button).ghost:where(:not(:disabled)):hover { background: var(--hover); }
-  :is(button, .button, input[type="submit"]).primary:where(:not(:disabled)):hover { background: color-mix(in srgb, var(--accent-fill) 86%, var(--bg)); }
-  :is(button, .button).danger:where(:not(:disabled)):hover { background: color-mix(in srgb, var(--danger) 86%, var(--bg)); }
+  :is(button, .button, input[type="submit"]).primary:where(:not(:disabled)):hover { background: color-mix(in srgb, var(--accent-fill) 88%, var(--bg)); }
+  :is(button, .button).danger:where(:not(:disabled)):hover { background: color-mix(in srgb, var(--danger) 88%, var(--bg)); }
   :is(button, .button).ghost.danger:where(:not(:disabled)):hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 }
 :is(button, .button, input:is([type="submit"], [type="button"], [type="reset"])):where(:not(:disabled)):active { transform: translateY(1px); }
-.primary:is(button, .button, input) { background: var(--accent-fill); color: var(--accent-text); }
-.danger:is(button, .button, input) { background: var(--danger); color: var(--danger-text); }
-.ghost:is(button, .button) { background: transparent; }
+.primary:is(button, .button, input) { border-color: var(--fill-edge); background: var(--accent-fill); color: var(--accent-text); box-shadow: var(--fill-shadow); }
+.danger:is(button, .button, input) { border-color: var(--fill-edge); background: var(--danger); color: var(--danger-text); box-shadow: var(--fill-shadow); }
+.ghost:is(button, .button) { border-color: transparent; background: transparent; box-shadow: none; }
 .ghost.danger:is(button, .button) { color: var(--danger); }
 .icon:is(button, .button) { width: var(--control); padding: 0; flex: none; }
 :is(button, .button, .badge) svg:not([width]) { width: 1.15em; height: 1.15em; flex: none; }
@@ -302,7 +315,7 @@ a.card { text-decoration: none; transition: border-color 0.12s; }
 
 /* Tabs: one of a few, as buttons (aria-pressed / aria-selected), links (aria-current) or radios in labels. */
 .tabs { display: inline-flex; gap: 2px; max-width: 100%; justify-self: start; padding: 2px; border-radius: calc(var(--radius) + 2px); background: var(--hover); overflow-x: auto; scrollbar-width: none; vertical-align: middle; }
-.tabs > :is(button, a, label) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: 1 0 auto; height: calc(var(--control) - 4px); margin: 0; padding: 0 var(--space-3); border-radius: var(--radius); background: transparent; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transform: none; }
+.tabs > :is(button, a, label) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: 1 0 auto; height: calc(var(--control) - 4px); margin: 0; padding: 0 var(--space-3); border: 0; border-radius: var(--radius); background: transparent; box-shadow: none; color: var(--muted); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transform: none; }
 @media (hover: hover) { .tabs > :is(button, a, label):hover { background: transparent; color: var(--text); } }
 .tabs > :is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"]), label:has(:checked)) { background: var(--bg); color: var(--text); box-shadow: var(--picker-shadow); }
 .tabs > label > input { position: absolute; opacity: 0; pointer-events: none; }
@@ -330,15 +343,15 @@ a.card { text-decoration: none; transition: border-color 0.12s; }
   min-height: var(--control);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-lg);
-  background: var(--accent-fill);
-  color: var(--accent-text);
+  background: var(--text);
+  color: var(--bg);
   width: fit-content;
   margin-inline: auto;
   box-shadow: var(--overlay-shadow);
   animation: kit-toast 0.2s ease-out;
 }
 .toast.danger { background: var(--danger); color: var(--danger-text); }
-.toast > :is(button, .button) { height: auto; margin: -4px -8px -4px 0; padding: 4px 8px; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.toast > :is(button, .button) { height: auto; margin: -4px -8px -4px 0; padding: 4px 8px; border: 0; background: transparent; box-shadow: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @keyframes kit-toast { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {

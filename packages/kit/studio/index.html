@@ -71,6 +71,7 @@
       <button data-view="guide">Guide</button>
     </nav>
     <span class="spacer"></span>
+    <select id="accent" aria-label="Accent"><option value="">No accent</option><option>blue</option><option>violet</option><option>pink</option><option>orange</option><option>amber</option><option>green</option><option>teal</option></select>
     <label><input type="checkbox" class="switch" id="touch"> Touch sizes</label>
     <nav class="tabs" id="scheme" hidden>
       <button aria-pressed="true" data-scheme="light">Light</button>
@@ -270,6 +271,12 @@ touch.checked = localStorage.getItem("studio.touch") === "1";
 const syncTouch = () => { for (const p of document.querySelectorAll(".stage .pane")) p.classList.toggle("touch", touch.checked); };
 touch.addEventListener("change", () => { localStorage.setItem("studio.touch", touch.checked ? "1" : ""); syncTouch(); });
 syncTouch();
+const accentEl = document.getElementById("accent");
+accentEl.value = localStorage.getItem("studio.accent") || "";
+const syncAccent = (el) => { if (accentEl.value) el.dataset.accent = accentEl.value; else delete el.dataset.accent; };
+const syncAccents = () => { for (const p of document.querySelectorAll(".stage .pane")) syncAccent(p); for (const f of frames()) if (f.contentDocument) syncAccent(f.contentDocument.documentElement); };
+accentEl.addEventListener("change", () => { localStorage.setItem("studio.accent", accentEl.value); syncAccents(); });
+syncAccents();
 async function loadGuide() { document.getElementById("guide-text").textContent = await (await fetch("/guide.md")).text(); }
 
 // ---------- Tokens ----------
@@ -350,6 +357,7 @@ function syncFrame(f) {
   const doc = f.contentDocument;
   if (!doc) return;
   doc.documentElement.dataset.scheme = scheme;
+  syncAccent(doc.documentElement);
   for (const [k, v] of Object.entries(changed)) doc.documentElement.style.setProperty(k, v);
 }
 for (const f of frames()) f.addEventListener("load", () => syncFrame(f));
