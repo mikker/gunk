@@ -83,7 +83,7 @@ export function Invite() {
             </p>
             {!reset && providers?.github && (
               <>
-                <a class="btn btn-plain login-github" href={githubUrl({ returnTo: "/_/", invite: code! })}>
+                <a class="button login-github" href={githubUrl({ returnTo: "/_/", invite: code! })}>
                   <Icon name="github" />
                   Continue with GitHub
                 </a>

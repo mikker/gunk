@@ -140,12 +140,12 @@ function AgentSwitches({ view, onSaved }: { view: AgentSettingsView; onSaved: (v
       <form class="set-form" onSubmit={save}>
         <label class="set-row set-check">
           <span />
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
+          <input type="checkbox" class="switch" checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
           On for everyone
         </label>
         <label class="set-row set-check">
           <span />
-          <input type="checkbox" checked={orgKeyForAll} disabled={!enabled} onChange={(e) => setOrgKeyForAll(e.currentTarget.checked)} />
+          <input type="checkbox" class="switch" checked={orgKeyForAll} disabled={!enabled} onChange={(e) => setOrgKeyForAll(e.currentTarget.checked)} />
           Members without a key use the organization's
         </label>
         <div class="set-row">

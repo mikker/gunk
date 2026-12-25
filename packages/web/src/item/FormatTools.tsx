@@ -150,7 +150,7 @@ export function FormatTools({ tools: { view, menu, run, close }, links, picking 
     </div>
   </CaretPopup>;
   return createPortal(<div ref={bar} class="format-bar" role="toolbar" aria-label="Markdown" onMouseDown={e => e.preventDefault()}>
-    {buttons.map(command => (links || command !== "link") && <button type="button" key={command} aria-label={command === "headings" ? "Headings" : commands[command]}
+    {buttons.map(command => (links || command !== "link") && <button type="button" class="ghost" key={command} aria-label={command === "headings" ? "Headings" : commands[command]}
       onClick={() => run(command)}>{command === "headings" ? <b>H</b> : <Glyph command={command} />}</button>)}
   </div>, document.body);
 }

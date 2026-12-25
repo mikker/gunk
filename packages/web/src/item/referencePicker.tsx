@@ -202,7 +202,7 @@ export function Picker({ draft, keys, id, close }: { draft: Draft; keys: Keys; i
             if (e.key === "Escape") { close(); view.focus(); }
             else if (keys.current?.(e)) e.preventDefault();
           }} />}
-        {draft.search && <div class="ref-modes" role="group" aria-label="Insert as">
+        {draft.search && <div class="tabs ref-modes" role="group" aria-label="Insert as">
           {(["inline", "preview", "embed", "app"] as const).map(value =>
             <button type="button" key={value} aria-pressed={mode === value}
               onClick={() => { if (mode !== value) draft.search?.(query, value); }}>

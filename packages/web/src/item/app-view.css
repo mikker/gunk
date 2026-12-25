@@ -1,34 +1,11 @@
 .item-bar:has(.view-switch) { position: relative; margin-bottom: 50px; }
-.view-switch {
-  position: absolute;
-  top: 100%;
-  inset-inline: 12px;
-  display: flex;
-  padding: 3px;
-  border-radius: var(--radius-lg);
-  background: var(--hover);
-}
-.view-switch button {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  height: 38px;
-  border-radius: var(--radius);
-}
-.view-switch button:hover { color: var(--text); }
-.view-switch button[aria-pressed=true] {
-  background: var(--bg);
-  box-shadow: var(--picker-shadow);
-  color: var(--text);
-  font-weight: var(--title-weight);
-}
+/* Narrow: the switch spans the page under the bar; wide: it sits in the bar. */
+.tabs.view-switch { position: absolute; top: 100%; inset-inline: 12px; display: flex; }
+.view-switch > button { flex: 1; height: 38px; }
 @media (min-width: 961px) {
   .item-bar:has(.view-switch) { margin-bottom: 0; }
-  .view-switch { position: static; font-size: 13px; }
-  .view-switch button { flex: auto; padding-inline: 12px; height: var(--control); }
+  .tabs.view-switch { position: static; display: inline-flex; font-size: 13px; }
+  .view-switch > button { flex: auto; height: calc(var(--control) - 4px); }
 }
 .artifact-frame { display: block; width: 100%; height: 100%; border: 0; min-height: 0; }
 .item-app { min-width: 0; min-height: 0; overflow: hidden; }

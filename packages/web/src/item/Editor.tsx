@@ -295,8 +295,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   }, [session, source, enabled]);
 
   return <>
-    <button type="button" class="markdown-mode" aria-pressed={source} onClick={() => setSource(!source)}>Source</button>
-    {picking.current && <button class="insert-ref" type="button" aria-label="Link document" title="Link document ([[)"
+    <button type="button" class="ghost markdown-mode" aria-pressed={source} onClick={() => setSource(!source)}>Source</button>
+    {picking.current && <button class="ghost icon insert-ref" type="button" aria-label="Link document" title="Link document ([[)"
       onMouseDown={e => e.preventDefault()} onClick={() => editor.current && openReferencePicker(editor.current)}><Icon name="link" /></button>}
     <div class="editor" ref={host} />
     {!readOnly && <aside class="format-guide" aria-label="Formatting">

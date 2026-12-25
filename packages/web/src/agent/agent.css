@@ -23,7 +23,7 @@
 .agent-tool.is-done .agent-tool-head { color: var(--text); }
 .agent-tool.is-error .agent-tool-head { color: var(--danger); }
 .agent-tool-error { margin: 2px 6px 4px 0; color: var(--muted); }
-.agent-tool .btn.agent-undo { height: 24px; padding: 0 6px; font-size: 12px; gap: 4px; }
+.agent-tool .agent-undo { height: 24px; padding: 0 6px; font-size: 12px; gap: 4px; }
 .agent-undone { color: var(--muted); font-size: 12px; padding: 0 6px; }
 .agent-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
 
@@ -47,17 +47,13 @@
 }
 .agent-error a { color: inherit; }
 .agent-paused { margin: 0; padding: 6px 10px; font-size: 13px; }
-.agent-error .btn-icon { height: 22px; width: 22px; color: inherit; }
+.agent-error .icon:is(button, .button) { height: 22px; width: 22px; color: inherit; }
 
 .agent-compose {
   flex: none; display: flex; align-items: flex-end; gap: 6px; margin: 0 -16px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--card-border); background: var(--bg);
 }
-.agent-compose textarea {
-  flex: 1; resize: none; min-height: var(--control); max-height: 160px; padding: 5px 8px; line-height: 20px;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--field); color: var(--text); font: inherit;
-}
-.agent-compose textarea:focus { outline: var(--ring); outline-offset: -1px; }
+.agent-compose textarea { flex: 1; resize: none; min-height: var(--control); max-height: 160px; padding: 5px 8px; line-height: 20px; }
 .agent-compose-actions { display: flex; gap: 4px; }
 
 @media (prefers-reduced-motion: reduce) {

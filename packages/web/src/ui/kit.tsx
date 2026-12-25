@@ -1,6 +1,7 @@
-// Small UI primitives: buttons, menus, a confirm dialog and toasts. The menu and
-// the dialog are Base UI (on preact/compat): it positions, focuses and dismisses them.
-// The popover is in Popover.tsx, out of the first chunk.
+// Small UI primitives: buttons, menus, a confirm dialog and toasts, drawn by the
+// kit's CSS (packages/kit/kit.css: plain buttons, tones primary/danger/ghost/icon,
+// .tabs, .toast). The menu and the dialog are Base UI (on preact/compat): it
+// positions, focuses and dismisses them. The popover is in Popover.tsx, out of the first chunk.
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
@@ -9,18 +10,24 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import "./effects";
 import { Icon, type IconName } from "./icons";
 
-type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "icon"> & {
+type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "icon" | "class"> & {
   icon?: IconName;
+  class?: string;
   variant?: "primary" | "danger" | "ghost" | "plain";
   disabled?: boolean;
   type?: "button" | "submit";
   ref?: Ref<HTMLButtonElement>;
 };
 
+/** The kit's classes for a button: its tone, `icon` when it's square, then `extra`. */
+export function buttonClass(variant: ButtonProps["variant"] = "plain", iconOnly = false, extra?: string): string {
+  return [variant === "plain" ? "" : variant, iconOnly ? "icon" : "", extra ?? ""].filter(Boolean).join(" ");
+}
+
 export function Button({ icon, variant = "plain", children, class: cls, type = "button", ...rest }: ButtonProps) {
-  const iconOnly = icon && (children === undefined || children === null);
+  const iconOnly = !!icon && (children === undefined || children === null);
   return (
-    <button type={type} class={`btn btn-${variant}${iconOnly ? " btn-icon" : ""}${cls ? ` ${cls}` : ""}`} {...rest}>
+    <button type={type} class={buttonClass(variant, iconOnly, cls) || undefined} {...rest}>
       {icon && <Icon name={icon} />}
       {children}
     </button>
@@ -63,7 +70,7 @@ export function Menu({ label, items, onOpenChange, icon = "more", variant = "gho
   return (
     <BaseMenu.Root modal={false} onOpenChange={(o) => onOpenChange?.(o)}>
       <BaseMenu.Trigger
-        className={`btn btn-${variant} btn-icon${triggerClass ? ` ${triggerClass}` : ""}`}
+        className={buttonClass(variant, true, triggerClass)}
         title={title ?? label}
         aria-label={label}
         disabled={disabled}
@@ -95,28 +102,26 @@ export function Menu({ label, items, onOpenChange, icon = "more", variant = "gho
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label, pills, disabled, class: cls }: {
+/** One of a few, as the kit's .tabs (radios: role="radio", aria-checked). */
+export function Segmented<T extends string>({ value, options, onChange, label, disabled, class: cls }: {
   value: T;
   /** With an icon, the label names the button instead of showing. */
   options: { value: T; label: string; title?: string; icon?: IconName }[];
   onChange: (v: T) => void;
   label: string;
-  /** Rounded tabs, as the dashboard's filters. */
-  pills?: boolean;
   disabled?: boolean;
   class?: string;
 }) {
   return (
-    <div class={`segmented${pills ? " pills" : ""}${cls ? ` ${cls}` : ""}`} role="radiogroup" aria-label={label}>
+    <div class={`tabs${cls ? ` ${cls}` : ""}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          class={o.value === value ? "on" : ""}
+          class={o.icon ? "icon" : undefined}
           title={o.title ?? (o.icon ? o.label : undefined)}
           aria-label={o.icon ? o.label : undefined}
-          data-label={o.icon ? undefined : o.label}
           disabled={disabled}
           onClick={() => onChange(o.value)}
         >
@@ -127,28 +132,23 @@ export function Segmented<T extends string>({ value, options, onChange, label, p
   );
 }
 
-/** A native select with a chevron that follows the theme. */
-export function Select<T extends string>({ value, options, onChange, label, pill, on, disabled }: {
+/** A native select, the kit's (its chevron follows the theme). */
+export function Select<T extends string>({ value, options, onChange, label, disabled, class: cls }: {
   value: T;
   options: { value: T; label: string; disabled?: boolean }[];
   onChange: (v: T) => void;
   label: string;
-  /** Rounded, as the dashboard's filters; `on` while it filters. */
-  pill?: boolean;
-  on?: boolean;
   disabled?: boolean;
+  class?: string;
 }) {
   return (
-    <span class={pill ? `select pill${on ? " on" : ""}` : "select"}>
-      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value as T)}>
-        {options.map((o) => (
-          <option value={o.value} disabled={o.disabled}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <Icon name="chevron" size={14} />
-    </span>
+    <select class={cls} aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.currentTarget.value as T)}>
+      {options.map((o) => (
+        <option value={o.value} disabled={o.disabled}>
+          {o.label}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -191,7 +191,7 @@ export function ConfirmHost() {
             <form onSubmit={(e) => (e.preventDefault(), done(true))}>
               <AlertDialog.Title>{req.title}</AlertDialog.Title>
               {req.body && <AlertDialog.Description className="muted">{req.body}</AlertDialog.Description>}
-              <div class="dialog-actions">
+              <div class="row">
                 <Button onClick={() => done(false)}>Cancel</Button>
                 <Button ref={confirm} type="submit" variant={req.danger ? "danger" : "primary"}>
                   {req.confirm}
@@ -234,7 +234,7 @@ export function ToastHost() {
   return (
     <div class="toasts" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} class={`toast toast-${t.tone}`}>
+        <div key={t.id} class={t.tone === "error" ? "toast danger" : "toast"}>
           {t.text}
         </div>
       ))}

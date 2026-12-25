@@ -6,12 +6,8 @@
   height: 36px;
   width: 66px;
   font-size: 13px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius);
-  color: var(--muted);
 }
-.markdown-mode:hover, .markdown-mode[aria-pressed=true] { background: var(--hover); color: var(--text); }
+.markdown-mode:not(:hover, [aria-pressed=true]) { color: var(--muted); }
 
 .doc-scroll .doc { padding-bottom: var(--keyboard-space, 0px); }
 .format-bar { display: none; }
@@ -26,11 +22,7 @@
     background: var(--card); border-top: 1px solid var(--border);
   }
   .format-bar[data-raised] { padding-bottom: 2px; }
-  .format-bar button {
-    flex: 1; max-width: 58px; display: grid; place-items: center; height: 44px;
-    background: none; border: 0; border-radius: var(--radius); font-size: 16px;
-    touch-action: manipulation; user-select: none;
-  }
+  .format-bar button { flex: 1; max-width: 58px; height: 44px; padding: 0; font-size: 16px; font-weight: var(--weight); }
   .format-bar button:active { background: var(--hover); color: var(--accent); }
 }
 
@@ -51,7 +43,8 @@
     line-height: 18px;
   }
   .format-guide strong { margin-bottom: 4px; font-weight: var(--title-weight); }
-  .format-guide code, .format-guide kbd { font-family: var(--mono); }
+  .format-guide code, .format-guide kbd { font-family: var(--mono); font-size: inherit; }
+  .format-guide code { padding: 0; background: none; }
   .format-shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 6px 8px; margin-top: 12px; }
   .format-shortcuts kbd { background: var(--hover); border-radius: 4px; padding: 0 4px; text-align: center; }
 }

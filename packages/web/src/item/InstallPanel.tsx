@@ -31,7 +31,7 @@ export function InstallPanel({ meta, write }: { meta: OwnerItemMeta; write: bool
         {use === "shared" && shared ? "Works while the link is shared." : "Asks you to sign in when needed."}
       </p>
       <div class="install-actions">
-        <a class="btn btn-primary" href={url} target="_blank" rel="noopener">
+        <a class="button primary" href={url} target="_blank" rel="noopener">
           Open app
         </a>
         <Button

@@ -191,6 +191,6 @@ export function Backlinks({ id }: { id: string }) {
     {items.map(item => <a key={item.id} href={`${BASE}/items/${item.id}`} onClick={e => linkClick(e, e.currentTarget.pathname)}>
       <DocumentIconView icon={item.icon} hasIndexHtml={item.hasIndexHtml} /><span>{item.title || "Untitled"}</span>
     </a>)}
-    {failed ? <button class="btn btn-ghost" onClick={() => load({...page})}>Retry backlinks</button> : cursor && <button class="btn btn-ghost" onClick={() => load({cursor})}>Show more</button>}
+    {failed ? <button type="button" class="ghost" onClick={() => load({...page})}>Retry backlinks</button> : cursor && <button type="button" class="ghost" onClick={() => load({cursor})}>Show more</button>}
   </footer>;
 }

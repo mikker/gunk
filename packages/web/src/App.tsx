@@ -35,7 +35,7 @@ function Lazy<P extends object>({ page, props }: { page: Loader<P>; props: P }) 
   }, []);
   if (failed) {
     return (
-      <main class="empty-page">
+      <main class="empty empty-page">
         <h1>Couldn't load this page</h1>
         <Button onClick={() => location.reload()}>Reload</Button>
       </main>

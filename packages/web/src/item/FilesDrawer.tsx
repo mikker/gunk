@@ -93,14 +93,14 @@ export function FilesDrawer({ id, files, root, canEdit = true, onChanged }: {
         <ul class="file-list">
           {files.map((f) => (
             <li key={f.path} class={f.path === selected ? "on" : ""}>
-              <button type="button" class="file-name" onClick={() => setSelected(f.path === selected ? null : f.path)}>
+              <button type="button" class="bare file-name" onClick={() => setSelected(f.path === selected ? null : f.path)}>
                 <span>{f.path}</span>
                 <span class="muted">
                   {formatBytes(f.size)} · {relativeTime(f.updatedAt)}
                 </span>
               </button>
               {root && (
-                <a class="btn btn-ghost btn-icon" href={root + encodePath(f.path)} target="_blank" rel="noopener" title="Open file" aria-label={`Open ${f.path}`}>
+                <a class="button ghost icon" href={root + encodePath(f.path)} target="_blank" rel="noopener" title="Open file" aria-label={`Open ${f.path}`}>
                   <Icon name="external" />
                 </a>
               )}

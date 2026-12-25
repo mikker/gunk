@@ -106,7 +106,7 @@ export function DocumentIconPicker({ icon, hasIndexHtml, onChange }: Props & {
   const label = "Change document icon";
   return (
     <Popover class="doc-picker" open={open} onOpenChange={toggle} trigger={
-      <Button variant="ghost" class="doc-trigger" title={label} aria-label={label} aria-busy={busy}>
+      <Button variant="ghost" class="icon doc-trigger" title={label} aria-label={label} aria-busy={busy}>
         <DocumentIconView icon={icon} hasIndexHtml={hasIndexHtml} size={24} />
       </Button>
     }>
@@ -138,7 +138,7 @@ export function DocumentIconPicker({ icon, hasIndexHtml, onChange }: Props & {
         {choices.length ? choices.map((value, i) => (
           <button key={value} type="button" tabIndex={i === 0 ? 0 : -1} disabled={busy}
             aria-label={value} title={value} aria-pressed={icon?.kind === kind && icon.value === value}
-            class={kind} onClick={() => save({ kind, value })}>{icons ? glyphs?.get(value) : value}</button>
+            class={`bare ${kind}`} onClick={() => save({ kind, value })}>{icons ? glyphs?.get(value) : value}</button>
         )) : <span class="muted" role="status">{icons ? empty : "Enter one emoji"}</span>}
       </div>
       {error && <div role="alert">{error}</div>}

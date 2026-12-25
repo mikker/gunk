@@ -24,7 +24,7 @@ const PALETTE_KEYS = "mod+k";
 export function PaletteTrigger() {
   const open = usePaletteOpen();
   return (
-    <button type="button" class="btn btn-ghost palette-trigger" aria-label={LABEL} aria-haspopup="dialog" aria-expanded={open}
+    <button type="button" class="ghost palette-trigger" aria-label={LABEL} aria-haspopup="dialog" aria-expanded={open}
       aria-keyshortcuts={ariaKeys(PALETTE_KEYS)} title={`${LABEL} (${formatKeys(PALETTE_KEYS, isMac)})`}
       onClick={() => runAction("app.palette")}>
       <Icon name="search" /><span>Find</span>

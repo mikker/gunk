@@ -103,7 +103,7 @@ function OrgForm({ initial }: { initial: OrgSettings }) {
           </div>
           <label class="set-row set-check">
             <span />
-            <input type="checkbox" checked={membersCreateTeams} onChange={(e) => setMembersCreateTeams(e.currentTarget.checked)} />
+            <input type="checkbox" class="switch" checked={membersCreateTeams} onChange={(e) => setMembersCreateTeams(e.currentTarget.checked)} />
             Members can make teams
           </label>
         </div>

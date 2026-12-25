@@ -21,14 +21,14 @@ test("the list view: switch, rows, remembered, a row's menu, open by keyboard", 
   await page.goto(base() + "/_/");
   await page.getByLabel("Search").fill(run);
   // Grid by default.
-  await expect(page.locator(".card")).toHaveCount(2);
+  await expect(page.locator(".tile")).toHaveCount(2);
   const layout = page.getByRole("radiogroup", { name: "Layout" });
   await expect(layout.getByRole("radio", { name: "Grid" })).toHaveAttribute("aria-checked", "true");
 
   await layout.getByRole("radio", { name: "List" }).click();
   const rows = page.locator(".lines > li");
   await expect(rows).toHaveCount(2);
-  await expect(page.locator(".card")).toHaveCount(0);
+  await expect(page.locator(".tile")).toHaveCount(0);
   await expect(page.locator(".lines iframe")).toHaveCount(0);
   const noteRow = rows.filter({ hasText: note.title });
   const appRow = rows.filter({ hasText: app.title });
@@ -69,7 +69,7 @@ test("⌘K switches the layout", async ({ page, context }) => {
   await logIn(context);
   await api().create({ title: `Layout ${crypto.randomUUID().slice(0, 8)}` });
   await page.goto(base() + "/_/");
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".tile").first()).toBeVisible();
   const input = page.getByRole("combobox", { name: "Find or run a command" });
   const options = page.getByRole("listbox", { name: "Results" }).getByRole("option");
 
@@ -83,6 +83,6 @@ test("⌘K switches the layout", async ({ page, context }) => {
   await input.fill("> grid");
   await expect(options.first()).toHaveText("Show as grid");
   await input.press("Enter");
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".tile").first()).toBeVisible();
   await expect(page.locator(".lines")).toHaveCount(0);
 });

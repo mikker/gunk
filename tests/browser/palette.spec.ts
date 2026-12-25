@@ -10,7 +10,7 @@ test("⌘K lists actions and documents, and > narrows to actions", async ({ page
   const title = `Palette ${crypto.randomUUID().slice(0, 8)}`;
   await api().create({ title });
   await page.goto(base() + "/_/");
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".tile").first()).toBeVisible();
   await page.keyboard.press("Control+k");
   const input = page.getByRole("combobox", { name: "Find or run a command" });
   await expect(input).toBeFocused();
@@ -107,7 +107,7 @@ test("⌘K leaves out an action that doesn't apply here", async ({ page, context
   const { item } = await api().create({ title: "Palette elsewhere" });
   // No document is open on the dashboard: a card's actions are its menu's, not ⌘K's.
   await page.goto(base() + "/_/");
-  await expect(page.locator(".card").first()).toBeVisible();
+  await expect(page.locator(".tile").first()).toBeVisible();
   await page.keyboard.press("Control+k");
   const input = page.getByRole("combobox", { name: "Find or run a command" });
   await input.fill(">delete");
@@ -115,7 +115,7 @@ test("⌘K leaves out an action that doesn't apply here", async ({ page, context
   await expect(page.getByText("No matches")).toBeVisible();
   await page.keyboard.press("Escape");
   // And the card's own menu still has it.
-  const card = page.locator(".card", { hasText: item.title });
+  const card = page.locator(".tile", { hasText: item.title });
   await card.hover();
   await card.getByRole("button", { name: /^Actions for / }).click();
   await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();

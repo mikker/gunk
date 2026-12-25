@@ -4,13 +4,10 @@
   src: url("@phosphor-icons/web/regular/Phosphor.woff2") format("woff2");
   font-display: block;
 }
-.btn.doc-trigger { padding: 0; width: 24px; height: 24px; justify-content: center; flex: none; }
+.doc-trigger.icon { width: 24px; height: 24px; }
 .popover.doc-picker { width: 314px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .doc-picker > * { flex: none; }
 .doc-actions { display: flex; justify-content: space-between; align-items: center; }
-.doc-actions > .btn { color: var(--muted); }
-.doc-picker > .btn { justify-content: center; background: var(--sunk); }
-.doc-picker > .btn:hover { background: var(--hover); }
 .doc-picker [role=alert] { color: var(--danger); overflow-wrap: anywhere; }
 .doc-options {
   display: grid;
@@ -24,11 +21,10 @@
 }
 .doc-options span { grid-column: 1 / -1; text-align: center; align-self: center; }
 .doc-options button {
-  background: none;
-  border: none;
+  display: block;
   border-radius: var(--radius);
-  padding: 0;
   font-size: 21px;
+  text-align: center;
   cursor: pointer;
   outline-offset: -1px;
 }

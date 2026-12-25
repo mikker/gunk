@@ -149,7 +149,7 @@ test("Back reloads just the dashboard pages visited and restores scroll", async 
   });
   await page.goto(base() + "/_/");
   await page.getByRole("searchbox").fill(prefix);
-  const cards = page.locator(".card-link").filter({ hasText: prefix });
+  const cards = page.locator(".tile-link").filter({ hasText: prefix });
   await expect.poll(() => requests.length).toBe(1);
   await expect(cards).toHaveCount(5);
   expect(requests).toEqual([false]);

@@ -36,7 +36,7 @@ export function Relaunch({ id }: { id: string }) {
   if (!problem) return <div class="loading">Opening…</div>;
   const who = me?.email ?? me?.name;
   return (
-    <main class="empty-page">
+    <main class="empty empty-page">
       <Logo size={48} />
       <h1>Couldn't open this app</h1>
       {problem === "denied" ? (

@@ -28,12 +28,12 @@ export function DetailsPanel({ meta, onChange }: { meta: OwnerItemMeta; onChange
     <div class="details">
       <div class="details-row">
         <span>Keep</span>
-        <div class="chips">
-          <button type="button" class={`chip${meta.pinned ? " on" : ""}`} data-label="Forever" onClick={() => patch({ pinned: true, ttl: null })}>
+        <div class="tabs">
+          <button type="button" aria-pressed={meta.pinned} onClick={() => patch({ pinned: true, ttl: null })}>
             Forever
           </button>
           {TTLS.map((ttl) => (
-            <button type="button" class="chip" data-label={ttl} onClick={() => patch({ pinned: false, ttl })}>
+            <button type="button" onClick={() => patch({ pinned: false, ttl })}>
               {ttl}
             </button>
           ))}

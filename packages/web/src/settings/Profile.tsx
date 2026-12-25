@@ -153,7 +153,7 @@ function GitHub() {
             </Button>
           </>
         ) : (
-          <a class="btn btn-plain set-link" href={githubUrl({ returnTo: "/_/settings/profile", mode: "link" })}>
+          <a class="button set-link" href={githubUrl({ returnTo: "/_/settings/profile", mode: "link" })}>
             Link GitHub
           </a>
         )}

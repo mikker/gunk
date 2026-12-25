@@ -78,7 +78,7 @@ export function Login({ host = location.host }: { host?: string }) {
           <>
             {providers?.github && (
               <>
-                <a class="btn btn-plain login-github" href={githubUrl({ returnTo: nextPath() })}>
+                <a class="button login-github" href={githubUrl({ returnTo: nextPath() })}>
                   <Icon name="github" />
                   Continue with GitHub
                 </a>
@@ -114,7 +114,7 @@ export function Login({ host = location.host }: { host?: string }) {
               {busy ? "Checking…" : "Log in"}
             </Button>
             {providers?.legacyPassword && (
-              <button type="button" class="login-switch" onClick={() => setMode(mode === "email" ? "owner" : "email")}>
+              <button type="button" class="bare login-switch" onClick={() => setMode(mode === "email" ? "owner" : "email")}>
                 {mode === "email" ? "Owner password" : "Email and password"}
               </button>
             )}

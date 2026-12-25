@@ -58,7 +58,7 @@ export function AgentDrawer({ item, onHistory }: AgentDrawerProps) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}>
         {state.earlier !== null && (
-          <button type="button" class="agent-earlier" onClick={() => loadEarlier(item).catch(toastError)}>Load earlier</button>
+          <button type="button" class="bare agent-earlier" onClick={() => loadEarlier(item).catch(toastError)}>Load earlier</button>
         )}
         {!state.loaded && <p class="muted">Loading…</p>}
         {state.loaded && list.length === 0 && !problem && (
@@ -147,7 +147,7 @@ function UndoButton({ item, call, undo, onHistory }: { item: string; call: strin
   if (s === "changed") {
     return (
       <span class="agent-undone" title="This part changed since the edit, so Undo would overwrite newer work.">
-        Changed since · <button type="button" class="agent-link" onClick={onHistory}>History</button>
+        Changed since · <button type="button" class="bare agent-link" onClick={onHistory}>History</button>
       </span>
     );
   }
@@ -178,7 +178,7 @@ function ProblemView({ problem, onDismiss }: { problem: AgentProblem; onDismiss:
   if (problem.kind === "replaced") {
     return (
       <p class="agent-paused muted" role="status">
-        Open in another tab: <button type="button" class="agent-link" onClick={reconnect}>reconnect</button>
+        Open in another tab: <button type="button" class="bare agent-link" onClick={reconnect}>reconnect</button>
       </p>
     );
   }

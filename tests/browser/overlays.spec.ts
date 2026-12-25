@@ -62,7 +62,7 @@ for (const vp of [
     await logIn(context);
     await page.goto(base() + "/_/");
     await page.getByLabel("Search").fill(run);
-    const cards = page.locator(".card", { hasText: `Overlay ${run}` });
+    const cards = page.locator(".tile", { hasText: `Overlay ${run}` });
     await expect(cards).toHaveCount(5);
 
     // The account menu, at the top-right corner: keyboard in, arrows, Escape back to the trigger.
@@ -137,7 +137,7 @@ for (const vp of [
 
     // Delete from a card's menu: the confirm dialog. Escape cancels, then Delete deletes.
     const victim = cards.nth(4);
-    const name = (await victim.locator(".card-title").innerText()).trim();
+    const name = (await victim.locator(".tile-title").innerText()).trim();
     const del = async () => {
       await victim.hover();
       await victim.getByRole("button", { name: /^Actions for / }).click();

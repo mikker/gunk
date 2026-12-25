@@ -348,9 +348,9 @@ export function ItemPage({ id }: { id: string }) {
               <SharePanel meta={meta} access={access} onChange={onMeta} />
             </Popover>
             {secondary.map(({ id: actionId, icon, label, active }) => (
-              <Button key={icon} variant="ghost" icon={icon} class={`bar-secondary${active ? " is-on" : ""}`}
+              <Button key={icon} variant="ghost" icon={icon} class="bar-secondary"
                 onClick={() => run(actionId)} title={icon === "files" ? "Files" : icon === "sparkle" ? `Agent (${formatKeys("mod+j", isMac)})` : label}
-                aria-label={icon === "panel" ? "Preview" : label} aria-pressed={icon === "panel" || icon === "sparkle" ? active : undefined}>
+                aria-label={icon === "panel" ? "Preview" : label} aria-pressed={active}>
                 {icon === "files" && files.length ? String(files.length) : null}
               </Button>
             ))}
@@ -366,7 +366,7 @@ export function ItemPage({ id }: { id: string }) {
               </Popover>
             )}
             {meta.hasIndexHtml && root && (
-              <a class="btn btn-ghost open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app in new tab">
+              <a class="button ghost icon open-app" aria-label="Open app" href={root} target="_blank" rel="noopener" title="Open app in new tab">
                 <Icon name="external" />
               </a>
             )}
@@ -420,10 +420,10 @@ export function ItemPage({ id }: { id: string }) {
           <section class="pane-side">
             <div class="pane-head">
               <div class="tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={pane === "preview"} data-label="Preview" onClick={() => setPane("preview")}>
+                <button type="button" role="tab" aria-selected={pane === "preview"} onClick={() => setPane("preview")}>
                   Preview
                 </button>
-                <button type="button" role="tab" aria-selected={pane === "data"} data-label="Data" onClick={() => setPane("data")}>
+                <button type="button" role="tab" aria-selected={pane === "data"} onClick={() => setPane("data")}>
                   Data
                 </button>
               </div>

@@ -58,7 +58,7 @@ test("choose, persist and remove document icons", async ({ page, context }) => {
   await page.reload();
   await expect(page.locator(".crumb-here .emoji")).toHaveText("🐙");
   await page.goto(`${base()}/_/`);
-  await expect(page.locator(".card-title").filter({ hasText: item.title }).locator(".emoji")).toHaveText("🐙");
+  await expect(page.locator(".tile-title").filter({ hasText: item.title }).locator(".emoji")).toHaveText("🐙");
   await page.locator(".palette-trigger").click();
   await page.getByRole("combobox").fill(item.title);
   await expect(page.locator("#palette-list .emoji")).toHaveText("🐙");

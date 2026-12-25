@@ -1,9 +1,9 @@
-.btn.palette-trigger { min-width: 44px; min-height: 44px; justify-content: center; }
+.palette-trigger { min-width: 44px; min-height: 44px; }
 .dialog.palette { top: 14dvh; transform: translateX(-50%); width: min(520px, 95vw); padding: 6px; overflow: hidden; }
 .palette-field, .palette [role=option] { display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 46px; }
 .palette-field { padding-right: 0; }
-.palette-field input { background: transparent; color: inherit; border: none; font-size: 16px; flex: 1; min-width: 0; outline: none; }
-.palette-field .btn { width: 44px; height: 44px; }
+.palette-field input { height: auto; padding: 0; background: transparent; color: inherit; border: none; font-size: 16px; flex: 1; min-width: 0; outline: none; }
+.palette-field button { width: 44px; height: 44px; }
 #palette-list { overflow: auto; overscroll-behavior: contain; max-height: min(50dvh, 420px); }
 .palette [role=option] { cursor: pointer; border-radius: var(--radius); }
 .palette [role=option]:hover { background: var(--hover); }
@@ -15,7 +15,7 @@
 .palette [role=status] { padding: 16px; }
 @media (max-width: 700px) {
   .item-bar .palette-trigger span, .dash .palette-trigger .icon { display: none; }
-  .btn.palette-trigger { padding: 0; }
+  .palette-trigger { padding: 0; }
   .dialog.palette { top: max(8px, env(safe-area-inset-top)); }
   #palette-list { max-height: min(38dvh, 360px); }
 }

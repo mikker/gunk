@@ -1,6 +1,6 @@
 .doc-stamp:has(+ .markdown-mode + .insert-ref) { padding-right: 116px; }
-.insert-ref { float: right; position: relative; margin: -59px 68px 0 0; width: 44px; height: 44px; background: none; border: none; color: var(--muted); border-radius: var(--radius); }
-.insert-ref:hover { background: var(--hover); color: var(--text); }
+.insert-ref.icon { float: right; position: relative; margin: -59px 68px 0 0; width: 44px; height: 44px; }
+.insert-ref:not(:hover) { color: var(--muted); }
 .ref-panel {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg);
   box-shadow: var(--overlay-shadow); padding: 4px; width: min(324px, var(--available-width));
@@ -23,10 +23,6 @@
 }
 .ref-panel input { width: 100%; position: sticky; top: 0; background: var(--card); padding: 10px; }
 .ref-panel:has(input) { scroll-padding-top: 44px; }
-.ref-modes { display: flex; gap: 2px; margin: 4px 0; }
-.ref-modes button {
-  flex: 1 0 auto; min-height: 38px; padding: 0 6px; font-size: 14px;
-  background: none; border: none; border-radius: var(--radius); color: var(--muted);
-}
-.ref-modes button[aria-pressed=true] { background: var(--hover); color: var(--text); font-weight: var(--title-weight); }
-@media (pointer: coarse) { .ref-modes button { min-height: 44px; } }
+.tabs.ref-modes { display: flex; margin: 4px 0; }
+.ref-modes > button { padding: 0 6px; }
+@media (pointer: coarse) { .ref-modes > button { height: 40px; } }

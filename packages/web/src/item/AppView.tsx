@@ -4,7 +4,7 @@ export type ItemView = "Document" | "App" | "Split";
 
 export function ViewSwitch({ view, onChange }: { view: ItemView; onChange: (next: ItemView) => void }) {
   return (
-    <div class="view-switch" role="group" aria-label="Item view">
+    <div class="tabs view-switch" role="group" aria-label="Item view">
       {(["Document", "App", "Split"] as const).map((mode) => (
         <button type="button" aria-pressed={view === mode} onClick={() => onChange(mode)}>{mode}</button>
       ))}

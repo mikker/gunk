@@ -1,5 +1,5 @@
 import { DocumentIconView } from "../ui/DocumentIcon";
-// Dashboard feed, as cards or rows: notes open the item; apps open live, with details in the menu.
+// Dashboard feed, as tiles or rows: notes open the item; apps open live, with details in the menu.
 
 import type { IndexRow, LinkAccess, ListRow } from "@gunk/shared";
 import type { ComponentChildren } from "preact";
@@ -199,15 +199,14 @@ export function Dashboard() {
               ["pinned", "Pinned", "pin"],
               ["expiring", "Expiring", "hourglass"],
             ] as const).map(([value, label, icon]) => (
-              <button type="button" role="radio" aria-checked={life === value} onClick={() => run(`dashboard.${value}`)}>
+              <button type="button" class="ghost" role="radio" aria-checked={life === value} onClick={() => run(`dashboard.${value}`)}>
                 <Icon name={icon} />
                 {label}
               </button>
             ))}
           </div>
           <Select
-            pill
-            on={access !== "any"}
+            class={access !== "any" ? "on" : undefined}
             label="Link access"
             value={access}
             onChange={setAccess}
@@ -218,17 +217,18 @@ export function Dashboard() {
               { value: "write", label: "Edit link" },
             ]}
           />
-          <Select pill on={!!tag} label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
+          <Select class={tag ? "on" : undefined} label="Tag" value={tag} onChange={setTag} options={[{ value: "", label: "All tags" }, ...tags.map((t) => ({ value: t, label: `#${t}` }))]} />
         </div>
 
         <div class="dash-head">
           {me && (
             <h1 class="dash-scope">
               <Select label="Whose items" value={scope} onChange={setScope} options={scopeOptions(me)} />
+              <Icon name="chevron" size={14} />
             </h1>
           )}
           <Segmented
-            class="icons layout-switch"
+            class="layout-switch"
             label="Layout"
             value={view}
             onChange={(v) => run(`dashboard.view.${v}`)}
@@ -289,7 +289,7 @@ function Entries({ view, children }: { view: DashView; children: ComponentChildr
       <ul class="lines">{children}</ul>
     </div>
   ) : (
-    <ul class="cards">{children}</ul>
+    <ul class="tiles">{children}</ul>
   );
 }
 
@@ -302,7 +302,7 @@ type EntryProps = {
 
 const MENU = ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.open", "item.delete"];
 
-/** What a card and a row share: the item as actions see it, and how it opens. */
+/** What a tile and a row share: the item as actions see it, and how it opens. */
 function useEntry({ item, me, onChange, onDeleted }: EntryProps) {
   const app = item.hasIndexHtml;
   // What the menu offers; the server decides. Unknown (no session yet): offer everything.
@@ -338,7 +338,7 @@ function useEntry({ item, me, onChange, onDeleted }: EntryProps) {
 /** The title: a link to the item page, or for an app a button that opens it (where it goes is minted on click). */
 function EntryLink({ item, cls, e }: { item: ListRow; cls: string; e: ReturnType<typeof useEntry> }) {
   return e.app ? (
-    <button type="button" class={cls} title="Open app" onClick={e.open}>
+    <button type="button" class={`bare ${cls}`} title="Open app" onClick={e.open}>
       {e.title}
     </button>
   ) : (
@@ -391,20 +391,20 @@ function Card(props: EntryProps) {
   const files = item.fileCount === 1 ? "1 file" : `${item.fileCount} files`;
 
   return (
-    <li class={`card${e.menu ? " menu-open" : ""}`} onPointerEnter={e.preload}>
-      <div class="card-frame">
+    <li class={`tile${e.menu ? " menu-open" : ""}`} onPointerEnter={e.preload}>
+      <div class="tile-frame">
         {e.app ? (
           <AppPreview id={item.id} metaVersion={item.metaVersion} fallback={files} />
         ) : item.excerpt ? (
           <Excerpt md={item.excerpt} title={item.title} />
         ) : (
-          <p class="card-empty">Empty</p>
+          <p class="tile-empty">Empty</p>
         )}
       </div>
-      <div class="card-actions">
+      <div class="tile-actions">
         {e.app && (
           <a
-            class="btn btn-ghost btn-icon card-details"
+            class="button ghost icon tile-details"
             href={e.href}
             title="Details & files"
             aria-label={`Details & files for ${e.title}`}
@@ -415,11 +415,11 @@ function Card(props: EntryProps) {
         )}
         <Menu label={`Actions for ${e.title}`} onOpenChange={e.setMenu} items={e.menuItems()} />
       </div>
-      <h2 class="card-title">
+      <h2 class="tile-title">
         <DocumentIconView icon={item.icon} hasIndexHtml={e.app} size={20} />
-        <EntryLink item={item} cls="card-link" e={e} />
+        <EntryLink item={item} cls="tile-link" e={e} />
       </h2>
-      <p class="card-meta">
+      <p class="tile-meta">
         {e.showOwner && <Owner item={item} />}
         <span>Updated {relativeTime(item.updatedAt)}</span>
         <TeamChip item={item} />

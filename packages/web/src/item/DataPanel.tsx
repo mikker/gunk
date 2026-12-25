@@ -68,7 +68,7 @@ function Children({ value, path, run }: { value: JsonObject | Json[]; path: stri
             }}
           />
         ) : (
-          <button type="button" class="tree-add" onClick={() => setAdding(true)}>
+          <button type="button" class="bare tree-add" onClick={() => setAdding(true)}>
             <Icon name="plus" size={12} /> {Array.isArray(value) ? "item" : "key"}
           </button>
         )}
@@ -88,7 +88,7 @@ function Node({ name, value, path, run }: { name: string; value: Json; path: str
     return (
       <div class="node">
         <div class="node-row">
-          <button type="button" class="node-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button type="button" class="bare node-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span class={`caret${open ? " open" : ""}`}>▸</span>
             <span class="node-key">{name}</span>
             <span class="muted">{Array.isArray(value) ? `[${size}]` : `{${size}}`}</span>
@@ -113,7 +113,7 @@ function Node({ name, value, path, run }: { name: string; value: Json; path: str
           }}
         />
       ) : (
-        <button type="button" class={`node-value v-${value === null ? "null" : typeof value}`} title="Edit" onClick={() => setEditing(true)}>
+        <button type="button" class={`bare node-value v-${value === null ? "null" : typeof value}`} title="Edit" onClick={() => setEditing(true)}>
           {JSON.stringify(value)}
         </button>
       )}

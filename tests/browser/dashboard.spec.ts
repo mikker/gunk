@@ -22,9 +22,9 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await page.goto(base() + "/_/");
   await page.getByLabel("Search").fill(run);
   // Wait for the debounced search before measuring a card in the feed.
-  await expect(page.locator(".card")).toHaveCount(2);
-  const appCard = page.locator(".card", { hasText: `Preview app ${run}` });
-  const noteCard = page.locator(".card", { hasText: `Preview note ${run}` });
+  await expect(page.locator(".tile")).toHaveCount(2);
+  const appCard = page.locator(".tile", { hasText: `Preview app ${run}` });
+  const noteCard = page.locator(".tile", { hasText: `Preview note ${run}` });
   await expect(appCard).toBeVisible();
   await expect(noteCard).toBeVisible();
 
@@ -40,7 +40,7 @@ test("an app card previews the app, opens it on click, and its menu reaches the 
   await expect(noteCard.locator("iframe")).toHaveCount(0);
   await expect(noteCard.locator(".excerpt")).toContainText("Just some text.");
   await expect(noteCard.getByRole("link", { name: `Preview note ${run}` })).toHaveAttribute("href", `/_/items/${note.id}`);
-  await expect(noteCard.locator(".card-meta")).toContainText("Updated");
+  await expect(noteCard.locator(".tile-meta")).toContainText("Updated");
   await expect(noteCard).not.toContainText("#design");
 
   // Clicking the card (anywhere, the preview too) opens the app in a new tab.
