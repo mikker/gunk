@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { KIT_CSS, KIT_GUIDE, KIT_VERSION } from "@gunk/kit";
 import {
   type ApiTokenRecord,
   ARTIFACT_METHODS,
@@ -122,6 +123,43 @@ test("/_sdk.js is public JS with a long cache", async () => {
   expect(r.headers.get("content-type")).toContain("javascript");
   expect(r.headers.get("cache-control")).toContain("max-age=86400");
   expect(await r.text()).toContain("w.gunk = api");
+});
+
+test("/_kit.css and /_kit.md are the kit, public, cached like the SDK, with an ETag", async () => {
+  const env = makeEnv().env;
+  for (const [path, type, text] of [
+    ["/_kit.css", "text/css", KIT_CSS],
+    ["/_kit.md", "text/markdown", KIT_GUIDE],
+  ] as const) {
+    const r = await call(env, path);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe(`${type}; charset=utf-8`);
+    expect(r.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800");
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+    const etag = r.headers.get("etag")!;
+    expect(etag).toMatch(new RegExp(`^"kit-${KIT_VERSION.replace(/\./g, "\\.")}-[0-9a-z]+"$`));
+    expect(await r.text()).toBe(text);
+
+    const head = await call(env, path, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("etag")).toBe(etag);
+    expect(await head.text()).toBe("");
+
+    for (const inm of [etag, `W/${etag}`, `"other", ${etag}`]) {
+      const again = await call(env, path, { headers: { "If-None-Match": inm } });
+      expect(again.status).toBe(304);
+      expect(again.headers.get("etag")).toBe(etag);
+      expect(again.headers.get("cache-control")).toContain("max-age=86400");
+      expect(await again.text()).toBe("");
+    }
+    expect((await call(env, path, { headers: { "If-None-Match": '"kit-0.0.0-x"' } })).status).toBe(200);
+    const post = await call(env, path, { method: "POST" });
+    expect(post.status).toBe(405);
+    expect(post.headers.get("allow")).toBe("GET, HEAD");
+  }
+  expect((await call(env, "/_kit.css")).headers.get("etag")).not.toBe((await call(env, "/_kit.md")).headers.get("etag"));
+  expect((await call(env, "/_kit.css/x")).status).toBe(404);
 });
 
 test("/_/ serves ASSETS with the trusted CSP", async () => {

@@ -59,6 +59,8 @@ const checks: [string, number][] = [
   ["/nope", 404],
   ["/api/items/x/nope", 404],
   ["/_sdk.js", 200],
+  ["/_kit.css", 200],
+  ["/_kit.md", 200],
   ["/api/session", 200],
   ["/c/nope/", 404],
   ["/install.sh", 200],
@@ -87,6 +89,7 @@ try {
     failed ||= !ok;
     console.log(`${ok ? "ok  " : "FAIL"} GET ${path} -> ${res.status} (want ${want})`);
   }
+  await kit();
   await ui();
   await flow();
 } catch (e) {
@@ -100,6 +103,21 @@ try {
   if (workerdDir) await Bun.$`rm -rf ${workerdDir}`.quiet();
   if (tempVars) await Bun.$`rm -f ${devVars}`.quiet();
 }
+/** /_kit.css and /_kit.md carry the kit's files: the bundler read them as text, not as empty CSS. */
+async function kit(): Promise<void> {
+  for (const [path, type, needle] of [
+    ["/_kit.css", "text/css", ".toolbar"],
+    ["/_kit.md", "text/markdown", "/_kit.css"],
+  ]) {
+    const res = await fetch(base + path);
+    const text = await res.text();
+    const ok = (res.headers.get("content-type") ?? "").startsWith(type!) && text.includes(needle!) && !!res.headers.get("etag");
+    failed ||= !ok;
+    console.log(`${ok ? "ok  " : "FAIL"} ${path} is ${type}, ${text.length} chars, ETag ${res.headers.get("etag")}`);
+    if (!ok) throw new Error(`smoke step failed: ${path}`);
+  }
+}
+
 /** /_/ serves the built web UI (packages/web) under the trusted CSP, with its assets, and app routes fall back to it. */
 async function ui(): Promise<void> {
   const step = (label: string, ok: boolean, detail = "") => {

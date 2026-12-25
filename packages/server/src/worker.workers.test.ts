@@ -480,6 +480,22 @@ describe("misc", () => {
     expect((await call("/mcp", { method: "POST" })).status).toBe(401);
   });
 
+  it("serves the UI kit's stylesheet and guide, with ETag revalidation", async () => {
+    for (const [path, type, needle] of [
+      ["/_kit.css", "text/css", ".toolbar"],
+      ["/_kit.md", "text/markdown", '<link rel="stylesheet" href="/_kit.css">'],
+    ] as const) {
+      const r = await call(path);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("Content-Type")).toBe(`${type}; charset=utf-8`);
+      expect(r.headers.get("Cache-Control")).toContain("public, max-age=86400");
+      expect(await r.text()).toContain(needle);
+      const again = await call(path, { headers: { "If-None-Match": r.headers.get("ETag")! } });
+      expect(again.status).toBe(304);
+      await again.body?.cancel();
+    }
+  });
+
   it("serves the UI with the trusted CSP", async () => {
     const r = await call("/_/");
     expect(r.status).toBe(200);

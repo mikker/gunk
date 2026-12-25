@@ -5,7 +5,7 @@
 //   /c, /s     the artifact sandbox set on every response (errors, redirects, preflights too)
 //   /_/…       the trusted UI CSP (and uiAssetHeaders: caching for the installable app)
 //   a service worker script fetch for anything but /_/sw.js: 403
-//   /_sdk.js   public, long cache
+//   /_sdk.js, /_kit.css, /_kit.md   public, long cache
 //   /install.sh, /cli/…   public CLI releases (cli-release.ts)
 //   the rest   Cache-Control: private, no-store
 
@@ -26,6 +26,7 @@ import {
   withPrivateCache,
 } from "./headers";
 import { serveRelaunch } from "./open";
+import { kitResponse } from "./kit";
 import { sdkResponse } from "./sdk";
 
 export async function handle(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
@@ -68,6 +69,10 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
     case "sdk":
       return c.request.method === "GET" || c.request.method === "HEAD"
         ? sdkResponse(c.request.method)
+        : errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: "GET, HEAD" } });
+    case "kit":
+      return c.request.method === "GET" || c.request.method === "HEAD"
+        ? kitResponse(route.file, c.request)
         : errorResponse("method_not_allowed", "method not allowed", { headers: { Allow: "GET, HEAD" } });
     case "ui":
       return serveUi(c);

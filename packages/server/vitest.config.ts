@@ -11,8 +11,35 @@
 //   limits   the real Worker with the storage limits overridden through
 //            MAX_*_BYTES (LIMIT_ENV), as a deployment would set them.
 
+import { readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+
+const KIT_DIR = realpathSync(join(import.meta.dirname, "../kit")) + "/";
+
+/**
+ * @gunk/kit imports its .css and .md files `with { type: "text" }`. esbuild
+ * (wrangler, workerd, celld) and Bun read them as text; Vite doesn't (and in a
+ * worker environment it empties CSS even as `?raw`), so this loads them as
+ * string modules, for every project below.
+ */
+function kitText(): Plugin {
+  const prefix = "\0gunk-kit-text:";
+  return {
+    name: "gunk-kit-text",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (!importer?.startsWith(KIT_DIR) || !source.startsWith(".") || !/\.(css|md)$/.test(source)) return null;
+      // Ending in .js, so Vite's CSS plugin leaves it alone.
+      return `${prefix}${resolve(dirname(importer), source)}.js`;
+    },
+    load(id) {
+      if (!id.startsWith(prefix)) return null;
+      return `export default ${JSON.stringify(readFileSync(id.slice(prefix.length, -".js".length), "utf8"))};`;
+    },
+  };
+}
 
 export const TEST_SECRETS = {
   OWNER_PASSWORD: "test-password",
@@ -46,6 +73,7 @@ export default defineConfig({
     projects: [
       {
         plugins: [
+          kitText(),
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             ...(fake ? { main: "./src/testing/test-worker.ts" } : {}),
@@ -56,6 +84,7 @@ export default defineConfig({
       },
       {
         plugins: [
+          kitText(),
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             main: "./src/testing/entry.ts",
@@ -66,6 +95,7 @@ export default defineConfig({
       },
       {
         plugins: [
+          kitText(),
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             miniflare: { bindings: { ...TEST_SECRETS, ...LIMIT_ENV } },
@@ -75,6 +105,7 @@ export default defineConfig({
       },
       {
         plugins: [
+          kitText(),
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             main: "./src/testing/agent-entry.ts",
