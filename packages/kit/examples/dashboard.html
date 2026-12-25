@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Shop</title>
+<link rel="stylesheet" href="/_kit.css">
+</head>
+<body class="wide">
+<header class="toolbar">
+  <h1>Shop</h1>
+  <div class="tabs" id="range">
+    <button aria-pressed="true">7 days</button>
+    <button>30 days</button>
+    <button>Year</button>
+  </div>
+</header>
+<main>
+  <div class="grid" style="--min: 160px">
+    <div class="card"><small>Revenue</small><h2>$12,480</h2><small>+8% on last week</small></div>
+    <div class="card"><small>Orders</small><h2>312</h2><small>+21</small></div>
+    <div class="card"><small>Refunds</small><h2>4</h2><small class="danger">2 waiting on you</small></div>
+    <div class="card"><small>Stock</small><h2>86%</h2><progress value="0.86"></progress></div>
+  </div>
+
+  <h2>Recent orders</h2>
+  <figure>
+    <table>
+      <thead><tr><th>Order</th><th>Customer</th><th>Status</th><th style="text-align:right">Total</th></tr></thead>
+      <tbody>
+        <tr><td>#1042</td><td>Ada Lovelace</td><td><span class="badge">Shipped</span></td><td style="text-align:right">$84.00</td></tr>
+        <tr><td>#1041</td><td>Grace Hopper</td><td><span class="badge primary">New</span></td><td style="text-align:right">$129.50</td></tr>
+        <tr><td>#1040</td><td>Alan Turing</td><td><span class="badge danger">Refund</span></td><td style="text-align:right">$42.00</td></tr>
+        <tr><td>#1039</td><td>Katherine Johnson</td><td><span class="badge">Shipped</span></td><td style="text-align:right">$310.25</td></tr>
+        <tr><td>#1038</td><td>Edsger Dijkstra</td><td><span class="badge">Shipped</span></td><td style="text-align:right">$18.00</td></tr>
+      </tbody>
+    </table>
+  </figure>
+
+  <details>
+    <summary>How these are counted</summary>
+    <p class="muted">Orders count when paid. Refunds count on the day they're requested.</p>
+  </details>
+</main>
+<script>
+  document.getElementById("range").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (b) for (const x of e.currentTarget.children) x.setAttribute("aria-pressed", String(x === b));
+  };
+</script>
+</body>
+</html>

@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit studio</title>
+<link rel="stylesheet" href="/_kit.forced.css" id="kit">
+<style>
+  body { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: 100vh; }
+  aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 16px 16px 40px; background: var(--sunk); }
+  aside h1 { font-size: var(--text-lg); margin: 0; }
+  aside h2 { font-size: var(--text-md); margin: 20px 0 8px; }
+  .tok { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; margin: 0 0 6px; font-size: 12px; }
+  .tok code { background: none; padding: 0; font-size: 12px; }
+  .tok.changed code { font-weight: 700; }
+  .tok.changed code::after { content: " •"; }
+  .tok input[type=range] { grid-column: 1 / -1; }
+  .tok .val { font-family: var(--mono); color: var(--muted); }
+  .tok .pair { display: flex; gap: 4px; }
+  .tok .pair input { width: 28px; height: 22px; padding: 1px; }
+  .tok input[type=text] { grid-column: 1 / -1; height: 26px; font-size: 12px; }
+  #out { width: 100%; min-height: 120px; font-family: var(--mono); font-size: 12px; }
+  .stage { padding: 0 24px 80px; }
+  .stage > .toolbar { padding-inline: 0; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+  .pane { padding: 24px; background: var(--bg); color: var(--text); min-width: 0; }
+  .pane.light { color-scheme: light; }
+  .pane.dark { color-scheme: dark; }
+  .pane.touch { --control: var(--control-touch); --text-md: var(--text-touch); }
+  .atom + .atom { margin-top: 36px; }
+  .atom > h3 { margin: 0 0 10px; font-size: var(--text-md); }
+  .variant { margin-bottom: 10px; }
+  .variant > .vlabel { display: block; margin-bottom: 4px; font: 11px var(--mono); color: var(--faint); }
+  .cells { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: end; }
+  .cell { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+  .cell > .cap { font: 10.5px var(--mono); color: var(--faint); }
+  .cell dialog { position: static; display: block; margin: 0; animation: none; }
+  .cell .toast { position: static; max-width: 320px; transform: none; animation: none; }
+  .cell .toolbar { position: relative; padding: 0 12px; width: 100%; border-radius: 8px; border: 1px dashed var(--border); }
+  .cell.wide { width: 100%; justify-items: stretch; }
+  .demo-box { padding: 8px 10px; border-radius: 6px; background: var(--hover); font-size: 12px; color: var(--muted); }
+  .apps { display: grid; gap: 48px; }
+  .app h2 { margin: 0 0 12px; }
+  .frames { display: flex; gap: 24px; align-items: start; }
+  .frame { flex: none; display: grid; gap: 6px; }
+  .frame .cap { font: 11px var(--mono); color: var(--faint); }
+  .frame-box { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+  .frame-box iframe { display: block; border: 0; transform-origin: 0 0; background: transparent; }
+  #guide { white-space: pre-wrap; max-width: 820px; font-size: 13px; }
+  .probe { position: absolute; width: 0; height: 0; overflow: hidden; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="row"><h1>Kit studio</h1><span class="spacer"></span><button class="ghost" id="reset">Reset</button></div>
+  <p class="muted" style="margin:6px 0 0;font-size:12px">Changes apply to every atom and app at once and stay until reset.</p>
+  <h2>Shape and type</h2>
+  <div id="lengths"></div>
+  <h2>Colour <small>light · dark</small></h2>
+  <div id="colors"></div>
+  <h2>Changed tokens</h2>
+  <textarea id="out" readonly placeholder="Nothing changed yet"></textarea>
+  <div class="row" style="margin-top:8px"><button id="copy">Copy</button><small id="copied" hidden>Copied</small></div>
+</aside>
+
+<div class="stage">
+  <header class="toolbar">
+    <nav class="tabs" id="views">
+      <button aria-pressed="true" data-view="atoms">Atoms</button>
+      <button data-view="apps">Apps</button>
+      <button data-view="guide">Guide</button>
+    </nav>
+    <span class="spacer"></span>
+    <label><input type="checkbox" class="switch" id="touch"> Touch sizes</label>
+    <nav class="tabs" id="scheme" hidden>
+      <button aria-pressed="true" data-scheme="light">Light</button>
+      <button data-scheme="dark">Dark</button>
+    </nav>
+  </header>
+
+  <section data-view="atoms">
+    <div class="panes"><div class="pane light" id="light"></div><div class="pane dark" id="dark"></div></div>
+  </section>
+  <section data-view="apps" hidden><div class="apps" id="apps"></div></section>
+  <section data-view="guide" hidden><pre id="guide"></pre></section>
+</div>
+
+<div class="probe"><div class="pane light"><i id="probe-light"></i></div><div class="pane dark"><i id="probe-dark"></i></div></div>
+
+<script>
+// ---------- Atoms: each variant once, shown in every state ----------
+const BUTTON_STATES = ["default", "hover", "focus", "active", "disabled", "loading"];
+const FIELD_STATES = ["default", "hover", "focus", "disabled", "invalid"];
+const ATOMS = [
+  { name: "Text", wide: true, variants: [{ html: `<div>
+    <h1>Heading one</h1><p>Body text with a <a href="#">link</a>, <strong>strong</strong>, <code>code</code>, <kbd>⌘K</kbd> and <mark>a mark</mark>. <small>Small print is muted.</small></p>
+    <h2>Heading two</h2><p class="muted">A muted paragraph, for secondary text.</p>
+    <h3>Heading three</h3>
+    <ul><li>Unordered</li><li>List</li></ul><ol><li>Ordered</li><li>List</li></ol>
+    <blockquote>A quotation, quietly.</blockquote>
+    <pre><code>const x = await gunk.data.get("/todos");</code></pre><hr>
+    <dl><dt>Term</dt><dd>Its description</dd></dl></div>` }] },
+  { name: "Link", states: ["default", "hover", "focus"], variants: [{ html: `<a href="#">A link</a>` }] },
+  { name: "Button", states: BUTTON_STATES, variants: [
+    { label: "button", html: `<button>Save</button>` },
+    { label: ".primary", html: `<button class="primary">Save</button>` },
+    { label: ".danger", html: `<button class="danger">Delete</button>` },
+    { label: ".ghost", html: `<button class="ghost">Cancel</button>` },
+    { label: ".ghost.danger", html: `<button class="ghost danger">Remove</button>` },
+    { label: ".icon / .ghost.icon", html: `<span class="row"><button class="icon" data-t aria-label="Add">${plus()}</button><button class="ghost icon" aria-label="More">⋯</button></span>` },
+    { label: "a.button", html: `<a class="button" href="#">Open</a>` },
+  ] },
+  { name: "Text field", states: FIELD_STATES, variants: [
+    { label: "input", html: `<input placeholder="Placeholder">` },
+    { label: "input with value", html: `<input value="Ada Lovelace">` },
+    { label: "label > input + small", html: `<label>Email <input data-t type="email" value="ada@"><small>We'll send the link here.</small></label>` },
+    { label: "select", html: `<select><option>Weekly</option><option>Daily</option></select>` },
+    { label: "textarea", html: `<textarea placeholder="Notes" rows="2"></textarea>` },
+  ] },
+  { name: "Checkbox, radio, switch", states: ["default", "checked", "focus", "disabled", "invalid"], variants: [
+    { label: "checkbox", html: `<label><input type="checkbox" data-t> Remember me</label>` },
+    { label: "radio", html: `<label><input type="radio" data-t> Monthly</label>` },
+    { label: "checkbox.switch", html: `<label><input type="checkbox" class="switch" data-t> Notifications</label>` },
+    { label: "indeterminate", states: ["indeterminate"], html: `<label><input type="checkbox" data-t> Some</label>` },
+  ] },
+  { name: "Other inputs", wide: true, variants: [{ html: `<div class="stack"><input type="range" value="40"><div class="row"><input type="color" value="#171717"><input type="file"></div></div>` }] },
+  { name: "Tabs", states: ["default", "hover", "focus"], variants: [
+    { label: "buttons (aria-pressed)", html: `<div class="tabs"><button aria-pressed="true">Day</button><button data-t>Week</button><button>Month</button></div>` },
+    { label: "radios in labels", html: `<div class="tabs"><label><input type="radio" name="r1" checked> All</label><label data-t><input type="radio" name="r1"> Open</label><label><input type="radio" name="r1"> Done</label></div>` },
+  ] },
+  { name: "Badge", variants: [{ html: `<span class="row"><span class="badge">Draft</span><span class="badge primary">3 new</span><span class="badge danger">Overdue</span></span>` }] },
+  { name: "Card", states: ["default", "hover"], variants: [
+    { label: ".card", states: ["default"], html: `<div class="card" style="width:240px"><h3>Card title</h3><p class="muted">A group of related things.</p></div>` },
+    { label: "a.card", html: `<a class="card" href="#" style="width:240px"><h3>Linked card</h3><p class="muted">The whole card opens.</p></a>` },
+  ] },
+  { name: "List", wide: true, variants: [{ html: `<ul class="list">
+    <li><label><input type="checkbox" checked> Buy milk</label><button class="ghost icon" aria-label="Delete">×</button></li>
+    <li><label><input type="checkbox"> Call the plumber about the leak under the sink</label><span class="badge">Today</span><button class="ghost icon" aria-label="Delete">×</button></li>
+    <li><a href="#">A row that is a link</a><small>2h</small></li></ul>` }] },
+  { name: "Table", wide: true, variants: [{ html: `<figure><table><thead><tr><th>Name</th><th>Plan</th><th>Seats</th></tr></thead>
+    <tbody><tr><td>Acme</td><td>Team</td><td>12</td></tr><tr><td>Globex</td><td><span class="badge">Trial</span></td><td>3</td></tr></tbody></table></figure>` }] },
+  { name: "Details", states: ["default", "open"], variants: [{ html: `<details><summary>Advanced</summary><p class="muted">Hidden until opened.</p></details>` }] },
+  { name: "Progress, meter, loading", wide: true, variants: [{ html: `<div class="stack"><progress value="0.35"></progress><progress></progress><meter value="0.8"></meter><p aria-busy="true">Loading…</p></div>` }] },
+  { name: "Dialog", wide: true, variants: [{ html: `<dialog open><h2>Delete this list?</h2><p>Its 12 items go too.</p><form method="dialog" class="row"><button class="ghost">Cancel</button><button class="danger">Delete</button></form></dialog>` }] },
+  { name: "Toast", variants: [
+    { label: ".toast", html: `<div class="toast">Saved</div>` },
+    { label: "with action", html: `<div class="toast">Deleted “Buy milk” <button>Undo</button></div>` },
+    { label: ".toast.danger", html: `<div class="toast danger">Couldn't save</div>` },
+  ] },
+  { name: "Empty state", wide: true, variants: [{ html: `<div class="empty"><h2>No todos yet</h2><p>Add one above and it shows up here.</p></div>` }] },
+  { name: "Toolbar", wide: true, variants: [{ html: `<header class="toolbar"><h1>Groceries</h1><span class="badge">4</span><button class="ghost icon" aria-label="More">⋯</button><button class="primary">Share</button></header>` }] },
+  { name: "Layout", wide: true, variants: [
+    { label: ".row", html: `<div class="row"><span class="demo-box">one</span><span class="demo-box">two</span><span class="spacer"></span><span class="demo-box">.spacer pushed</span></div>` },
+    { label: ".stack", html: `<div class="stack"><span class="demo-box">one</span><span class="demo-box">two</span></div>` },
+    { label: ".grid", html: `<div class="grid" style="--min:120px"><span class="demo-box">1</span><span class="demo-box">2</span><span class="demo-box">3</span><span class="demo-box">4</span></div>` },
+  ] },
+];
+
+function plus() { return `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>`; }
+
+function applyState(el, state) {
+  const t = el.matches("[data-t]") ? el : el.querySelector("[data-t]") || el;
+  switch (state) {
+    case "hover": t.classList.add("is-hover"); break;
+    case "focus": t.classList.add("is-focus"); break;
+    case "active": t.classList.add("is-active"); break;
+    case "disabled": if ("disabled" in t) t.disabled = true; else t.setAttribute("aria-disabled", "true"); break;
+    case "loading": t.setAttribute("aria-busy", "true"); break;
+    case "invalid": t.setAttribute("aria-invalid", "true"); break;
+    case "checked": t.checked = true; break;
+    case "indeterminate": t.indeterminate = true; break;
+    case "open": t.open = true; break;
+  }
+}
+
+function frag(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+function renderAtoms(pane) {
+  pane.replaceChildren();
+  for (const atom of ATOMS) {
+    const sec = document.createElement("div");
+    sec.className = "atom";
+    sec.innerHTML = `<h3>${atom.name}</h3>`;
+    for (const v of atom.variants) {
+      const box = document.createElement("div");
+      box.className = "variant";
+      if (v.label) box.innerHTML = `<span class="vlabel">${v.label}</span>`;
+      const cells = document.createElement("div");
+      cells.className = "cells";
+      for (const state of v.states || atom.states || ["default"]) {
+        const cell = document.createElement("div");
+        cell.className = "cell" + (atom.wide ? " wide" : "");
+        const el = frag(v.html);
+        applyState(el, state);
+        cell.append(el);
+        if ((v.states || atom.states || []).length > 1) cell.insertAdjacentHTML("beforeend", `<span class="cap">${state}</span>`);
+        cells.append(cell);
+      }
+      box.append(cells);
+      sec.append(box);
+    }
+    pane.append(sec);
+  }
+  for (const f of pane.querySelectorAll("form, a")) f.addEventListener("click", (e) => { if (e.target.closest("a, form")) e.preventDefault(); });
+  for (const f of pane.querySelectorAll("form")) f.addEventListener("submit", (e) => e.preventDefault());
+}
+renderAtoms(document.getElementById("light"));
+renderAtoms(document.getElementById("dark"));
+
+// ---------- Apps ----------
+const APPS = [
+  { file: "todo.html", title: "Todo list" },
+  { file: "poll.html", title: "Poll" },
+  { file: "dashboard.html", title: "Dashboard" },
+  { file: "settings.html", title: "Settings" },
+];
+const SIZES = [{ name: "phone", w: 390, h: 780 }, { name: "desktop", w: 1100, h: 760 }];
+const appsEl = document.getElementById("apps");
+for (const app of APPS) {
+  const sec = frag(`<section class="app"><h2>${app.title} <small><a href="/examples/${app.file}" target="_blank">open</a></small></h2><div class="frames"></div></section>`);
+  for (const s of SIZES) {
+    const f = frag(`<div class="frame"><span class="cap">${s.name} · ${s.w}px</span><div class="frame-box"><iframe src="/examples/${app.file}" width="${s.w}" height="${s.h}" title="${app.title}, ${s.name}"></iframe></div></div>`);
+    f.querySelector("iframe").dataset.w = s.w;
+    f.querySelector("iframe").dataset.h = s.h;
+    sec.querySelector(".frames").append(f);
+  }
+  appsEl.append(sec);
+}
+const frames = () => [...document.querySelectorAll("iframe")];
+function fitFrames() {
+  const avail = appsEl.clientWidth;
+  for (const app of appsEl.children) {
+    const fs = [...app.querySelectorAll("iframe")];
+    const total = fs.reduce((n, f) => n + +f.dataset.w, 0) + 24 * (fs.length - 1);
+    const k = Math.min(1, avail / total);
+    for (const f of fs) {
+      f.style.transform = `scale(${k})`;
+      f.parentElement.style.width = f.dataset.w * k + "px";
+      f.parentElement.style.height = f.dataset.h * k + "px";
+    }
+  }
+}
+addEventListener("resize", fitFrames);
+
+// ---------- Views and switches ----------
+function pick(group, btn) { for (const b of group.children) b.setAttribute("aria-pressed", String(b === btn)); }
+document.getElementById("views").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  pick(e.currentTarget, b);
+  for (const s of document.querySelectorAll("section[data-view]")) s.hidden = s.dataset.view !== b.dataset.view;
+  localStorage.setItem("studio.view", b.dataset.view);
+  document.getElementById("scheme").hidden = b.dataset.view !== "apps";
+  if (b.dataset.view === "apps") fitFrames();
+  if (b.dataset.view === "guide") loadGuide();
+});
+let scheme = localStorage.getItem("studio.scheme") || "light";
+document.getElementById("scheme").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  scheme = b.dataset.scheme;
+  localStorage.setItem("studio.scheme", scheme);
+  pick(e.currentTarget, b);
+  frames().forEach(syncFrame);
+});
+pick(document.getElementById("scheme"), document.querySelector(`[data-scheme="${scheme}"]`));
+const touch = document.getElementById("touch");
+touch.checked = localStorage.getItem("studio.touch") === "1";
+const syncTouch = () => { for (const p of document.querySelectorAll(".stage .pane")) p.classList.toggle("touch", touch.checked); };
+touch.addEventListener("change", () => { localStorage.setItem("studio.touch", touch.checked ? "1" : ""); syncTouch(); });
+syncTouch();
+async function loadGuide() { document.getElementById("guide").textContent = await (await fetch("/guide.md")).text(); }
+
+// ---------- Tokens ----------
+const LENGTHS = [
+  ["--radius", 0, 16, 1], ["--radius-lg", 0, 24, 1], ["--control", 24, 48, 1], ["--control-touch", 32, 56, 1],
+  ["--unit", 2, 8, 0.5], ["--text-sm", 10, 16, 0.5], ["--text-md", 12, 18, 0.5], ["--text-lg", 14, 24, 0.5],
+  ["--text-xl", 18, 40, 1], ["--text-touch", 14, 20, 0.5], ["--page", 480, 1280, 10], ["--title-weight", 400, 800, 100, ""],
+];
+const COLORS = ["--bg", "--text", "--muted", "--faint", "--border", "--hover", "--sunk", "--field", "--card", "--card-border-hover", "--accent", "--accent-fill", "--accent-text", "--danger"];
+const root = document.documentElement;
+const defaults = {};
+let changed = JSON.parse(localStorage.getItem("studio.tokens") || "{}");
+
+for (const [name] of LENGTHS) defaults[name] = getComputedStyle(root).getPropertyValue(name).trim();
+defaults["--font"] = getComputedStyle(root).getPropertyValue("--font").trim();
+for (const name of COLORS) defaults[name] = { light: probe("light", name), dark: probe("dark", name) };
+function probe(which, name) {
+  const el = document.getElementById("probe-" + which);
+  el.style.color = `var(${name})`;
+  const m = getComputedStyle(el).color.match(/[\d.]+/g) || ["0", "0", "0"];
+  return "#" + m.slice(0, 3).map((n) => Math.round(+n).toString(16).padStart(2, "0")).join("");
+}
+
+const lengthsEl = document.getElementById("lengths");
+for (const [name, min, max, step, unit = "px"] of LENGTHS) {
+  const row = frag(`<div class="tok" data-name="${name}"><code>${name}</code><span class="val"></span><input type="range" min="${min}" max="${max}" step="${step}"></div>`);
+  const input = row.querySelector("input");
+  input.addEventListener("input", () => set(name, input.value + unit));
+  lengthsEl.append(row);
+}
+{
+  const row = frag(`<div class="tok" data-name="--font"><code>--font</code><span class="val"></span><input type="text"></div>`);
+  row.querySelector("input").addEventListener("change", (e) => set("--font", e.target.value));
+  lengthsEl.append(row);
+}
+const colorsEl = document.getElementById("colors");
+for (const name of COLORS) {
+  const row = frag(`<div class="tok" data-name="${name}"><code>${name}</code><span class="pair"><input type="color" data-k="light"><input type="color" data-k="dark"></span></div>`);
+  for (const inp of row.querySelectorAll("input")) inp.addEventListener("input", () => {
+    const [l, d] = row.querySelectorAll("input");
+    set(name, `light-dark(${l.value}, ${d.value})`);
+  });
+  colorsEl.append(row);
+}
+
+function set(name, value) {
+  const def = defaults[name];
+  const isDefault = typeof def === "string" ? value === def : value === `light-dark(${def.light}, ${def.dark})`;
+  if (isDefault) delete changed[name]; else changed[name] = value;
+  localStorage.setItem("studio.tokens", JSON.stringify(changed));
+  applyTokens();
+}
+function applyTokens() {
+  for (const doc of [document, ...frames().map((f) => f.contentDocument).filter(Boolean)]) {
+    const r = doc.documentElement;
+    for (const name of Object.keys(defaults)) r.style.removeProperty(name);
+    for (const [k, v] of Object.entries(changed)) r.style.setProperty(k, v);
+  }
+  for (const row of document.querySelectorAll(".tok")) {
+    const name = row.dataset.name, def = defaults[name], cur = changed[name];
+    row.classList.toggle("changed", cur !== undefined);
+    if (typeof def === "string") {
+      const v = cur ?? def;
+      row.querySelector(".val").textContent = v.length > 18 ? "" : v;
+      const input = row.querySelector("input");
+      input.value = input.type === "range" ? parseFloat(v) : v;
+    } else {
+      const m = cur && cur.match(/#[0-9a-f]{6}/gi);
+      const [l, d] = row.querySelectorAll("input");
+      l.value = m ? m[0] : def.light;
+      d.value = m ? m[1] : def.dark;
+    }
+  }
+  const lines = Object.entries(changed).map(([k, v]) => `  ${k}: ${v};`);
+  document.getElementById("out").value = lines.length ? `:root {\n${lines.join("\n")}\n}\n` : "";
+}
+function syncFrame(f) {
+  const doc = f.contentDocument;
+  if (!doc) return;
+  doc.documentElement.dataset.scheme = scheme;
+  for (const [k, v] of Object.entries(changed)) doc.documentElement.style.setProperty(k, v);
+}
+for (const f of frames()) f.addEventListener("load", () => syncFrame(f));
+document.getElementById("reset").addEventListener("click", () => { changed = {}; localStorage.removeItem("studio.tokens"); applyTokens(); });
+document.getElementById("copy").addEventListener("click", async () => {
+  const out = document.getElementById("out");
+  try { await navigator.clipboard.writeText(out.value); } catch { out.select(); document.execCommand("copy"); }
+  const c = document.getElementById("copied"); c.hidden = false; setTimeout(() => (c.hidden = true), 1200);
+});
+applyTokens();
+
+// Restore the view last shown.
+const view = localStorage.getItem("studio.view");
+if (view) document.querySelector(`#views [data-view="${view}"]`)?.click();
+if (location.hash) document.querySelector(`#views [data-view="${location.hash.slice(1)}"]`)?.click();
+
+// ---------- Live reload ----------
+const events = new EventSource("/events");
+events.onmessage = (e) => {
+  if (e.data === "reload") return location.reload();
+  const v = "?v=" + Date.now();
+  const kit = document.getElementById("kit");
+  kit.href = "/_kit.forced.css" + v;
+  for (const f of frames()) {
+    const link = f.contentDocument?.querySelector('link[href^="/_kit.css"]');
+    if (link) link.href = "/_kit.css" + v;
+  }
+};
+</script>
+</body>
+</html>

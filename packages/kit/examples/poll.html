@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Offsite poll</title>
+<link rel="stylesheet" href="/_kit.css">
+</head>
+<body>
+<main>
+  <h1>Where should the offsite be?</h1>
+  <p class="muted">Pick one. You can change your vote until Friday.</p>
+
+  <form id="vote">
+    <fieldset>
+      <legend>Your vote</legend>
+      <label><input type="radio" name="choice" value="lisbon"> Lisbon</label>
+      <label><input type="radio" name="choice" value="copenhagen"> Copenhagen</label>
+      <label><input type="radio" name="choice" value="cabin"> A cabin with bad wifi</label>
+    </fieldset>
+    <button class="primary" id="submit" disabled>Vote</button>
+  </form>
+
+  <h2>Results <span class="badge" id="total"></span></h2>
+  <div class="stack" id="results"></div>
+</main>
+<script>
+  const votes = { lisbon: 7, copenhagen: 11, cabin: 4 };
+  const names = { lisbon: "Lisbon", copenhagen: "Copenhagen", cabin: "A cabin with bad wifi" };
+  let mine = null;
+  const form = document.getElementById("vote");
+  form.onchange = () => (document.getElementById("submit").disabled = false);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const choice = form.choice.value;
+    if (mine) votes[mine]--;
+    votes[choice]++;
+    mine = choice;
+    document.getElementById("submit").textContent = "Change vote";
+    render();
+  };
+  function render() {
+    const total = Object.values(votes).reduce((a, b) => a + b, 0);
+    document.getElementById("total").textContent = `${total} votes`;
+    document.getElementById("results").replaceChildren(...Object.entries(votes).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
+      const row = document.createElement("div");
+      row.className = "stack";
+      row.style.setProperty("--gap", "6px");
+      row.innerHTML = `<div class="row"><span></span>${k === mine ? '<span class="badge primary">You</span>' : ""}<span class="spacer"></span><small>${n} · ${Math.round((n / total) * 100)}%</small></div><progress max="${total}" value="${n}"></progress>`;
+      row.querySelector("span").textContent = names[k];
+      return row;
+    }));
+  }
+  render();
+</script>
+</body>
+</html>

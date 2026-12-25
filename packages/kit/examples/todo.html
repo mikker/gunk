@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Groceries</title>
+<link rel="stylesheet" href="/_kit.css">
+</head>
+<body>
+<header class="toolbar">
+  <h1>Groceries</h1>
+  <span class="badge" id="left"></span>
+</header>
+<main>
+  <form class="row" id="add">
+    <input name="title" placeholder="Add an item" autocomplete="off" required>
+    <button class="primary">Add</button>
+  </form>
+  <div class="tabs" id="filter" style="margin-top: var(--space-4)">
+    <button aria-pressed="true" data-f="all">All</button>
+    <button data-f="open">To buy</button>
+    <button data-f="done">Got it</button>
+  </div>
+  <ul class="list" id="items" style="margin-top: var(--space-3)"></ul>
+  <div class="empty" id="empty" hidden>
+    <h2>Nothing here</h2>
+    <p>Add an item above and it shows up here.</p>
+  </div>
+</main>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
+<script>
+  // Local state for the studio; a real app keeps it in gunk.data (/todos/<id>).
+  let todos = { a: { title: "Oat milk", done: false }, b: { title: "Sourdough loaf", done: true }, c: { title: "Lemons (6)", done: false }, d: { title: "Coffee beans, the light roast from the market stall", done: false } };
+  let filter = "all", removed = null, timer;
+  const $ = (id) => document.getElementById(id);
+  function render() {
+    const entries = Object.entries(todos).filter(([, t]) => filter === "all" || (filter === "done") === t.done);
+    $("items").replaceChildren(...entries.map(([id, t]) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<label><input type="checkbox" ${t.done ? "checked" : ""}> <span></span></label><button class="ghost icon" aria-label="Delete">×</button>`;
+      li.querySelector("span").textContent = t.title;
+      if (t.done) li.querySelector("span").className = "muted";
+      li.querySelector("input").onchange = (e) => { t.done = e.target.checked; render(); };
+      li.querySelector("button").onclick = () => { removed = [id, t]; delete todos[id]; render(); toast(`Deleted “${t.title}”`); };
+      return li;
+    }));
+    $("empty").hidden = entries.length > 0;
+    $("left").textContent = `${Object.values(todos).filter((t) => !t.done).length} to buy`;
+  }
+  function toast(text) {
+    $("toast-text").textContent = text;
+    $("toast").hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => ($("toast").hidden = true), 4000);
+  }
+  $("undo").onclick = () => { if (removed) todos[removed[0]] = removed[1]; removed = null; $("toast").hidden = true; render(); };
+  $("add").onsubmit = (e) => {
+    e.preventDefault();
+    const title = e.target.title.value.trim();
+    if (!title) return;
+    todos[crypto.randomUUID().slice(0, 8)] = { title, done: false };
+    e.target.reset();
+    render();
+  };
+  $("filter").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    filter = b.dataset.f;
+    for (const x of $("filter").children) x.setAttribute("aria-pressed", String(x === b));
+    render();
+  };
+  render();
+</script>
+</body>
+</html>
