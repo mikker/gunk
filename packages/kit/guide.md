@@ -124,7 +124,9 @@ Force a scheme with `<html data-scheme="dark">` (or `light`). Colours you add yo
 - **Form** (settings, a sign-up): `main` > `h1` > `form` of labels; one `primary` button; destructive actions
   last, as `danger`, behind a `dialog` that names what is lost.
 - **Dashboard**: `body class="wide"`; `toolbar` with `tabs` for the period; a `grid` of `card`s, each a `small`
-  label and an `h2` number; then an `h2` and a `table` in a `figure`.
+  label and an `h2` number; then an `h2` and a `table` in a `figure`. Charts are inline `<svg>` in the kit's
+  colours, not a palette of your own: series in `--accent-fill`, a second one (last week, a target) in `--faint`,
+  gridlines `--border`, labels `--muted`.
 - **Poll / vote**: `h1` question, one line of `muted` context, a `fieldset` of radios, a `primary` button; results
   as rows of name, count in `small`, and a `progress`.
 - **Game**: a `toolbar` with the score (`output`) and a ghost restart button; the board in `main`, sized with CSS
