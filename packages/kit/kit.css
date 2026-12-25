@@ -247,6 +247,9 @@ progress:not([value])::-moz-progress-bar { background: transparent; }
   animation: kit-spin 0.7s linear infinite;
 }
 :is(button, .button)[aria-busy="true"]::before { margin-right: 0; }
+.icon[aria-busy="true"] { font-size: 0; }
+.icon[aria-busy="true"] > * { display: none; }
+.icon[aria-busy="true"]::before { font-size: var(--text-md); }
 @keyframes kit-spin { to { transform: rotate(1turn); } }
 
 /* Layout: .stack (down), .row (across, wraps), .grid (tiles). --gap changes the gap; .spacer pushes. */
