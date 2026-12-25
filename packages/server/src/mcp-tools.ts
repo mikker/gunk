@@ -20,6 +20,7 @@ import {
   type TokenScope,
   GunkError,
 } from "@gunk/shared";
+import { KIT_GUIDE } from "@gunk/kit";
 import { handleApi } from "./api";
 import { HARNESS_HEADER, THREAD_HEADER } from "./auth";
 import { type Ctx, makeCtx } from "./context";
@@ -80,7 +81,9 @@ export const TOOLS: readonly ToolDef[] = [
     title: "Create an item",
     description: `Create a new item: a Markdown body and/or a JSON data document, with a title. Returns the new item's id (use it in later calls) and url, its page in the owner's dashboard. Give the url to the human.
 
-Items are private by default: only you (and admins) can open them. Inside the org, give access with team (file it in a team; its members can edit by default, see teamAccess) and orgAccess (everyone in the org). Outside it, set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit. Share by link only when the human wants a public link. A team token always creates items owned by its team.`,
+Items are private by default: only you (and admins) can open them. Inside the org, give access with team (file it in a team; its members can edit by default, see teamAccess) and orgAccess (everyone in the org). Outside it, set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit. Share by link only when the human wants a public link. A team token always creates items owned by its team.
+
+Making an HTML app? Call ui_guide first, unless you were told how it should look.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -230,7 +233,7 @@ On a conflict, re-read the body with item_get and retry with a patch. Returns th
     title: "Upload a file to an item",
     description: `Write a file into an item, creating or overwriting it. Give the content as UTF-8 text, or as base64 for binary files. Paths are relative, like "index.html" or "img/logo.png" (no leading "/" and no ".."). The top-level names _data, _text, _ws, _yjs, _meta, _manifest and _icon are reserved.
 
-An item with an index.html is a small web app. Its page can read and write the item's data and body with relative URLs ("./_data", "./_text") or the SDK at /_sdk.js. The human opens it from the item's dashboard page (url), or through viewUrl once it's shared with item_share.
+An item with an index.html is a small web app. Its page can read and write the item's data and body with relative URLs ("./_data", "./_text") or the SDK at /_sdk.js. Building one? Call ui_guide first, unless you were told how it should look. The human opens it from the item's dashboard page (url), or through viewUrl once it's shared with item_share.
 
 The content type comes from the file extension; contentType is used only when the extension is unknown. For large files (over a few MB), use the CLI instead.`,
     inputSchema: {
@@ -276,6 +279,14 @@ Returns the item's access and viewUrl and editUrl (null while inactive). They ar
     write: true,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: "ui_guide",
+    title: "How a Gunk app should look",
+    description: `Return Gunk's UI guide (Markdown): how to build an HTML app's UI with Gunk's kit, a stylesheet at /_kit.css that styles plain HTML and adds a few classes, so the app looks like Gunk (quiet, light and dark, sized for phones). Call it before you write an app's index.html, unless the human told you how it should look. It's the same for every item; read it once per task.`,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    write: false,
+    annotations: READ,
+  },
 ];
 
 /** The tools a token of this scope can use, as `tools/list` returns them. */
@@ -290,6 +301,8 @@ export type ToolResult = { content: { type: "text"; text: string }[]; isError?: 
 
 /** Runs a tool. Every failure the agent could act on comes back as a tool error, never a throw. */
 export async function callTool(c: Ctx, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  // The guide is Markdown for the model to read, not a JSON result.
+  if (name === "ui_guide") return { content: [{ type: "text", text: KIT_GUIDE }] };
   try {
     return ok(await runTool(c, name, args));
   } catch (e) {
@@ -523,7 +536,7 @@ function toolError(tool: string, args: Record<string, unknown>, body: ErrorBody)
 
 /** The next step for errors an agent can recover from. */
 export function hint(tool: string, args: Record<string, unknown>, code: ErrorCode): string | undefined {
-  if (code === "read_only") return "This token is read-only: it can use item_get, item_links and item_list. Ask the owner for a read-write token.";
+  if (code === "read_only") return "This token is read-only: it can use item_get, item_links, item_list and ui_guide. Ask the owner for a read-write token.";
   if (tool === "item_update_text" && (code === "conflict" || code === "precondition_required")) {
     return args.body !== undefined
       ? "The body changed since you read it (or you gave no ifRev). Re-read it with item_get, then apply your change as a targeted { oldText, newText } patch instead of replacing the whole body."

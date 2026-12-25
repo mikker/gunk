@@ -3,6 +3,7 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { LEGACY_VERSIONS, MODERN_VERSION } from "./mcp";
+import { KIT_GUIDE } from "@gunk/kit";
 import { INSTRUCTIONS, TOOLS } from "./mcp-tools";
 
 const ORIGIN = "https://gunk.test";
@@ -99,7 +100,7 @@ async function makeToken(scope: "ro" | "rw"): Promise<string> {
   return ((await r.json()) as { token: string }).token;
 }
 
-const ALL_TOOLS = ["item_create", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share"];
+const ALL_TOOLS = ["item_create", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share", "ui_guide"];
 
 describe("transport", () => {
   it("is POST only", async () => {
@@ -481,11 +482,25 @@ describe("tools", () => {
   });
 });
 
+describe("ui_guide", () => {
+  it("returns the kit's guide as Markdown, to any token, and the app tools point to it", async () => {
+    for (const token of [ADMIN, await makeToken("ro")]) {
+      const r = await rpc("tools/call", { name: "ui_guide", arguments: {} }, token);
+      expect(r.result!.isError).toBeUndefined();
+      expect(r.result!.content).toEqual([{ type: "text", text: KIT_GUIDE }]);
+    }
+    expect(KIT_GUIDE).toContain('<link rel="stylesheet" href="/_kit.css">');
+    const list = (await rpc("tools/list")).result!.tools as { name: string; description: string; annotations: { readOnlyHint: boolean } }[];
+    expect(list.find((t) => t.name === "ui_guide")!.annotations.readOnlyHint).toBe(true);
+    for (const name of ["item_create", "item_put_file"]) expect(list.find((t) => t.name === name)!.description).toContain("Call ui_guide first");
+  });
+});
+
 describe("token scopes", () => {
   it("gives ro tokens only the read tools", async () => {
     const ro = await makeToken("ro");
     const tools = (await rpc("tools/list", undefined, ro)).result!.tools as { name: string }[];
-    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_links", "item_list"]);
+    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_links", "item_list", "ui_guide"]);
 
     const { id } = await ok("item_create", { body: "readable" });
     expect((await ok("item_get", { item: id }, ro)).body).toBe("readable");

@@ -355,7 +355,7 @@ WS     <root>/_yjs                  y-websocket binary protocol (body only)
 
 ### 5.4 MCP (`POST /mcp`, stateless JSON responses, Bearer token)
 
-Seven tools:
+The tools:
 
 | Tool | What it does |
 |---|---|
@@ -366,6 +366,7 @@ Seven tools:
 | `item_update_text` | Either a targeted `{oldText,newText}` patch (preferred), or a full `body` with a required `ifRev`. |
 | `item_put_file` | Upload a file as UTF-8 text or base64. |
 | `item_share` | Change link access or rotate tokens. Returns the URLs. |
+| `ui_guide` | The UI kit's guide (`/_kit.md`): how an app should look unless the human said otherwise. |
 
 Deletion and restore go through the CLI or the dashboard. They are deliberately left out of MCP.
 

@@ -193,7 +193,7 @@ async function mcp(vars: string, step: (label: string, ok: boolean, detail?: str
 
   const list = await send({ id: 2, method: "tools/list" }, v);
   const tools = ((await list.json()) as { result?: { tools?: { name: string }[] } }).result?.tools ?? [];
-  step("MCP tools/list", list.status === 200 && tools.length === 8, `-> ${list.status}, ${tools.length} tools`);
+  step("MCP tools/list", list.status === 200 && tools.length === 9, `-> ${list.status}, ${tools.length} tools`);
 }
 
 console.log(failed ? "smoke: FAILED" : `smoke: ${runtime === "workerd" ? "workerd serve" : `${runtime} dev`} boots and routes`);
