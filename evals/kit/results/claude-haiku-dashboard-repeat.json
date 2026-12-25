@@ -1,0 +1,373 @@
+[
+  {
+    "id": "claude-haiku-skill-dashboard-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 42,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.009829449999999998,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 10
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "/tmp/work/sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(sample",
+        "data)"
+      ],
+      [
+        "share",
+        "01MAPQ37GFB5033SSN5ZKYDZ77BruRij",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQ37GFB5033SSN5ZKYDZ77BruRij",
+        "--print"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "get",
+        "01MAPQ37GFB5033SSN5ZKYDZ77BruRij",
+        "--json"
+      ],
+      [
+        "share",
+        "--help"
+      ],
+      [
+        "share",
+        "01MAPQ37GFB5033SSN5ZKYDZ77BruRij"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQ37GFB5033SSN5ZKYDZ77BruRij",
+        "title": "Weekly sales (sample data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 5211,
+          "customCssBytes": 340,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-1/01MAPQ37GFB5033SSN5ZKYDZ77BruRij.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQ37GFB5033SSN5ZKYDZ77BruRij",
+      "title": "Weekly sales (sample data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 5211,
+        "customCssBytes": 340,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-1/01MAPQ37GFB5033SSN5ZKYDZ77BruRij.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-dashboard-2",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 50,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00959968,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 10
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(sample",
+        "data)"
+      ],
+      [
+        "share",
+        "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+        "--print"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "get",
+        "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+        "--json"
+      ],
+      [
+        "share",
+        "--help"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+        "title": "Weekly sales (sample data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 5162,
+          "customCssBytes": 507,
+          "rawColors": 1,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-2/01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe",
+      "title": "Weekly sales (sample data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 5162,
+        "customCssBytes": 507,
+        "rawColors": 1,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-2/01MAPQ3E70WGAS3D7THF0EEGXZTMXwLe.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-dashboard-3",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 3,
+    "seconds": 44,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00888105,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 8
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales-dashboard-demo",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(DEMO",
+        "-",
+        "fake",
+        "data)"
+      ],
+      [
+        "share",
+        "01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs",
+        "--print"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "ls",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs",
+        "title": "Weekly sales (DEMO - fake data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 5018,
+          "customCssBytes": 1015,
+          "rawColors": 10,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 5,
+          "kitClasses": [
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-3/01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs",
+      "title": "Weekly sales (DEMO - fake data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 5018,
+        "customCssBytes": 1015,
+        "rawColors": 10,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 5,
+        "kitClasses": [
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-43-24/claude-haiku-skill-dashboard-3/01MAPQ3BHMC077NHYJHNM2V5BNbr5qSs.png"
+    }
+  }
+]

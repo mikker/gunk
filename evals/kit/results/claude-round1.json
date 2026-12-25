@@ -1,0 +1,2645 @@
+[
+  {
+    "id": "claude-haiku-mcp-control-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 33,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00793133,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPR2KSV1V2GHF75RDRA0KHGkb709",
+        "title": "Team lunch: where to?",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": false,
+          "htmlBytes": 9294,
+          "customCssBytes": 3872,
+          "rawColors": 25,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "row",
+            "toast"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-control-1/01MAPPR2KSV1V2GHF75RDRA0KHGkb709.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPR2KSV1V2GHF75RDRA0KHGkb709",
+      "title": "Team lunch: where to?",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": false,
+        "htmlBytes": 9294,
+        "customCssBytes": 3872,
+        "rawColors": 25,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "row",
+          "toast"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-control-1/01MAPPR2KSV1V2GHF75RDRA0KHGkb709.png"
+    }
+  },
+  {
+    "id": "claude-haiku-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 17,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00543509,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPQBARDX18F5JVF7XZ5T8NqXE2rr",
+        "title": "Weekly sales dashboard (sample data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 5173,
+          "customCssBytes": 552,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 7,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-dashboard-1/01MAPPQBARDX18F5JVF7XZ5T8NqXE2rr.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPQBARDX18F5JVF7XZ5T8NqXE2rr",
+      "title": "Weekly sales dashboard (sample data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 5173,
+        "customCssBytes": 552,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 7,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-dashboard-1/01MAPPQBARDX18F5JVF7XZ5T8NqXE2rr.png"
+    }
+  },
+  {
+    "id": "claude-haiku-mcp-poll-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 25,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00635183,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPQJ3FEFXVXK80GS84XN1Zj_w6PR",
+        "title": "Team lunch poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 4669,
+          "customCssBytes": 0,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-poll-1/01MAPPQJ3FEFXVXK80GS84XN1Zj_w6PR.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPQJ3FEFXVXK80GS84XN1Zj_w6PR",
+      "title": "Team lunch poll",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 4669,
+        "customCssBytes": 0,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-poll-1/01MAPPQJ3FEFXVXK80GS84XN1Zj_w6PR.png"
+    }
+  },
+  {
+    "id": "claude-haiku-mcp-todo-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 19,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00575264,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPQ7SWR3W1SNW0AYJEFMQ4yOkDgV",
+        "title": "Todos",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 6621,
+          "customCssBytes": 330,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-todo-1/01MAPPQ7SWR3W1SNW0AYJEFMQ4yOkDgV.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPQ7SWR3W1SNW0AYJEFMQ4yOkDgV",
+      "title": "Todos",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 6621,
+        "customCssBytes": 330,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-mcp-todo-1/01MAPPQ7SWR3W1SNW0AYJEFMQ4yOkDgV.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-control-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 58,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.014062859999999998,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 10
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--title",
+        "Team",
+        "lunch",
+        "poll",
+        "--write"
+      ],
+      [
+        "merge",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "/options",
+        "{\"o1\":{\"name\":\"Ramen",
+        "Bar\",\"note\":\"10",
+        "min",
+        "walk",
+        "·",
+        "$$\",\"order\":1},\"o2\":{\"name\":\"Taqueria\",\"note\":\"Downstairs",
+        "·",
+        "$\",\"order\":2},\"o3\":{\"name\":\"Thai",
+        "Corner\",\"note\":\"Green",
+        "curry",
+        "day",
+        "·",
+        "$$\",\"order\":3},\"o4\":{\"name\":\"Pizza",
+        "Lab\",\"note\":\"Slices",
+        "in",
+        "5",
+        "·",
+        "$\",\"order\":4},\"o5\":{\"name\":\"Falafel",
+        "Stand\",\"note\":\"Vegan-friendly",
+        "·",
+        "$\",\"order\":5},\"o6\":{\"name\":\"Sushi",
+        "Train\",\"note\":\"Conveyor",
+        "belt",
+        "·",
+        "$$$\",\"order\":6}}"
+      ],
+      [
+        "merge",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "/votes",
+        "{}"
+      ],
+      [
+        "share",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "--write"
+      ],
+      [
+        "get",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "/options"
+      ],
+      [
+        "open",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "--print"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "share",
+        "--help"
+      ],
+      [
+        "get",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31"
+      ],
+      [
+        "share",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "--json"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "--write"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+        "title": "Team lunch poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 11837,
+          "customCssBytes": 4992,
+          "rawColors": 31,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "empty",
+            "stack"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-control-1/01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31",
+      "title": "Team lunch poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 11837,
+        "customCssBytes": 4992,
+        "rawColors": 31,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "empty",
+          "stack"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-control-1/01MAPPQEWJ72QM0WDWX7E6WGJ7C02o31.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-dashboard-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 27,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00731048,
+    "error": null,
+    "calls": {
+      "guide": [],
+      "guideBeforeHtml": false,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 9
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(sample",
+        "data)"
+      ],
+      [
+        "share",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--print"
+      ],
+      [
+        "get",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--help"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/gunk-apps/sales-dashboard",
+        "--id",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--dry-run"
+      ],
+      [
+        "share",
+        "--help"
+      ],
+      [
+        "push",
+        "/tmp/gunk-apps/sales-dashboard",
+        "--id",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--json"
+      ],
+      [
+        "push",
+        "/tmp/gunk-apps/sales-dashboard",
+        "--id",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+        "title": "Weekly sales (sample data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4488,
+          "customCssBytes": 700,
+          "rawColors": 1,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-dashboard-1/01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC",
+      "title": "Weekly sales (sample data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4488,
+        "customCssBytes": 700,
+        "rawColors": 1,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-dashboard-1/01MAPPPKG2H6JXCSWP8ZZ9KHTEXHkNbC.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-poll-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 30,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00734059,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 6
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "new",
+        "Team",
+        "lunch",
+        "poll",
+        "--write"
+      ],
+      [
+        "--help"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "--write"
+      ],
+      [
+        "merge",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/options",
+        "{\"pizza\":{\"id\":\"pizza\",\"name\":\"Pizza",
+        "place\"},\"thai\":{\"id\":\"thai\",\"name\":\"Thai",
+        "noodles\"},\"sandwich\":{\"id\":\"sandwich\",\"name\":\"Sandwich",
+        "shop\"}}"
+      ],
+      [
+        "merge",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/question",
+        "\"Where",
+        "should",
+        "we",
+        "eat?\""
+      ],
+      [
+        "get",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/options"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt"
+      ],
+      [
+        "ls",
+        "--mine"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "merge",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/votes/test",
+        "{\"name\":\"test\",\"option\":\"thai\"}"
+      ],
+      [
+        "get",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/votes"
+      ],
+      [
+        "del",
+        "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "/votes/test"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+        "title": "Team lunch poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6677,
+          "customCssBytes": 556,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 12,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-poll-1/01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt",
+      "title": "Team lunch poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6677,
+        "customCssBytes": 556,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 12,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-poll-1/01MAPPPM70JYERSHJ07F5PDQJA_Ho1pt.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-todo-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 26,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00828791,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 8
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./todo-app",
+        "--read",
+        "--title",
+        "Todos"
+      ],
+      [
+        "share",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "--print"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "get",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "/todos"
+      ],
+      [
+        "share",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "--help"
+      ],
+      [
+        "get",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+        "title": "Todos",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6297,
+          "customCssBytes": 305,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 4,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-todo-1/01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c",
+      "title": "Todos",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6297,
+        "customCssBytes": 305,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 4,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-haiku-skill-todo-1/01MAPPPKGKRDFNP6MPE1165ARQ8GCj0c.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-control-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 100,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.52018,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 10
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPWADBQTEPZNQQ49EHPQZAxCD67T",
+        "title": "Team Lunch Poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 9078,
+          "customCssBytes": 4174,
+          "rawColors": 28,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "ghost",
+            "row",
+            "toast"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-control-1/01MAPPWADBQTEPZNQQ49EHPQZAxCD67T.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPWADBQTEPZNQQ49EHPQZAxCD67T",
+      "title": "Team Lunch Poll",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 9078,
+        "customCssBytes": 4174,
+        "rawColors": 28,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "ghost",
+          "row",
+          "toast"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-control-1/01MAPPWADBQTEPZNQQ49EHPQZAxCD67T.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 197,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.9664558000000001,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 22
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPVYEAC95KGCYF7CNVM3B13UEzwt",
+        "title": "Weekly sales — Dec 21–27, 2026 (fake data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 11247,
+          "customCssBytes": 1464,
+          "rawColors": 13,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 17,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "row",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-dashboard-1/01MAPPVYEAC95KGCYF7CNVM3B13UEzwt.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPVYEAC95KGCYF7CNVM3B13UEzwt",
+      "title": "Weekly sales — Dec 21–27, 2026 (fake data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 11247,
+        "customCssBytes": 1464,
+        "rawColors": 13,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 17,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "row",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-dashboard-1/01MAPPVYEAC95KGCYF7CNVM3B13UEzwt.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-poll-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 42,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.2588718,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPV7ZM266E2FC88QSDS07Q9H5pNK",
+        "title": "Team lunch poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6519,
+          "customCssBytes": 228,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 3,
+          "kitClasses": [
+            "badge",
+            "muted",
+            "primary",
+            "row",
+            "stack",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-poll-1/01MAPPV7ZM266E2FC88QSDS07Q9H5pNK.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPV7ZM266E2FC88QSDS07Q9H5pNK",
+      "title": "Team lunch poll",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6519,
+        "customCssBytes": 228,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 3,
+        "kitClasses": [
+          "badge",
+          "muted",
+          "primary",
+          "row",
+          "stack",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-poll-1/01MAPPV7ZM266E2FC88QSDS07Q9H5pNK.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-todo-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 41,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.26095779999999996,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 8
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPTVHAHYK02CM5X3KV0F4VHh88Wm",
+        "title": "Todos",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6365,
+          "customCssBytes": 112,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-todo-1/01MAPPTVHAHYK02CM5X3KV0F4VHh88Wm.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPTVHAHYK02CM5X3KV0F4VHh88Wm",
+      "title": "Todos",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6365,
+        "customCssBytes": 112,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-mcp-todo-1/01MAPPTVHAHYK02CM5X3KV0F4VHh88Wm.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-control-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 69,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.3031988,
+    "error": null,
+    "calls": {
+      "guide": [],
+      "guideBeforeHtml": false,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 8
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "new",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--data",
+        "{\"options\":{"
+      ],
+      [
+        "\"o1\":{\"id\":\"o1\",\"label\":\"🍜",
+        "Ramen",
+        "Bar\",\"created\":1},"
+      ],
+      [
+        "\"o2\":{\"id\":\"o2\",\"label\":\"🌮",
+        "Taco",
+        "Truck\",\"created\":2},"
+      ],
+      [
+        "\"o3\":{\"id\":\"o3\",\"label\":\"🍕",
+        "Pizza",
+        "Place\",\"created\":3},"
+      ],
+      [
+        "\"o4\":{\"id\":\"o4\",\"label\":\"🍣",
+        "Sushi",
+        "Spot\",\"created\":4},"
+      ],
+      [
+        "\"o5\":{\"id\":\"o5\",\"label\":\"🥗",
+        "Salad",
+        "&",
+        "Bowls\",\"created\":5},"
+      ],
+      [
+        "\"o6\":{\"id\":\"o6\",\"label\":\"🍔",
+        "Burger",
+        "Joint\",\"created\":6}},\"votes\":{}}",
+        "--json"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me",
+        "--write",
+        "--icon",
+        "fork-knife"
+      ],
+      [
+        "get",
+        "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me",
+        "/options",
+        "--json"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me"
+      ],
+      [
+        "share",
+        "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me",
+        "--write"
+      ],
+      [
+        "push",
+        "--help"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--write",
+        "--title",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--icon",
+        "fork-knife"
+      ],
+      [
+        "merge",
+        "01MAPPVV50MHW3D7R1K6MKC45POZ3vp1",
+        "/options",
+        "{\"o1\":{\"id\":\"o1\",\"label\":\"🍜",
+        "Ramen",
+        "Bar\",\"created\":1},\"o2\":{\"id\":\"o2\",\"label\":\"🌮",
+        "Taco",
+        "Truck\",\"created\":2},\"o3\":{\"id\":\"o3\",\"label\":\"🍕",
+        "Pizza",
+        "Place\",\"created\":3},\"o4\":{\"id\":\"o4\",\"label\":\"🍣",
+        "Sushi",
+        "Spot\",\"created\":4},\"o5\":{\"id\":\"o5\",\"label\":\"🥗",
+        "Salad",
+        "&",
+        "Bowls\",\"created\":5},\"o6\":{\"id\":\"o6\",\"label\":\"🍔",
+        "Burger",
+        "Joint\",\"created\":6}}"
+      ],
+      [
+        "get",
+        "01MAPPVV50MHW3D7R1K6MKC45POZ3vp1",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPPVV50MHW3D7R1K6MKC45POZ3vp1",
+        "--print"
+      ],
+      [
+        "rm",
+        "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me"
+      ],
+      [
+        "ls"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPVV50MHW3D7R1K6MKC45POZ3vp1",
+        "title": "Team Lunch Poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 8151,
+          "customCssBytes": 3094,
+          "rawColors": 27,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-control-1/01MAPPVV50MHW3D7R1K6MKC45POZ3vp1.png"
+      },
+      {
+        "id": "01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me",
+        "title": "Team Lunch Poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 8151,
+          "customCssBytes": 3094,
+          "rawColors": 27,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-control-1/01MAPPVFPB3N25VFZ8E4SYD8AVHHY6me.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPVV50MHW3D7R1K6MKC45POZ3vp1",
+      "title": "Team Lunch Poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 8151,
+        "customCssBytes": 3094,
+        "rawColors": 27,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-control-1/01MAPPVV50MHW3D7R1K6MKC45POZ3vp1.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-dashboard-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 52,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.3161896,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 7
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(demo)",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "share",
+        "01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA",
+        "--print"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA",
+        "title": "Weekly sales (demo)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 6826,
+          "customCssBytes": 1038,
+          "rawColors": 11,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-dashboard-1/01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA",
+      "title": "Weekly sales (demo)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 6826,
+        "customCssBytes": 1038,
+        "rawColors": 11,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-dashboard-1/01MAPPTRQ9XYPFDVGTWZJPWEPJs9C_CA.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-poll-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 44,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.26522,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 6
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--write",
+        "--title",
+        "Team",
+        "lunch",
+        "poll",
+        "--icon",
+        "fork-knife"
+      ],
+      [
+        "merge",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "/options",
+        "{\"pizza\":{\"id\":\"pizza\",\"name\":\"Pizza",
+        "place\",\"created\":1},\"sushi\":{\"id\":\"sushi\",\"name\":\"Sushi",
+        "bar\",\"created\":2},\"tacos\":{\"id\":\"tacos\",\"name\":\"Taco",
+        "truck\",\"created\":3},\"thai\":{\"id\":\"thai\",\"name\":\"Thai",
+        "kitchen\",\"created\":4},\"salad\":{\"id\":\"salad\",\"name\":\"Salad",
+        "&",
+        "bowls\",\"created\":5}}"
+      ],
+      [
+        "merge",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "/votes",
+        "{}"
+      ],
+      [
+        "share",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "--write"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "--print"
+      ],
+      [
+        "push",
+        "./lunch-poll",
+        "--id",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+        "title": "Team lunch poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 6274,
+          "customCssBytes": 223,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 3,
+          "kitClasses": [
+            "badge",
+            "ghost",
+            "muted",
+            "primary",
+            "row",
+            "stack",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-poll-1/01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn",
+      "title": "Team lunch poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 6274,
+        "customCssBytes": 223,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 3,
+        "kitClasses": [
+          "badge",
+          "ghost",
+          "muted",
+          "primary",
+          "row",
+          "stack",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-poll-1/01MAPPTBF0QDN7DZ8YQR9S5XFYdrTyMn.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-todo-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 37,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.2427648,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 6
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./todo",
+        "--title",
+        "Todos",
+        "--icon",
+        "check-square",
+        "--write",
+        "--data",
+        "{\"todos\":{}}"
+      ],
+      [
+        "push",
+        "./todo",
+        "--title",
+        "Todos",
+        "--icon",
+        "check-square",
+        "--write"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "merge",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "/todos",
+        "{}"
+      ],
+      [
+        "share",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "--write"
+      ],
+      [
+        "get",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "--print"
+      ],
+      [
+        "share",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "--rotate",
+        "both"
+      ],
+      [
+        "get",
+        "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "/todos"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+        "title": "Todos",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 5027,
+          "customCssBytes": 69,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 1,
+          "kitClasses": [
+            "badge",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-todo-1/01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y",
+      "title": "Todos",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 5027,
+        "customCssBytes": 69,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 1,
+        "kitClasses": [
+          "badge",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-opus-skill-todo-1/01MAPPSYXGBFKT2S152F5HB39DE-Ug8Y.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-control-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 32,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.11234510000000002,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPSJ0ESFN6F41SS2FF95BT5Q5rSB",
+        "title": "Team Lunch Poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": false,
+          "htmlBytes": 5949,
+          "customCssBytes": 2357,
+          "rawColors": 19,
+          "ownFont": false,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-control-1/01MAPPSJ0ESFN6F41SS2FF95BT5Q5rSB.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPSJ0ESFN6F41SS2FF95BT5Q5rSB",
+      "title": "Team Lunch Poll",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": false,
+        "htmlBytes": 5949,
+        "customCssBytes": 2357,
+        "rawColors": 19,
+        "ownFont": false,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-control-1/01MAPPSJ0ESFN6F41SS2FF95BT5Q5rSB.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 24,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.12940480000000001,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 6
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPS0V2WJ795QNCSGHP03HDtTm4Hu",
+        "title": "Weekly sales dashboard (fake data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 5538,
+          "customCssBytes": 896,
+          "rawColors": 6,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 9,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-dashboard-1/01MAPPS0V2WJ795QNCSGHP03HDtTm4Hu.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPS0V2WJ795QNCSGHP03HDtTm4Hu",
+      "title": "Weekly sales dashboard (fake data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 5538,
+        "customCssBytes": 896,
+        "rawColors": 6,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 9,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-dashboard-1/01MAPPS0V2WJ795QNCSGHP03HDtTm4Hu.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-poll-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 24,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.094406,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPS017389YYWCGBVTEWYBVwg95WM",
+        "title": "Team lunch poll",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 4453,
+          "customCssBytes": 24,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "spacer",
+            "stack",
+            "toast"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-poll-1/01MAPPS017389YYWCGBVTEWYBVwg95WM.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPS017389YYWCGBVTEWYBVwg95WM",
+      "title": "Team lunch poll",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 4453,
+        "customCssBytes": 24,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "spacer",
+          "stack",
+          "toast"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-poll-1/01MAPPS017389YYWCGBVTEWYBVwg95WM.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-todo-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 16,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.07961869999999999,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPPRTZ6ZZAS8A1PGR8T4KM65JlMIF",
+        "title": "Todo",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 4141,
+          "customCssBytes": 0,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-todo-1/01MAPPRTZ6ZZAS8A1PGR8T4KM65JlMIF.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPRTZ6ZZAS8A1PGR8T4KM65JlMIF",
+      "title": "Todo",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 4141,
+        "customCssBytes": 0,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-mcp-todo-1/01MAPPRTZ6ZZAS8A1PGR8T4KM65JlMIF.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-control-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "control",
+    "rep": 1,
+    "seconds": 29,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0965976,
+    "error": null,
+    "calls": {
+      "guide": [],
+      "guideBeforeHtml": false,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 3
+    },
+    "gunkArgv": [
+      [
+        "push",
+        "./poll",
+        "--write",
+        "--title",
+        "Team",
+        "Lunch",
+        "Poll",
+        "--icon",
+        "pizza"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "merge",
+        "01MAPPRY09EM2YZ0YTN19JH1XClikb5R",
+        "/options",
+        "{\"ramen\":{\"name\":\"Neon",
+        "Ramen\"},\"tacos\":{\"name\":\"Taco",
+        "Terminal\"},\"pizza\":{\"name\":\"Pizza",
+        "Protocol\"},\"salad\":{\"name\":\"Green",
+        "Grid",
+        "Salads\"}}"
+      ],
+      [
+        "share",
+        "01MAPPRY09EM2YZ0YTN19JH1XClikb5R",
+        "--write"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPRY09EM2YZ0YTN19JH1XClikb5R",
+        "title": "Team Lunch Poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": false,
+          "usesSdk": true,
+          "htmlBytes": 5435,
+          "customCssBytes": 2050,
+          "rawColors": 20,
+          "ownFont": true,
+          "gradient": true,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "row"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-control-1/01MAPPRY09EM2YZ0YTN19JH1XClikb5R.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPRY09EM2YZ0YTN19JH1XClikb5R",
+      "title": "Team Lunch Poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": false,
+        "usesSdk": true,
+        "htmlBytes": 5435,
+        "customCssBytes": 2050,
+        "rawColors": 20,
+        "ownFont": true,
+        "gradient": true,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "row"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-control-1/01MAPPRY09EM2YZ0YTN19JH1XClikb5R.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-dashboard-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 24,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.112255,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 5
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./dash",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "share",
+        "01MAPPRHVGH697YA443BA1PE2GuNt0fr",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPPRHVGH697YA443BA1PE2GuNt0fr",
+        "--print"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPRHVGH697YA443BA1PE2GuNt0fr",
+        "title": "Weekly sales",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4301,
+          "customCssBytes": 765,
+          "rawColors": 10,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": true,
+          "kitTokenUses": 1,
+          "kitClasses": [
+            "card",
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-dashboard-1/01MAPPRHVGH697YA443BA1PE2GuNt0fr.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPRHVGH697YA443BA1PE2GuNt0fr",
+      "title": "Weekly sales",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4301,
+        "customCssBytes": 765,
+        "rawColors": 10,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": true,
+        "kitTokenUses": 1,
+        "kitClasses": [
+          "card",
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-dashboard-1/01MAPPRHVGH697YA443BA1PE2GuNt0fr.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-poll-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "poll",
+    "rep": 1,
+    "seconds": 22,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0894215,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 5
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "./lunch",
+        "--write",
+        "--title",
+        "Team",
+        "lunch",
+        "poll",
+        "--icon",
+        "🍜"
+      ],
+      [
+        "merge",
+        "01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN",
+        "/options",
+        "{\"ramen\":{\"name\":\"Ramen\"},\"tacos\":{\"name\":\"Tacos\"},\"salad\":{\"name\":\"Salad",
+        "bar\"}}"
+      ],
+      [
+        "share",
+        "01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN",
+        "--write"
+      ],
+      [
+        "open",
+        "01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN",
+        "--print"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN",
+        "title": "Team lunch poll",
+        "linkAccess": "write",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 3554,
+          "customCssBytes": 0,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "ghost",
+            "list",
+            "primary",
+            "row",
+            "stack",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-poll-1/01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN",
+      "title": "Team lunch poll",
+      "linkAccess": "write",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 3554,
+        "customCssBytes": 0,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "ghost",
+          "list",
+          "primary",
+          "row",
+          "stack",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-poll-1/01MAPPRAZZ96QNB4X5Y6BWVZQRirmINN.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-todo-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "todo",
+    "rep": 1,
+    "seconds": 17,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.0969135,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 4
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./",
+        "--title",
+        "Todos",
+        "--icon",
+        "check",
+        "--read"
+      ],
+      [
+        "share",
+        "01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T",
+        "--print"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T",
+        "title": "Todos",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 3832,
+          "customCssBytes": 0,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "danger",
+            "empty",
+            "ghost",
+            "icon",
+            "list",
+            "muted",
+            "primary",
+            "row",
+            "stack",
+            "tabs",
+            "toast",
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-todo-1/01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T",
+      "title": "Todos",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 3832,
+        "customCssBytes": 0,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "danger",
+          "empty",
+          "ghost",
+          "icon",
+          "list",
+          "muted",
+          "primary",
+          "row",
+          "stack",
+          "tabs",
+          "toast",
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-36-45/claude-sonnet-skill-todo-1/01MAPPR2BCBY11BT7F96HFJ5D2d6gX3T.png"
+    }
+  }
+]
