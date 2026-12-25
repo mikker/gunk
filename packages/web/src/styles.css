@@ -1,55 +1,6 @@
-/* Gunk: one neutral canvas, soft selection washes, shadows only for pickers
-   and floating surfaces. :root[data-scheme] overrides the system scheme. */
-
-:root {
-  color-scheme: light dark;
-
-  /* Type */
-  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --text-md: 14px;
-  --leading: calc(20 / 14);
-  --doc-size: 15px;
-  --doc-leading: calc(22 / 15);
-  --measure: 700px;
-  --weight: 400;
-  --title-weight: 600;
-  --bold: 700;
-
-  /* Shape */
-  --radius: 6px;
-  --radius-lg: 8px;
-  --control: 30px;
-  --ring: 1px solid var(--accent);
-
-  /* Colour */
-  --bg: light-dark(#fff, #171717);
-  --text: light-dark(#171717, #fafafa);
-  --muted: light-dark(#737373, #a3a3a3);
-  --faint: light-dark(#a3a3a3, #737373);
-  --sunk: light-dark(#fafafa, #202020);
-  --hover: light-dark(#f5f5f5, #292929);
-  --border: light-dark(#ededed, #333);
-  --field: light-dark(#fff, #202020);
-  --accent: var(--text);
-  --accent-fill: var(--text);
-  --accent-text: var(--bg);
-  --selection: color-mix(in srgb, var(--accent-fill) 16%, transparent);
-  --danger: light-dark(#b42318, #fda29b);
-  --danger-text: var(--bg);
-  --backdrop: light-dark(rgb(0 0 0 / 20%), rgb(0 0 0 / 55%));
-  --canvas: var(--bg);
-  --card: light-dark(#fff, #202020);
-  --card-border: light-dark(#f2f2f2, #303030);
-  --card-border-hover: light-dark(#dedede, #444);
-  --shadow-c: light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 25%));
-  --picker-shadow: 0 1px 2px var(--shadow-c);
-  --overlay-shadow: 0 2px 6px var(--shadow-c), 0 8px 24px var(--shadow-c);
-  --preview: light-dark(#525252, #d4d4d4);
-  --on-color: var(--bg);
-}
-:root[data-scheme="light"] { color-scheme: light; }
-:root[data-scheme="dark"] { color-scheme: dark; }
+/* The tokens (type, shape, colour; light and dark) are shared with the kit
+   for apps: packages/kit/tokens.css. */
+@import "@gunk/kit/tokens.css";
 
 /* Peer tones: neutral shades for avatars. */
 .tc0 { --c: light-dark(#262626, #e5e5e5); }

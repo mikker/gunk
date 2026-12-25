@@ -1,0 +1,18 @@
+{
+  "name": "@gunk/kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Gunk's house UI kit for agent-made apps: tokens.css, kit.css and the guide an agent reads before building UI. No runtime deps.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./tokens.css",
+    "./kit.css": "./kit.css",
+    "./guide.md": "./guide.md"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "studio": "bun studio/server.ts"
+  }
+}

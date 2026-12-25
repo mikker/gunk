@@ -20,6 +20,10 @@
         "@gunk/templates": "workspace:*",
       },
     },
+    "packages/kit": {
+      "name": "@gunk/kit",
+      "version": "0.1.0",
+    },
     "packages/server": {
       "name": "@gunk/server",
       "version": "0.0.0",
@@ -58,6 +62,7 @@
         "@codemirror/language": "^6.13.1",
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.44.2",
+        "@gunk/kit": "workspace:*",
         "@gunk/shared": "workspace:*",
         "@gunk/templates": "workspace:*",
         "@lezer/highlight": "^1.2.5",
@@ -250,6 +255,8 @@
     "@google/genai": ["@google/genai@3.6.1", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg=="],
 
     "@gunk/cli": ["@gunk/cli@workspace:packages/cli"],
+
+    "@gunk/kit": ["@gunk/kit@workspace:packages/kit"],
 
     "@gunk/server": ["@gunk/server@workspace:packages/server"],
 

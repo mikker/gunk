@@ -19,6 +19,7 @@
     "@codemirror/view": "^6.44.2",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
+    "@gunk/kit": "workspace:*",
     "@gunk/shared": "workspace:*",
     "@gunk/templates": "workspace:*",
     "@phosphor-icons/web": "^2.1.2",
