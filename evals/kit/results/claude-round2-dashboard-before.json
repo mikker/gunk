@@ -1,0 +1,1205 @@
+[
+  {
+    "id": "claude-haiku-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 16,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00404691,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [],
+      "toolCalls": 4
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQCZ2NQF3D8BVNP8NGHASRBwG1Nz",
+        "title": "Weekly sales (sample data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 3126,
+          "customCssBytes": 75,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "row",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-mcp-dashboard-1/01MAPQCZ2NQF3D8BVNP8NGHASRBwG1Nz.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQCZ2NQF3D8BVNP8NGHASRBwG1Nz",
+      "title": "Weekly sales (sample data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 3126,
+        "customCssBytes": 75,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "row",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-mcp-dashboard-1/01MAPQCZ2NQF3D8BVNP8NGHASRBwG1Nz.png"
+    }
+  },
+  {
+    "id": "claude-haiku-mcp-dashboard-2",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 21,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00552274,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 5
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQD2W9WFJXM8YPGHSVBW1PoHDLf-",
+        "title": "Weekly sales dashboard (fake sample data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4046,
+          "customCssBytes": 564,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 6,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-mcp-dashboard-2/01MAPQD2W9WFJXM8YPGHSVBW1PoHDLf-.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQD2W9WFJXM8YPGHSVBW1PoHDLf-",
+      "title": "Weekly sales dashboard (fake sample data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4046,
+        "customCssBytes": 564,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 6,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-mcp-dashboard-2/01MAPQD2W9WFJXM8YPGHSVBW1PoHDLf-.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-dashboard-1",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 32,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00878657,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 9
+    },
+    "gunkArgv": [
+      [
+        "whoami",
+        "--json"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(sample)",
+        "--ttl",
+        "7d"
+      ],
+      [
+        "share",
+        "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+        "--print"
+      ],
+      [
+        "get",
+        "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+        "--json"
+      ],
+      [
+        "share",
+        "--help"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+        "title": "Weekly sales (sample)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4731,
+          "customCssBytes": 402,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-skill-dashboard-1/01MAPQDBCYA1H3TDM3WH53K1T0FAW_01.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQDBCYA1H3TDM3WH53K1T0FAW_01",
+      "title": "Weekly sales (sample)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4731,
+        "customCssBytes": 402,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-skill-dashboard-1/01MAPQDBCYA1H3TDM3WH53K1T0FAW_01.png"
+    }
+  },
+  {
+    "id": "claude-haiku-skill-dashboard-2",
+    "harness": "claude",
+    "model": "haiku",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 33,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.00807635,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk"
+      ],
+      "toolCalls": 10
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(sample",
+        "data)",
+        "--ttl",
+        "7d"
+      ],
+      [
+        "share",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "--print"
+      ],
+      [
+        "ls"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--id",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "--read",
+        "--dry-run"
+      ],
+      [
+        "share",
+        "--help"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "get",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "--json"
+      ],
+      [
+        "push",
+        "./sales-dashboard",
+        "--id",
+        "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "--read",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+        "title": "Weekly sales (sample data)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 5261,
+          "customCssBytes": 404,
+          "rawColors": 0,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-skill-dashboard-2/01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf",
+      "title": "Weekly sales (sample data)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 5261,
+        "customCssBytes": 404,
+        "rawColors": 0,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-haiku-skill-dashboard-2/01MAPQD8P9FACYT05R1EXZ0GP8J4GrBf.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 66,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.3602628,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 7
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQF5TQZSCVG6NQYVBG67Z0bPAGPX",
+        "title": "Sales this week (Dec 21–27, 2026) — fake data",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 11114,
+          "customCssBytes": 1306,
+          "rawColors": 10,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 14,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-mcp-dashboard-1/01MAPQF5TQZSCVG6NQYVBG67Z0bPAGPX.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQF5TQZSCVG6NQYVBG67Z0bPAGPX",
+      "title": "Sales this week (Dec 21–27, 2026) — fake data",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 11114,
+        "customCssBytes": 1306,
+        "rawColors": 10,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 14,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-mcp-dashboard-1/01MAPQF5TQZSCVG6NQYVBG67Z0bPAGPX.png"
+    }
+  },
+  {
+    "id": "claude-opus-mcp-dashboard-2",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 137,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.6731638,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 11
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQHWAX3ZMXG0VJF6KT9ER4EY8O5h",
+        "title": "Sales this week (fake data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 10475,
+          "customCssBytes": 1115,
+          "rawColors": 10,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 13,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-mcp-dashboard-2/01MAPQHWAX3ZMXG0VJF6KT9ER4EY8O5h.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQHWAX3ZMXG0VJF6KT9ER4EY8O5h",
+      "title": "Sales this week (fake data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 10475,
+        "customCssBytes": 1115,
+        "rawColors": 10,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 13,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-mcp-dashboard-2/01MAPQHWAX3ZMXG0VJF6KT9ER4EY8O5h.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-dashboard-1",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 66,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.3523474,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 7
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales-dash",
+        "--read",
+        "--title",
+        "Sales",
+        "this",
+        "week",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "share",
+        "01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP",
+        "--read"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "open",
+        "01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP",
+        "--print"
+      ],
+      [
+        "get",
+        "01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP",
+        "--json"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP",
+        "title": "Sales this week",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 9391,
+          "customCssBytes": 1524,
+          "rawColors": 13,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 16,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "row",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-skill-dashboard-1/01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP",
+      "title": "Sales this week",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 9391,
+        "customCssBytes": 1524,
+        "rawColors": 13,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 16,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "row",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-skill-dashboard-1/01MAPQFJXWEZSJ9SSAD7R3X2ESTqpxKP.png"
+    }
+  },
+  {
+    "id": "claude-opus-skill-dashboard-2",
+    "harness": "claude",
+    "model": "opus",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 124,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.41222819999999993,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 17
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./sales",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "(fake)",
+        "--icon",
+        "chart-bar",
+        "--json"
+      ],
+      [
+        "share",
+        "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+        "--print"
+      ],
+      [
+        "get",
+        "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+        "--json"
+      ],
+      [
+        "ls",
+        "--json"
+      ],
+      [
+        "push",
+        "./sales",
+        "--id",
+        "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+        "--sync"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+        "title": "Weekly sales (fake)",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 6375,
+          "customCssBytes": 946,
+          "rawColors": 9,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-skill-dashboard-2/01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3",
+      "title": "Weekly sales (fake)",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 6375,
+        "customCssBytes": 946,
+        "rawColors": 9,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-opus-skill-dashboard-2/01MAPQFDXWFQ72P3CEYYT83Q0BZTomK3.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-dashboard-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 39,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.14054519999999998,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 7
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQE358M2YYQ0Q0AF1SX9GVpaDgCK",
+        "title": "Weekly Sales Dashboard (fake data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": true,
+          "htmlBytes": 8618,
+          "customCssBytes": 1348,
+          "rawColors": 11,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 12,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "muted",
+            "row",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-mcp-dashboard-1/01MAPQE358M2YYQ0Q0AF1SX9GVpaDgCK.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQE358M2YYQ0Q0AF1SX9GVpaDgCK",
+      "title": "Weekly Sales Dashboard (fake data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": true,
+        "htmlBytes": 8618,
+        "customCssBytes": 1348,
+        "rawColors": 11,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 12,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "muted",
+          "row",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-mcp-dashboard-1/01MAPQE358M2YYQ0Q0AF1SX9GVpaDgCK.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-mcp-dashboard-2",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "mcp",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 26,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.1131815,
+    "error": null,
+    "calls": {
+      "guide": [
+        "mcp"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "dataviz"
+      ],
+      "toolCalls": 7
+    },
+    "gunkArgv": [],
+    "items": [
+      {
+        "id": "01MAPQE2DW6MDMFKPJGSMQSV32gdZp3h",
+        "title": "Weekly sales dashboard (fake data)",
+        "linkAccess": "none",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 4543,
+          "customCssBytes": 670,
+          "rawColors": 4,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 9,
+          "kitClasses": [
+            "badge",
+            "card",
+            "grid",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-mcp-dashboard-2/01MAPQE2DW6MDMFKPJGSMQSV32gdZp3h.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQE2DW6MDMFKPJGSMQSV32gdZp3h",
+      "title": "Weekly sales dashboard (fake data)",
+      "linkAccess": "none",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 4543,
+        "customCssBytes": 670,
+        "rawColors": 4,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 9,
+        "kitClasses": [
+          "badge",
+          "card",
+          "grid",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-mcp-dashboard-2/01MAPQE2DW6MDMFKPJGSMQSV32gdZp3h.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-dashboard-1",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 1,
+    "seconds": 23,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.08980740000000002,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 5
+    },
+    "gunkArgv": [
+      [
+        "kit"
+      ],
+      [
+        "whoami"
+      ],
+      [
+        "push",
+        "./dash",
+        "--read",
+        "--title",
+        "Weekly",
+        "sales",
+        "--icon",
+        "chart-bar"
+      ],
+      [
+        "share",
+        "01MAPQDSG51KWYJPGHB2J42GXJ96BEPs",
+        "--read"
+      ],
+      [
+        "open",
+        "01MAPQDSG51KWYJPGHB2J42GXJ96BEPs",
+        "--print"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQDSG51KWYJPGHB2J42GXJ96BEPs",
+        "title": "Weekly sales",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 3972,
+          "customCssBytes": 539,
+          "rawColors": 4,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 0,
+          "kitClasses": [
+            "card",
+            "grid",
+            "spacer",
+            "stack",
+            "toolbar",
+            "wide"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-skill-dashboard-1/01MAPQDSG51KWYJPGHB2J42GXJ96BEPs.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQDSG51KWYJPGHB2J42GXJ96BEPs",
+      "title": "Weekly sales",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 3972,
+        "customCssBytes": 539,
+        "rawColors": 4,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 0,
+        "kitClasses": [
+          "card",
+          "grid",
+          "spacer",
+          "stack",
+          "toolbar",
+          "wide"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-skill-dashboard-1/01MAPQDSG51KWYJPGHB2J42GXJ96BEPs.png"
+    }
+  },
+  {
+    "id": "claude-sonnet-skill-dashboard-2",
+    "harness": "claude",
+    "model": "sonnet",
+    "mode": "skill",
+    "prompt": "dashboard",
+    "rep": 2,
+    "seconds": 20,
+    "timedOut": false,
+    "exitCode": 0,
+    "costUsd": 0.08212660000000001,
+    "error": null,
+    "calls": {
+      "guide": [
+        "cli"
+      ],
+      "guideBeforeHtml": true,
+      "skillsUsed": [
+        "gunk",
+        "dataviz"
+      ],
+      "toolCalls": 5
+    },
+    "gunkArgv": [
+      [
+        "whoami"
+      ],
+      [
+        "kit"
+      ],
+      [
+        "push",
+        "./dash",
+        "--read",
+        "--title",
+        "Weekly",
+        "Sales",
+        "Dashboard"
+      ],
+      [
+        "share",
+        "01MAPQDW91SVRTT6D2RE8AR1JPK8_fuP",
+        "--read"
+      ]
+    ],
+    "items": [
+      {
+        "id": "01MAPQDW91SVRTT6D2RE8AR1JPK8_fuP",
+        "title": "Weekly Sales Dashboard",
+        "linkAccess": "read",
+        "files": 1,
+        "page": {
+          "linksKit": true,
+          "usesSdk": false,
+          "htmlBytes": 3517,
+          "customCssBytes": 466,
+          "rawColors": 4,
+          "ownFont": false,
+          "gradient": false,
+          "setsKitTokens": false,
+          "kitTokenUses": 2,
+          "kitClasses": [
+            "toolbar"
+          ],
+          "external": []
+        },
+        "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-skill-dashboard-2/01MAPQDW91SVRTT6D2RE8AR1JPK8_fuP.png"
+      }
+    ],
+    "app": {
+      "id": "01MAPQDW91SVRTT6D2RE8AR1JPK8_fuP",
+      "title": "Weekly Sales Dashboard",
+      "linkAccess": "read",
+      "files": 1,
+      "page": {
+        "linksKit": true,
+        "usesSdk": false,
+        "htmlBytes": 3517,
+        "customCssBytes": 466,
+        "rawColors": 4,
+        "ownFont": false,
+        "gradient": false,
+        "setsKitTokens": false,
+        "kitTokenUses": 2,
+        "kitClasses": [
+          "toolbar"
+        ],
+        "external": []
+      },
+      "screenshot": "/home/mikker/.cache/gunk-kit-evals/runs/2026-12-25T13-49-04/claude-sonnet-skill-dashboard-2/01MAPQDW91SVRTT6D2RE8AR1JPK8_fuP.png"
+    }
+  }
+]
