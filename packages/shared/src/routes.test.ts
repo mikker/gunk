@@ -22,6 +22,11 @@ describe("top level", () => {
     expect(matchRoute("POST", "/mcp")).toEqual({ kind: "mcp" });
     expect(matchRoute("POST", "/mcp/x")).toEqual({ kind: "not_found" });
   });
+  test("the UI kit's stylesheet and guide", () => {
+    expect(matchRoute("GET", "/_kit.css")).toEqual({ kind: "kit", file: "css" });
+    expect(matchRoute("HEAD", "/_kit.md")).toEqual({ kind: "kit", file: "md" });
+    for (const p of ["/_kit.css/x", "/_kit.md/", "/_kit", "/_kit.js"]) expect(matchRoute("GET", p)).toEqual({ kind: "not_found" });
+  });
   test("everything else is not found", () => {
     for (const p of ["/favicon.ico", "/a/x", "/index.html", "//", "/api2"]) expect(matchRoute("GET", p)).toEqual({ kind: "not_found" });
   });

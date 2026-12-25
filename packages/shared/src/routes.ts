@@ -3,6 +3,8 @@
 //   /                         -> redirect /_/
 //   /_ , /_/*                 trusted UI (cookie)            kind "ui"
 //   /_sdk.js                  artifact SDK                   kind "sdk"
+//   /_kit.css                 UI kit stylesheet (public)     kind "kit", file "css"
+//   /_kit.md                  UI kit guide for agents        kind "kit", file "md"
 //   /api/*                    control API (bearer | cookie)  kind "api"
 //   /mcp                      MCP (bearer)                   kind "mcp"
 //   /c/<cap>/…                owner capability artifact      kind "artifact"
@@ -25,6 +27,8 @@ export { RESERVED_ROOT_NAMES };
 export const TOP_LEVEL = {
   ui: "_",
   sdk: "_sdk.js",
+  kitCss: "_kit.css",
+  kitGuide: "_kit.md",
   api: "api",
   mcp: "mcp",
   cap: "c",
@@ -209,6 +213,8 @@ export type Route =
   | { kind: "redirect"; location: string; status: 301 | 302 }
   | { kind: "ui"; path: string } //                 /_/<path> (path has no leading "/")
   | { kind: "sdk" }
+  /** The UI kit (@gunk/kit): its stylesheet or its guide, public like the SDK. */
+  | { kind: "kit"; file: "css" | "md" }
   | { kind: "mcp" }
   | { kind: "install" }
   /** A CLI release file. `key` is its R2 key, under `cli/` (see cli.ts); the names in it are already validated. */
@@ -247,6 +253,10 @@ export function matchRoute(method: string, pathname: string): Route {
       return { kind: "ui", path: raw.slice(1).join("/") };
     case TOP_LEVEL.sdk:
       return raw.length === 1 ? { kind: "sdk" } : { kind: "not_found" };
+    case TOP_LEVEL.kitCss:
+      return raw.length === 1 ? { kind: "kit", file: "css" } : { kind: "not_found" };
+    case TOP_LEVEL.kitGuide:
+      return raw.length === 1 ? { kind: "kit", file: "md" } : { kind: "not_found" };
     case TOP_LEVEL.mcp:
       return raw.length === 1 ? { kind: "mcp" } : { kind: "not_found" };
     case TOP_LEVEL.install:
