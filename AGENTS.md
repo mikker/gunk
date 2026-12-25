@@ -13,11 +13,18 @@ packages/
   web/      @gunk/web: dashboard UI at /_/ (Vite + Preact, Base UI via preact/compat; builds into server/public/_/)
   cli/      @gunk/cli: the `gunk` CLI + SKILL.md
   templates/ @gunk/templates: starter apps (`gunk new --template`, the dashboard's New canvas). No runtime deps.
+  kit/      @gunk/kit: the UI kit for agent-made apps (kit.css, tokens.css shared with web, guide.md). Served as
+            /_kit.css and /_kit.md (server/src/kit.ts), printed by `gunk kit`, the MCP tool `ui_guide`. No runtime deps.
 tests/      @gunk/tests: end-to-end tests against a real server (bun test + Playwright)
 ios/        the iPhone app: an XcodeGen project around a WKWebView (not a bun package; docs/ios-app.md)
 ```
 
 Packages import shared as `@gunk/shared` (TypeScript source, no build step).
+
+`@gunk/kit` imports its `.css` and `.md` files `with { type: "text" }`. Bun and
+esbuild 0.28 (which wrangler, workerd and celld bundle with) read them as text
+natively; Vite doesn't, so `server/vitest.config.ts` has a `kitText()` plugin.
+Keep esbuild at a version that supports text imports.
 
 ## Check commands
 

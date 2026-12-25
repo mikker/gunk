@@ -24,6 +24,29 @@ afterAll(async () => {
   await server?.stop();
 });
 
+describe("the UI kit", () => {
+  test("/_kit.css and /_kit.md answer publicly, cached, and revalidate with their ETag", async () => {
+    for (const [path, type, needle] of [
+      ["/_kit.css", "text/css; charset=utf-8", ".toolbar"],
+      ["/_kit.md", "text/markdown; charset=utf-8", '<link rel="stylesheet" href="/_kit.css">'],
+    ] as const) {
+      const r = await fetch(server.base + path);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe(type);
+      expect(r.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800");
+      expect(r.headers.get("access-control-allow-origin")).toBe("*");
+      expect(await r.text()).toContain(needle);
+      const etag = r.headers.get("etag");
+      expect(etag).toMatch(/^"kit-[\d.]+-[0-9a-z]+"$/);
+      const again = await fetch(server.base + path, { headers: { "If-None-Match": etag! } });
+      expect(again.status).toBe(304);
+      const head = await fetch(server.base + path, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(head.headers.get("etag")).toBe(etag);
+    }
+  });
+});
+
 describe("an HTML app with live multiplayer", () => {
   let id: string;
   let editUrl: string;
