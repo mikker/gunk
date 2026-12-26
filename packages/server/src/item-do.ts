@@ -27,6 +27,8 @@ import {
   type CapabilityRole,
   type OpenedCapability,
   type Caller,
+  type CommentChange,
+  type CommentThread,
   type CreateItemInput,
   type DataWrite,
   type DataWriteResult,
@@ -42,6 +44,7 @@ import {
   type Json,
   type Limits,
   type MetaPatch,
+  type NewComment,
   type OwnerItemMeta,
   type PublicItemMeta,
   type ResolvedAccess,
@@ -54,6 +57,7 @@ import {
   userAccess,
 } from "@gunk/shared";
 import { changeBeyondLinks, isGuest, managesLinks, resolveGrant, teamTokenSharesLinks, type LinkSecrets, type Resolved } from "./access";
+import { Comments } from "./comments";
 import type { Env } from "./env";
 import { jsonResponse, parseFacadeRequest, textResponse, type FacadeOp } from "./facade";
 import { Item } from "./item";
@@ -67,6 +71,7 @@ type Checked = Resolved & { meta: ItemMeta };
 
 const ANY: Need = {};
 const WRITE: Need = { write: true };
+const MEMBER: Need = { member: true };
 const MEMBER_WRITE: Need = { member: true, write: true };
 const OWNER_WRITE: Need = { owner: true, write: true };
 
@@ -74,6 +79,7 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
   /** LIMITS with the storage overrides in env (limits.ts): a per-instance copy, so tests can tighten limits on a live instance. */
   readonly limits: Limits;
   readonly item: Item;
+  readonly comments: Comments;
   private readonly hub: SocketHub;
   private key: Promise<SigningKey> | null = null;
   private readonly secrets = new Map<string, string>();
@@ -84,6 +90,8 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     this.hub = new SocketHub(ctx, this.limits);
     this.item = new Item(ctx.storage, this.limits, this.hub, () => this.scheduleAlarm());
     this.hub.item = this.item;
+    this.comments = new Comments(ctx.storage.sql, () => this.item.doc(), this.hub);
+    this.hub.comments = this.comments;
   }
 
   // -------------------------------------------------------------------------
@@ -426,6 +434,37 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     const r = this.item.deleteFile(this.by(caller), path);
     if (r.ok) await this.pushIndexNow();
     return r;
+  }
+
+  // -------------------------------------------------------------------------
+  // RPC: comments (comments.ts)
+
+  async listComments(caller: Caller): Promise<RpcResult<CommentThread[]>> {
+    await this.warm(caller.grant);
+    const c = this.check(caller.grant);
+    if (!c.ok) return c;
+    return ok(this.comments.list());
+  }
+
+  async addComment(caller: Caller, input: NewComment): Promise<RpcResult<CommentThread>> {
+    await this.warm(caller.grant);
+    const c = this.checkCommenter(caller.grant);
+    if (!c.ok) return c;
+    return this.comments.add(this.by(caller), input, Date.now());
+  }
+
+  async updateComment(caller: Caller, thread: string, change: CommentChange): Promise<RpcResult<CommentThread>> {
+    await this.warm(caller.grant);
+    const c = this.checkCommenter(caller.grant);
+    if (!c.ok) return c;
+    return this.comments.change(this.by(caller), c.value.access.write, thread, change, Date.now());
+  }
+
+  /** Who may comment: a signed-in member with any role, unless through a read-only token. */
+  private checkCommenter(grant: Grant): RpcResult<Checked> {
+    const c = this.check(grant, MEMBER);
+    if (c.ok && grant.kind === "user" && grant.scope === "ro") return err("read_only", "this token is read-only");
+    return c;
   }
 
   // -------------------------------------------------------------------------

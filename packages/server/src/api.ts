@@ -19,6 +19,7 @@
 //   POST   /api/items/:item/restore  { textRev, dataRev }
 //   POST   /api/items/:item/fork     201 like POST /api/items (fork.ts)
 //          { title?, tags?, slug?, linkAccess?, pinned?, ttl?, team?, teamAccess?, orgAccess? }
+//   GET|POST /api/items/:item/comments, PATCH …/comments/:thread   comments-api.ts
 //   PUT    /api/items/:item/files/*  { file: FileEntry, summary }
 //   DELETE /api/items/:item/files/*  { deleted, summary }
 //   …/data[/*ptr], …/text, …/text/patch   proxied to ItemDO.fetch (same semantics as <root>/_data, _text)
@@ -56,6 +57,7 @@ import {
 } from "@gunk/shared";
 import { handleAgent } from "./agent-api";
 import { handleAgentKeys } from "./agent-keys-api";
+import { handleComments } from "./comments-api";
 import { parseIcon } from "./document-icon";
 import { forkItem } from "./fork";
 import { itemLinks } from "./api-links";
@@ -189,6 +191,9 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       if (typeof b.historyId !== "string" || !b.historyId) throw new GunkError("bad_request", "historyId is required");
       return json(unwrap(await item.restore(caller, b.historyId)));
     }
+    case "item.comments":
+    case "item.comment":
+      return handleComments(route, c.request, item, caller);
     case "item.file":
       return withPrivateCache(
         c.request.method === "PUT"

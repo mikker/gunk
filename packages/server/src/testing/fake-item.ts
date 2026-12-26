@@ -40,10 +40,22 @@ import {
   type Role,
   errorResponse,
   type OpenedCapability,
+  type CommentThread,
 } from "@gunk/shared";
 
 export class FakeItem implements ItemDORpc {
   constructor(private readonly signingSecret: string) {}
+
+  // Comments live in the real ItemDO only (comments.workers.test.ts).
+  async listComments(): Promise<RpcResult<CommentThread[]>> {
+    return ok([]);
+  }
+  async addComment(): Promise<RpcResult<CommentThread>> {
+    return err("bad_request", "comments need the real ItemDO");
+  }
+  async updateComment(): Promise<RpcResult<CommentThread>> {
+    return err("bad_request", "comments need the real ItemDO");
+  }
   meta: ItemMeta | null = null;
   data: Json = {};
   text = "";

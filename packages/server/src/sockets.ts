@@ -10,6 +10,7 @@ import {
   parseClientMessage,
   utf8ByteLength,
   type Attribution,
+  type CommentThread,
   type ErrorCode,
   type HelloMessage,
   type ItemMeta,
@@ -36,6 +37,7 @@ import {
   encodeUpdate,
   type AwarenessEntry,
 } from "./body";
+import type { Comments, CommentSink } from "./comments";
 import type { Broadcaster, Item } from "./item";
 
 export type SocketProtocol = "yjs" | "json";
@@ -82,9 +84,10 @@ export function guestPeerLimit(limits: Limits): number {
   return Math.floor((limits.peersPerItem * 3) / 4);
 }
 
-export class SocketHub implements Broadcaster {
+export class SocketHub implements Broadcaster, CommentSink {
   /** Set by ItemDO right after construction (Item and the hub reference each other). */
   item!: Item;
+  comments!: Comments;
   private readonly presence = new Map<string, Record<string, Json>>();
   private readonly awareness = new Map<number, AwarenessEntry>();
   private readonly rate = new Map<WebSocket, { second: number; writes: number; chatter: number }>();
@@ -124,6 +127,7 @@ export class SocketHub implements Broadcaster {
       else hello.text = text;
     }
     if (subs.has("presence")) hello.peers = this.peers();
+    if (subs.has("comments")) hello.comments = this.comments.list();
     send(server, hello);
     this.broadcastPresence({ skip: server });
   }
@@ -402,6 +406,11 @@ export class SocketHub implements Broadcaster {
   dataOp(msg: OpBroadcast): void {
     const s = JSON.stringify(msg);
     for (const ws of this.subscribers("data")) ws.send(s);
+  }
+
+  comment(thread: CommentThread): void {
+    const s = JSON.stringify({ type: "comment", thread } satisfies ServerMessage);
+    for (const ws of this.subscribers("comments")) ws.send(s);
   }
 
   textDelta(delta: TextDelta, actor: string): void {
