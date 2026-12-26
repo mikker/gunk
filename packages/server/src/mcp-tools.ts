@@ -108,6 +108,31 @@ Making an HTML app? Call ui_guide first, unless you were told how it should look
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: "item_fork",
+    title: "Fork an item",
+    description: `Make your own copy of an item you can read: its body, data, files, title (with " (fork)"), icon and tags. Change the copy freely; the original stays as it is. Returns the new item's id and url, like item_create.
+
+The fork is yours and private, whatever the original's sharing; give access with the same fields as item_create. Its forkedFrom is the original's id. History and comments aren't copied.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: ITEM,
+        title: { type: "string", description: 'Title (at most 200 chars). Default: the original\'s, with " (fork)".' },
+        tags: { type: "array", items: { type: "string" }, description: "Tags. Default: the original's." },
+        linkAccess: { ...LINK_ACCESS, description: 'Who can open the fork by link. Default "none" (you only).' },
+        team: { ...TEAM, description: `${TEAM.description} The fork is filed in that team.` },
+        teamAccess: { ...MEMBER_ACCESS, description: 'What the team\'s members get. Default "write" with a team.' },
+        orgAccess: { ...MEMBER_ACCESS, description: 'What everyone in the org gets. Default "none".' },
+        pinned: { type: "boolean", description: "Pin it (pinned items can't have a ttl)." },
+        ttl: { type: "string", description: 'Delete it automatically after this long: "30m", "2h", "7d", "4w" (at most 365d).' },
+      },
+      required: ["item"],
+      additionalProperties: false,
+    },
+    write: true,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: "item_get",
     title: "Read an item",
     description: `Read an item: its title, tags, sharing, revisions (textRev, dataRev), file list, body and data.
@@ -333,6 +358,17 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
         editUrl: string | null;
       };
       return { ...summary(c, r.item), viewUrl: r.viewUrl, editUrl: r.editUrl };
+    }
+
+    case "item_fork": {
+      const item = str(a, "item", true);
+      const body = pick(a, ["title", "tags", "linkAccess", "team", "teamAccess", "orgAccess", "pinned", "ttl"]);
+      const r = (await api(c, { name: "item.fork", item }, "POST", { json: body })) as {
+        item: OwnerItemMeta;
+        viewUrl: string | null;
+        editUrl: string | null;
+      };
+      return { ...summary(c, r.item), forkedFrom: r.item.forkedFrom, viewUrl: r.viewUrl, editUrl: r.editUrl };
     }
 
     case "item_get": {

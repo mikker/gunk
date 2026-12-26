@@ -100,7 +100,7 @@ async function makeToken(scope: "ro" | "rw"): Promise<string> {
   return ((await r.json()) as { token: string }).token;
 }
 
-const ALL_TOOLS = ["item_create", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share", "ui_guide"];
+const ALL_TOOLS = ["item_create", "item_fork", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share", "ui_guide"];
 
 describe("transport", () => {
   it("is POST only", async () => {
@@ -442,6 +442,17 @@ describe("tools", () => {
     await fails("item_put_file", { item: id, path: "../x", text: "x" }, "bad_request");
     await fails("item_put_file", { item: id, path: "x.txt" }, "bad_request");
     await fails("item_put_file", { item: id, path: "x.bin", base64: "not base64!" }, "bad_request");
+  });
+
+  it("item_fork: a private copy with the body, data and files", async () => {
+    const { id } = await ok("item_create", { title: "App", body: "notes", data: { n: 1 }, tags: ["x"], linkAccess: "read" });
+    await ok("item_put_file", { item: id, path: "index.html", text: "<h1>hi</h1>" });
+    const f = await ok("item_fork", { item: id });
+    expect(f).toMatchObject({ title: "App (fork)", tags: ["x"], forkedFrom: id, linkAccess: "none", viewUrl: null, fileCount: 1, hasIndexHtml: true });
+    expect(f.url).toBe(`${ORIGIN}/_/items/${f.id}`);
+    expect(await ok("item_get", { item: f.id })).toMatchObject({ body: "notes", data: { n: 1 } });
+    expect(await ok("item_fork", { item: id, title: "Mine", linkAccess: "read" })).toMatchObject({ title: "Mine", linkAccess: "read" });
+    await fails("item_fork", { item: "no-such-item" }, "not_found");
   });
 
   it("item_share returns links for the human", async () => {
