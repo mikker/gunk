@@ -7,6 +7,7 @@ import { api, ApiError } from "../lib/api";
 
 export type UndoResult = "done" | "changed";
 type DataUndo = Extract<AgentUndo, { kind: "data" }>;
+type FileUndo = Extract<AgentUndo, { kind: "file" }>;
 
 const dataRoot = (item: string) => `/api/items/${encodeURIComponent(item)}/data`;
 
@@ -52,6 +53,7 @@ export function dataUndoWrite(item: string, root: Json, undo: DataUndo): "change
 export async function undoEdit(item: string, undo: AgentUndo): Promise<UndoResult> {
   try {
     if (undo.kind === "text") return await undoText(item, undo);
+    if (undo.kind === "file") return await undoFile(item, undo);
     // The whole data, for its revision: a path that isn't there (404) has no ETag, and the write must still
     // fail if anything changed since this read.
     const res = await fetch(dataRoot(item), { headers: { "Gunk-Harness": "web" }, credentials: "same-origin" });
@@ -64,6 +66,26 @@ export async function undoEdit(item: string, undo: AgentUndo): Promise<UndoResul
     return "done";
   } catch (e) {
     if (e instanceof ApiError && (e.code === "conflict" || e.status === 412)) return "changed";
+    throw e;
+  }
+}
+
+/** The file request that takes a file edit back: only while the file is as the agent left it (If-Match), or still gone (If-None-Match). */
+export function fileUndoRequest(item: string, undo: FileUndo): { method: "PUT" | "DELETE"; url: string; headers: Record<string, string>; body?: string } {
+  const url = `/api/items/${encodeURIComponent(item)}/files/${undo.path.split("/").map(encodeURIComponent).join("/")}`;
+  const headers: Record<string, string> = undo.etag ? { "If-Match": `"${undo.etag}"` } : { "If-None-Match": "*" };
+  if (!undo.before) return { method: "DELETE", url, headers };
+  return { method: "PUT", url, headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" }, body: undo.before.text };
+}
+
+async function undoFile(item: string, undo: FileUndo): Promise<UndoResult> {
+  const r = fileUndoRequest(item, undo);
+  try {
+    await api(r.url, { method: r.method, headers: r.headers, ...(r.body !== undefined ? { body: r.body } : {}) });
+    return "done";
+  } catch (e) {
+    // Gone since (a delete with nothing there) is changed too.
+    if (e instanceof ApiError && e.code === "not_found") return "changed";
     throw e;
   }
 }

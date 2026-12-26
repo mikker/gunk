@@ -445,7 +445,7 @@ export function ItemPage({ id }: { id: string }) {
             ) : drawer === "history" ? (
               <HistoryDrawer id={id} canRestore={editMeta} />
             ) : meta ? (
-              <AgentDrawerLazy item={meta.id} onHistory={() => setDrawer("history")} />
+              <AgentDrawerLazy item={meta.id} app={meta.hasIndexHtml} onHistory={() => setDrawer("history")} onFilesChanged={reload} />
             ) : null}
           </aside>
         )}

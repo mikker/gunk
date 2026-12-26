@@ -92,6 +92,33 @@ describe("rows", () => {
   });
 });
 
+describe("file edits", () => {
+  test("named by their file, with lines added and removed, and their Undo", () => {
+    const fileUndo = { kind: "file", path: "app.js", etag: "e2", before: { text: "old" } } as const;
+    const c: Conversation = {
+      ...EMPTY,
+      loaded: true,
+      entries: [
+        call(1, "a", "list_files", {}),
+        result(2, "a", "list_files"),
+        call(3, "b", "edit_file", { path: "app.js", oldText: "a", newText: "b" }),
+        result(4, "b", "edit_file", { itemId: "I", file: { path: "app.js", added: 2, removed: 1 }, undo: fileUndo }),
+        call(5, "c", "write_file", { path: "style.css", content: "x" }),
+        result(6, "c", "write_file", { itemId: "I", file: { path: "style.css", added: 1, removed: 0, created: true } }),
+        call(7, "d", "read_file", { path: "logo.png" }),
+        result(8, "d", "read_file", undefined, true),
+        call(9, "e", "ui_guide", {}),
+      ],
+      live: { ...busy, tools: [{ callId: "e", name: "ui_guide", status: "running" }] },
+    };
+    const r = rows(c);
+    expect(r.map((x) => x.kind === "tool" && x.label)).toEqual(["Listed files", "Edited app.js", "Created style.css", "Couldn't read logo.png", "Reading the UI guide…"]);
+    const edit = r[1]!;
+    expect(edit.kind === "tool" && edit.file).toEqual({ path: "app.js", added: 2, removed: 1 });
+    expect(undoOf(edit)).toEqual(fileUndo);
+  });
+});
+
 describe("helpers", () => {
   test("smallDiff trims what's common and keeps a little context", () => {
     expect(smallDiff("abc", "abc")).toEqual({ before: "abc", removed: "", added: "", after: "" });

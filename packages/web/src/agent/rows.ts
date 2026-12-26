@@ -2,7 +2,7 @@
 // as prompts, answers and tool calls in words, each edit with a small diff and
 // its Undo. Pure; in the drawer's chunk.
 
-import type { AgentEditDetails, AgentEntry, AgentUndo, Json } from "@gunk/shared";
+import type { AgentEditDetails, AgentEntry, AgentFileChange, AgentUndo, Json } from "@gunk/shared";
 import { type Block, blocks, type Conversation, type Pending, textOf } from "./conversation";
 
 export type ToolStatus = "running" | "done" | "error";
@@ -10,7 +10,7 @@ export type ToolStatus = "running" | "done" | "error";
 export type Row =
   | { kind: "user"; key: string; text: string; queued?: boolean; pending?: boolean }
   | { kind: "assistant"; key: string; text: string; streaming?: boolean }
-  | { kind: "tool"; key: string; name: string; status: ToolStatus; label: string; args: Record<string, Json>; error?: string; diff?: Diff; op?: string; details?: AgentEditDetails }
+  | { kind: "tool"; key: string; name: string; status: ToolStatus; label: string; args: Record<string, Json>; error?: string; diff?: Diff; op?: string; file?: AgentFileChange; details?: AgentEditDetails }
   | { kind: "error"; key: string; text: string; reason?: string };
 
 /** The drawer's rows: the conversation, the run going on, and prompts not yet in it. */
@@ -48,6 +48,11 @@ function toolRow(key: string, name: string, args: Record<string, Json>, status: 
   if (name === "edit_body" && typeof args.oldText === "string" && typeof args.newText === "string") row.diff = smallDiff(args.oldText, args.newText);
   if (name === "update_data" && typeof args.op === "string") row.op = opText(args);
   if (status === "done" && result?.details && typeof result.details === "object") row.details = result.details as AgentEditDetails;
+  const file = row.details?.file;
+  if (file) {
+    row.file = file;
+    if (file.created) row.label = `Created ${file.path}`;
+  }
   return row;
 }
 
@@ -60,10 +65,29 @@ export function toolLabel(name: string, status: ToolStatus, args: Record<string,
       return going ? "Editing the body…" : status === "error" ? "Couldn't edit the body" : "Edited the body";
     case "update_data":
       return going ? "Updating data…" : status === "error" ? "Couldn't update data" : "Updated data";
+    case "list_files":
+      return going ? "Listing files…" : status === "error" ? "Couldn't list files" : "Listed files";
+    case "ui_guide":
+      return going ? "Reading the UI guide…" : status === "error" ? "Couldn't read the UI guide" : "Read the UI guide";
+    case "read_file":
+    case "write_file":
+    case "edit_file":
+    case "delete_file": {
+      const [doing, done, fail] = FILE_VERBS[name]!;
+      const path = typeof args.path === "string" ? args.path : "a file";
+      return going ? `${doing} ${path}…` : status === "error" ? `Couldn't ${fail} ${path}` : `${done} ${path}`;
+    }
     default:
       return `${going ? "Running" : "Ran"} ${name}${Object.keys(args).length ? "…" : ""}`;
   }
 }
+
+const FILE_VERBS: Record<string, [string, string, string]> = {
+  read_file: ["Reading", "Read", "read"],
+  write_file: ["Writing", "Wrote", "write"],
+  edit_file: ["Editing", "Edited", "edit"],
+  delete_file: ["Deleting", "Deleted", "delete"],
+};
 
 /** A failed tool result's message: the Gunk error in its output, else its text. */
 function errorText(e: AgentEntry): string {

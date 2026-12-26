@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dataUndoWrite, dataUrl, markUndone, type UndoneStore, wasUndone } from "./undo";
+import { dataUndoWrite, dataUrl, fileUndoRequest, markUndone, type UndoneStore, wasUndone } from "./undo";
 
 const ITEM = "itm_1";
 
@@ -29,6 +29,19 @@ test("the root's \"\" key is put back through the whole root, not the root itsel
   expect(dataUndoWrite(ITEM, { "": "newer" }, u)).toBe("changed");
   const added = { kind: "data", path: "/", after: { value: 1 } } as const;
   expect(dataUndoWrite(ITEM, { "": 1, keep: true }, added)).toEqual({ method: "PUT", url: "/api/items/itm_1/data", json: { keep: true } });
+});
+
+test("a file undo writes only while the file is as the agent left it", () => {
+  // Edited: the text before goes back, at the agent's etag.
+  expect(fileUndoRequest(ITEM, { kind: "file", path: "src/a b.js", etag: "e2", before: { text: "old" } })).toEqual({
+    method: "PUT",
+    url: "/api/items/itm_1/files/src/a%20b.js",
+    headers: { "If-Match": '"e2"', "Content-Type": "text/plain; charset=utf-8" },
+    body: "old",
+  });
+  // Created: deleted again. Deleted: put back while still gone.
+  expect(fileUndoRequest(ITEM, { kind: "file", path: "x.css", etag: "e2" })).toEqual({ method: "DELETE", url: "/api/items/itm_1/files/x.css", headers: { "If-Match": '"e2"' } });
+  expect(fileUndoRequest(ITEM, { kind: "file", path: "index.html", before: { text: "<p>" } })).toMatchObject({ method: "PUT", headers: { "If-None-Match": "*" }, body: "<p>" });
 });
 
 test("undone edits are remembered per item and call, the newest kept", () => {

@@ -5,7 +5,7 @@
 import type { AgentUndo } from "@gunk/shared";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { linkClick } from "../lib/router";
-import { Icon } from "../ui/icons";
+import { Icon, type IconName } from "../ui/icons";
 import { Button, toastError } from "../ui/kit";
 import { type AgentProblem, clearProblem, conversation, loadEarlier, reconnect, sendPrompt, stopRun, subscribeConversation, watchConversation } from "./live";
 import { type Diff, type Row, rows, undoOf } from "./rows";
@@ -15,10 +15,14 @@ import "./agent.css";
 export type AgentDrawerProps = {
   /** The item's verified ID. */
   item: string;
+  /** The item is an app (it has an index.html). */
+  app: boolean;
   onHistory: () => void;
+  /** The agent (or an Undo of its) changed the item's files: the page reads them again, and the app reloads. */
+  onFilesChanged: () => void;
 };
 
-export function AgentDrawer({ item, onHistory }: AgentDrawerProps) {
+export function AgentDrawer({ item, app, onHistory, onFilesChanged }: AgentDrawerProps) {
   const store = useConversation(item);
   const { state, pending, problem } = store;
   const [draft, setDraft] = useState("");
@@ -30,6 +34,7 @@ export function AgentDrawer({ item, onHistory }: AgentDrawerProps) {
 
   const list = rows(state, pending);
   const busy = state.live.busy || pending.length > 0;
+  useFileChanges(state.loaded, list, onFilesChanged);
   // Follows the conversation while scrolled to its end.
   useLayoutEffect(() => {
     const el = log.current;
@@ -62,9 +67,11 @@ export function AgentDrawer({ item, onHistory }: AgentDrawerProps) {
         )}
         {!state.loaded && <p class="muted">Loading…</p>}
         {state.loaded && list.length === 0 && !problem && (
-          <p class="agent-empty muted">Ask for a change to this document. The agent reads it, edits the text or data, and you can undo each edit.</p>
+          <p class="agent-empty muted">{app
+            ? "Ask for a change to this app. The agent edits its files, the app reloads, and you can undo each edit."
+            : "Ask for a change to this document. The agent reads it, edits the text or data, and you can undo each edit."}</p>
         )}
-        {list.map((r) => <RowView key={r.key} row={r} item={item} onHistory={onHistory} />)}
+        {list.map((r) => <RowView key={r.key} row={r} item={item} onHistory={onHistory} onFilesChanged={onFilesChanged} />)}
         {busy && !state.text && (
           <p class="agent-working" role="status"><span class="agent-pulse" aria-hidden="true" />{state.live.retry ? "Retrying…" : "Working…"}</p>
         )}
@@ -102,7 +109,33 @@ function useConversation(item: string) {
   return conversation(item);
 }
 
-function RowView({ row, item, onHistory }: { row: Row; item: string; onHistory: () => void }) {
+/** Calls `changed` when a file edit shows up after the conversation first loaded (not for those already in it). */
+function useFileChanges(loaded: boolean, list: Row[], changed: () => void): void {
+  const seen = useRef<Set<string> | null>(null);
+  const keys = list.flatMap((r) => (r.kind === "tool" && r.file ? [r.key] : []));
+  useEffect(() => {
+    if (!loaded) return;
+    if (!seen.current) {
+      seen.current = new Set(keys);
+      return;
+    }
+    const fresh = keys.filter((k) => !seen.current!.has(k));
+    if (fresh.length === 0) return;
+    for (const k of fresh) seen.current.add(k);
+    changed();
+  }, [loaded, keys.join(" ")]);
+}
+
+const TOOL_ICONS: Record<string, IconName> = {
+  read_item: "eye",
+  read_file: "eye",
+  ui_guide: "eye",
+  list_files: "files",
+  update_data: "sliders",
+  delete_file: "trash",
+};
+
+function RowView({ row, item, onHistory, onFilesChanged }: { row: Row; item: string; onHistory: () => void; onFilesChanged: () => void }) {
   switch (row.kind) {
     case "user":
       return <div class={`agent-user${row.queued || row.pending ? " is-waiting" : ""}`}>{row.text}{row.queued && <small>Queued</small>}</div>;
@@ -114,10 +147,15 @@ function RowView({ row, item, onHistory }: { row: Row; item: string; onHistory: 
       return (
         <div class={`agent-tool is-${row.status}`}>
           <div class="agent-tool-head">
-            <Icon name={row.name === "read_item" ? "eye" : row.name === "update_data" ? "sliders" : "pencil"} size={14} />
+            <Icon name={TOOL_ICONS[row.name] ?? "pencil"} size={14} />
             <span>{row.label}</span>
+            {row.file && !row.file.deleted && (
+              <span class="agent-lines" aria-label={`${row.file.added} lines added, ${row.file.removed} removed`}>
+                <ins>+{row.file.added}</ins> <del>−{row.file.removed}</del>
+              </span>
+            )}
             {row.status === "running" && <span class="agent-pulse" aria-hidden="true" />}
-            <UndoButton item={item} call={row.key} undo={undoOf(row)} onHistory={onHistory} />
+            <UndoButton item={item} call={row.key} undo={undoOf(row)} onHistory={onHistory} onDone={row.file ? onFilesChanged : undefined} />
           </div>
           {row.error && <p class="agent-tool-error">{row.error}</p>}
           {row.diff && row.status !== "error" && <DiffView diff={row.diff} />}
@@ -140,7 +178,7 @@ function DiffView({ diff }: { diff: Diff }) {
 
 type UndoState = "idle" | "working" | "done" | "changed";
 
-function UndoButton({ item, call, undo, onHistory }: { item: string; call: string; undo: AgentUndo | null; onHistory: () => void }) {
+function UndoButton({ item, call, undo, onHistory, onDone }: { item: string; call: string; undo: AgentUndo | null; onHistory: () => void; onDone?: (() => void) | undefined }) {
   const [s, setS] = useState<UndoState>(() => (wasUndone(item, call) ? "done" : "idle"));
   if (!undo) return null;
   if (s === "done") return <span class="agent-undone">Undone</span>;
@@ -157,7 +195,10 @@ function UndoButton({ item, call, undo, onHistory }: { item: string; call: strin
         setS("working");
         try {
           const r = await undoEdit(item, undo);
-          if (r === "done") markUndone(item, call);
+          if (r === "done") {
+            markUndone(item, call);
+            onDone?.();
+          }
           setS(r);
         } catch (e) {
           setS("idle");
