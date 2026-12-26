@@ -76,11 +76,15 @@ export function parseAgentLiveMessage(raw: string | ArrayBuffer): AgentLiveClien
 }
 
 /**
- * What an edit tool (edit_body, update_data) reports in its result's `details`: the revision it
- * made, and, when it could work one out, how to take the edit back without touching anything
- * else (the drawer's Undo).
+ * What an edit tool (edit_body, update_data, and the file tools) reports in its result's `details`:
+ * the revision it made (or, for a file, which file and how many lines it added and removed), and,
+ * when it could work one out, how to take the edit back without touching anything else (the
+ * drawer's Undo).
  */
-export type AgentEditDetails = { itemId: string; textRev?: number; dataRev?: number; undo?: AgentUndo };
+export type AgentEditDetails = { itemId: string; textRev?: number; dataRev?: number; file?: AgentFileChange; undo?: AgentUndo };
+
+/** A file the agent wrote or deleted: its path, and lines added and removed (whole lines, after trimming what's common). */
+export type AgentFileChange = { path: string; added: number; removed: number; created?: true; deleted?: true };
 
 export type AgentUndo =
   /**
@@ -93,7 +97,14 @@ export type AgentUndo =
    * The value at `path` right before and right after the edit (absent: no value there). Undo
    * puts `before` back only while the value is still `after`.
    */
-  | { kind: "data"; path: string; before?: { value: Json }; after?: { value: Json } };
+  | { kind: "data"; path: string; before?: { value: Json }; after?: { value: Json } }
+  /**
+   * A file the agent wrote or deleted. `etag`: the file's R2 etag as the agent left it (absent: it
+   * deleted the file); `before`: its text before (absent: there was no such file). Undo writes
+   * `before` back (or deletes the file) only while the file is still at `etag` (still absent),
+   * with If-Match (If-None-Match: *) on the file API.
+   */
+  | { kind: "file"; path: string; etag?: string; before?: { text: string } };
 
 /** `text` with the edit `u` describes taken back, or null when that edit isn't there as it was any more. */
 export function applyTextUndo(text: string, u: Extract<AgentUndo, { kind: "text" }>): string | null {

@@ -299,13 +299,17 @@ export interface ItemDORpc {
   listFiles(caller: Caller): Promise<RpcResult<FileEntry[]>>;
   /**
    * member, write. Pre-flight before the Worker streams bytes to R2: checks the
-   * item is live and that `size` (when known) fits LIMITS.fileBytes / itemBytes.
+   * item is live and that `size` (when known) fits LIMITS.fileBytes / itemBytes. With `ifMatch`, also
+   * that the manifest has the file at that R2 etag (null: that it has no such file), else conflict.
    */
-  checkFileUpload(caller: Caller, input: { path: string; size: number | null }): Promise<RpcResult<{ ok: true }>>;
+  checkFileUpload(caller: Caller, input: { path: string; size: number | null; ifMatch?: string | null }): Promise<RpcResult<{ ok: true }>>;
   /** member, write. Records a file the Worker has written to R2 at filesKey(id, path). */
   putFile(caller: Caller, entry: FileEntry): Promise<RpcResult<FilesSummary>>;
-  /** member, write. Removes it from the manifest; the Worker then deletes the R2 object. */
-  deleteFile(caller: Caller, path: string): Promise<RpcResult<FilesSummary>>;
+  /**
+   * member, write. Removes it from the manifest; the Worker then deletes the R2 object. With
+   * `ifMatch`, only while the manifest has it at that R2 etag, else conflict.
+   */
+  deleteFile(caller: Caller, path: string, opts?: { ifMatch?: string }): Promise<RpcResult<FilesSummary>>;
 
   /**
    * WebSocket upgrades (`_ws`, `_yjs`) and the artifact facade (`_meta`, `_data`,
