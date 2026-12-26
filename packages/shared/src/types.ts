@@ -42,6 +42,8 @@ export type ItemMeta = {
   title: string;
   icon?: DocumentIcon;
   tags: string[];
+  /** The item this one was forked from (POST /api/items/:id/fork), if any. It may be gone or out of reach since. */
+  forkedFrom?: string;
 
   // Access
   /** Default "none". */

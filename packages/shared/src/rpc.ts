@@ -158,8 +158,16 @@ export type CreateItemInput = {
   /** Already validated (isValidSlug) and claimed in IndexDO (claimSlug). */
   slug: string | null;
   tags: string[];
+  icon?: DocumentIcon;
   body?: string;
   data?: Json;
+  /**
+   * The manifest of files already in R2 under this item's prefix (a fork copies
+   * them before the item exists). ItemDO checks them against the file limits.
+   */
+  files?: FileEntry[];
+  /** The item this is a fork of. */
+  forkedFrom?: string;
   linkAccess: LinkAccess;
   /**
    * Ownership and org access (PLAN-AUTH §1.3), resolved by the Worker (defaults,
