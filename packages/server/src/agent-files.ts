@@ -65,6 +65,10 @@ async function readText(env: Env, itemId: string, entry: FileEntry): Promise<{ t
   }
 }
 
+/** A text file's text (undefined over the cap: it can be replaced or deleted, but without Undo) and etag, before a write. */
+const textBefore = (env: Env, itemId: string, entry: FileEntry): Promise<{ text: string | undefined; etag: string }> =>
+  entry.size > MAX_AGENT_FILE_BYTES ? Promise.resolve({ text: undefined, etag: entry.etag }) : readText(env, itemId, entry);
+
 /** Writes `text` to `path` only while it is still as read (`etag`; null: still absent), and reports it with its Undo. */
 async function write(env: Env, item: ItemDORpc, caller: Caller, itemId: string, path: string, text: string, was: { text: string | null | undefined; etag: string | null; contentType: string }): Promise<Result> {
   const bytes = encoder.encode(text);
@@ -130,8 +134,7 @@ export function fileTools(env: Env) {
           return write(env, item, caller, itemId, path, args.content, { text: null, etag: null, contentType });
         }
         if (!isTextType(entry.contentType)) return fail(binary(entry));
-        // Over the cap it can still be replaced, but without Undo: its text before is never read.
-        const was = entry.size > MAX_AGENT_FILE_BYTES ? { text: undefined, etag: entry.etag } : await readText(env, itemId, entry);
+        const was = await textBefore(env, itemId, entry);
         return write(env, item, caller, itemId, path, args.content, { ...was, contentType: entry.contentType });
       }),
   });
@@ -165,7 +168,7 @@ export function fileTools(env: Env) {
         const entry = await entryOf(item, caller, path);
         if (!entry) return fail(new GunkError("not_found", `no file ${path}`));
         if (!isTextType(entry.contentType)) return fail(binary(entry));
-        const was = entry.size > MAX_AGENT_FILE_BYTES ? { text: undefined, etag: entry.etag } : await readText(env, itemId, entry);
+        const was = await textBefore(env, itemId, entry);
         const r = await item.deleteFile(caller, path, { ifMatch: was.etag });
         if (!r.ok) return fail(r.error.code === "conflict" ? new GunkError("conflict", `${path} changed meanwhile: read it again`) : r.error);
         await env.FILES.delete(filesKey(itemId, path));

@@ -244,9 +244,13 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   pi-durable documents (never `ctx.storage` directly: pi-durable owns that
   SQLite); `agent-tools.ts` `read_item`, `edit_body`, `update_data` on the
   conversation's item only, with a Grant rebuilt from IndexDO per call and the
-  run's per-prompt scope; `agent-model.ts` Anthropic through pi-ai (import its
-  subpaths, never the root, which crashes under esbuild); `agent-keys.ts` the
-  key resolver (IndexDO's key, else `agent_no_key`); `agent-api.ts` and
+  run's per-prompt scope (`agent-call.ts`); `agent-files.ts` the file tools
+  (`list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`,
+  `ui_guide`) and the system prompt's lines about an app: text files only
+  (`agent-file-text.ts`), at most 1 MB, every write conditional on the R2 etag
+  it read (ItemDO's `ifMatch`), changing them needs what a file upload needs;
+  `agent-model.ts` Anthropic through pi-ai (import its subpaths, never the
+  root, which crashes under esbuild); `agent-keys.ts` the key resolver (IndexDO's key, else `agent_no_key`); `agent-api.ts` and
   `agent-keys-api.ts` the `/api/agent/*` and `/api/settings/agent` routes.
 - **Keys** (PLAN-AGENT §1): IndexDO stores them, sealed with AES-GCM under a
   key HKDF-derived from `AGENT_KEY_SECRET` (`agent-secrets.ts`); the org key
@@ -283,8 +287,10 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   says `active !== null`.
 - **Undo** (`agent-undo.ts`): edit results carry `details.undo`, the reverse of
   that one edit (a text span with its neighbours, or a data path's value before
-  and after). The drawer applies it only while the edit is still there
-  (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`, data
+  and after; for a file, its text before, up to 256 KB, and the etag the agent
+  left, applied with `If-Match` or `If-None-Match: *` on the file API, since
+  files aren't in History). The drawer applies it only while the edit is still
+  there (`web/src/agent/undo.ts`: text checked and `PUT` with `If-Match`, data
   checked against the whole data and written under its ETag; text spans carry
   at least eight characters of context; an undo done is remembered per tab in
   sessionStorage); History's restore would put back everything since, and

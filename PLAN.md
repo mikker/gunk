@@ -295,8 +295,8 @@ POST   /api/items/:idOrSlug/open       { role?: "read"|"write", ttl? } -> { url 
 GET    /api/items/:idOrSlug/history    -> [{ id, createdAt, actor, textRev, dataRev, preview }]
 POST   /api/items/:idOrSlug/restore    { historyId }
 
-PUT    /api/items/:idOrSlug/files/*path   raw body, streamed to R2
-DELETE /api/items/:idOrSlug/files/*path
+PUT    /api/items/:idOrSlug/files/*path   raw body, streamed to R2; If-Match: "<etag>" or If-None-Match: * -> 409 unless so
+DELETE /api/items/:idOrSlug/files/*path   If-Match: "<etag>" -> 409 unless so
 
 GET|PUT|PATCH|POST|DELETE /api/items/:idOrSlug/data[/*ptr]   same semantics as the artifact facade (§5.2)
 GET|PUT|POST              /api/items/:idOrSlug/text[/patch]
