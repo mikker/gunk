@@ -300,7 +300,7 @@ type EntryProps = {
   onDeleted: () => void;
 };
 
-const MENU = ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.open", "item.delete"];
+const MENU = ["item.details", "item.pin", "item.copyViewLink", "item.copyEditLink", "item.fork", "item.open", "item.delete"];
 
 /** What a tile and a row share: the item as actions see it, and how it opens. */
 function useEntry({ item, me, onChange, onDeleted }: EntryProps) {

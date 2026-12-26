@@ -190,6 +190,8 @@ export const Api = {
   /** `ttl` like "30d"; the server caps it (an hour if left out). */
   open: (id: string, role: CapabilityRole = "write", ttl?: string) =>
     api<OpenResponse>(`${item(id)}/open`, { method: "POST", json: ttl ? { role, ttl } : { role } }),
+  /** A private copy of the item, owned by the caller. */
+  fork: (id: string) => api<ShareResponse>(`${item(id)}/fork`, { method: "POST", json: {} }),
   history: (id: string) => api<HistoryEntry[]>(`${item(id)}/history`),
   restore: (id: string, historyId: string) =>
     api<{ textRev: number; dataRev: number }>(`${item(id)}/restore`, { method: "POST", json: { historyId } }),

@@ -479,6 +479,8 @@ a.crumb:hover { background: var(--hover); color: var(--text); }
 .doc-title:focus, .doc-title:focus-visible { outline: none; }
 .doc-title::placeholder { color: var(--muted); }
 .doc-stamp { margin: 6px 0 28px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.forked-from a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.forked-from a:hover { color: var(--text); text-decoration-color: currentColor; }
 .editor { transition: background-color 0.15s; border-radius: var(--radius-lg); }
 /* Files dragged over the editor; the drop cursor marks where they'll go. */
 .editor.drop-target { background: color-mix(in srgb, var(--accent-fill) 10%, transparent); }

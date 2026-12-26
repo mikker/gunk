@@ -196,6 +196,23 @@ export const itemActions = [
     },
   }),
   defineAction({
+    id: "item.fork",
+    title: "Fork",
+    icon: "fork",
+    group: "item",
+    keywords: ["copy", "duplicate", "clone", "remix"],
+    when: has,
+    run: async (ctx) => {
+      try {
+        const { item: fork } = await Api.fork(item(ctx).id);
+        navigate(`/items/${fork.id}`);
+        toast("Forked");
+      } catch (e) {
+        toastError(e);
+      }
+    },
+  }),
+  defineAction({
     id: "item.delete",
     title: "Delete",
     icon: "trash",

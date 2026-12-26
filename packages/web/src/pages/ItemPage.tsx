@@ -26,6 +26,7 @@ import { DataPanel } from "../item/DataPanel";
 import { DetailsPanel } from "../item/DetailsPanel";
 import { Editor } from "../item/Editor";
 import { FilesDrawer } from "../item/FilesDrawer";
+import { ForkedFrom } from "../item/ForkedFrom";
 import { HistoryDrawer } from "../item/HistoryDrawer";
 import { Peers } from "../item/Peers";
 import { Preview } from "../item/Preview";
@@ -312,6 +313,11 @@ export function ItemPage({ id }: { id: string }) {
         {snap && meta && access && (
           <div class="bar-actions">
             {!write && <span class="badge read-only">View only</span>}
+            {!write && (
+              <Button variant="ghost" icon="fork" class="fork-button" title="Fork: make your own copy" onClick={() => run("item.fork")}>
+                Fork
+              </Button>
+            )}
             {editMeta && (
               <Popover
                 open={pop === "details"}
@@ -388,7 +394,10 @@ export function ItemPage({ id }: { id: string }) {
             ) : (
               <div class="doc-title muted">…</div>
             )}
-            <p class="doc-stamp">{meta ? docStamp(meta, Date.now(), me?.uid ?? null) : "\u00a0"}</p>
+            <p class="doc-stamp">
+              {meta ? docStamp(meta, Date.now(), me?.uid ?? null) : "\u00a0"}
+              {meta?.forkedFrom && <ForkedFrom id={meta.forkedFrom} />}
+            </p>
             {session && snap ? (
               <Editor
                 key={write ? "w" : "r"}
