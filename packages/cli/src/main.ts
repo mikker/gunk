@@ -5,7 +5,7 @@ import { type FlagSpec, parseArgs, UsageError } from "./args";
 import { ApiError } from "./client";
 import { append, del, merge, set } from "./commands/data";
 import { history, restore } from "./commands/history";
-import { backlinks, get, links, ls, newItem, pin, rm, templates } from "./commands/items";
+import { backlinks, fork, get, links, ls, newItem, pin, rm, templates } from "./commands/items";
 import { invite } from "./commands/invite";
 import { kit } from "./commands/kit";
 import { login } from "./commands/login";
@@ -26,6 +26,7 @@ import { SKILL } from "./skill";
 export const COMMANDS: Command[] = [
   login,
   newItem,
+  fork,
   templates,
   kit,
   push,

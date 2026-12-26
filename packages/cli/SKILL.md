@@ -199,6 +199,10 @@ that. Use a TTL for scratch and throwaway shares; pin what the user wants to kee
 
 ## Moving items
 
+`gunk fork <item>` makes your own copy of an item you can read (body, data, files, tags), titled "<title> (fork)"
+(`--title` to change it), to change without touching the original. **A fork is private** whatever the original's
+sharing; `--read`/`--write`, `--team` and `--org-access` work as on `new`. Its meta's `forkedFrom` names the original.
+
 `gunk export <item> out.tar` writes `meta.json`, `body.md`, `data.json`, `files/…`; `gunk import out.tar` creates
 a new item from it. **An import is private** (link access `none`) unless you pass `--read`/`--write`, or
 `--keep-sharing` to restore the export's link access (with new links: the old ones never carry over).

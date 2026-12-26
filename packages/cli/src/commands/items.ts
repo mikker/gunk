@@ -59,6 +59,40 @@ export const newItem: Command = {
   },
 };
 
+export const fork: Command = {
+  name: "fork",
+  usage: "<item> [--title t] [--tag t]... [--ttl 30d|--pin] [--read|--write] [--team <team>] [--team-access …] [--org-access …]",
+  summary: "Make your own copy of an item (its body, data and files) to change freely",
+  help:
+    'The fork is titled "<title> (fork)" unless --title, keeps the tags unless --tag, and starts private (only you) whatever\n' +
+    "the original's sharing: --read/--write share it by link, --team files it in a team (members get --team-access,\n" +
+    "default write), --org-access opens it to the org. History and comments stay with the original.",
+  flags: {
+    ...ACCESS_FLAGS,
+    title: { type: "string" },
+    tag: { type: "strings" },
+    ttl: { type: "string" },
+    pin: { type: "boolean" },
+    read: { type: "boolean" },
+    write: { type: "boolean" },
+  },
+  args: [1, 1],
+  async run(ctx) {
+    const item = itemRef(ctx.args.positionals[0]!);
+    const input: Record<string, unknown> = { ...lifecycleInput(ctx) };
+    const title = str(ctx.args, "title");
+    if (title !== undefined) input.title = title;
+    const tags = strs(ctx.args, "tag");
+    if (tags.length) input.tags = tags;
+    const access = oneOf(ctx.args, ["read", "write"] as const);
+    if (access) input.linkAccess = access;
+    const client = await ctx.client();
+    Object.assign(input, await createAccessInput(ctx, client, { defaultTeam: false }));
+    const r = await client.json<ShareResponse>("POST", itemPath(item, "/fork"), { json: input });
+    ctx.result(r, () => [`Forked ${item} as ${r.item.id}  ${r.item.title}${sharedWith(r.item)}`, ...urlLines(r)]);
+  },
+};
+
 export const templates: Command = {
   name: "templates",
   usage: "",

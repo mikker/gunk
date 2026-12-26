@@ -82,8 +82,11 @@ export async function resolveUser(client: Client, ref: string): Promise<Person> 
 // ---------------------------------------------------------------------------
 // Access inputs
 
-/** POST /api/items fields from --team (or the default team), --team-access, --org-access and --private. */
-export async function createAccessInput(ctx: Ctx, client: Client): Promise<Record<string, unknown>> {
+/**
+ * POST /api/items fields from --team (or the default team, unless `defaultTeam`
+ * is false), --team-access, --org-access and --private.
+ */
+export async function createAccessInput(ctx: Ctx, client: Client, opts: { defaultTeam?: boolean } = {}): Promise<Record<string, unknown>> {
   const priv = bool(ctx.args, "private");
   const teamFlag = str(ctx.args, "team");
   const teamAccess = memberAccess(str(ctx.args, "team-access"), "--team-access");
@@ -92,7 +95,7 @@ export async function createAccessInput(ctx: Ctx, client: Client): Promise<Recor
     if (teamFlag !== undefined || teamAccess || orgAccess) throw new UsageError("--private can't go with --team, --team-access or --org-access");
     return { teamAccess: "none", orgAccess: "none" };
   }
-  const teamRef = teamFlag ?? (await ctx.server()).defaultTeam;
+  const teamRef = teamFlag ?? (opts.defaultTeam === false ? null : (await ctx.server()).defaultTeam);
   if (teamAccess && !teamRef) throw new UsageError("--team-access needs --team (or a default team: `gunk config team <slug>`)");
   const out: Record<string, unknown> = {};
   if (teamRef) {

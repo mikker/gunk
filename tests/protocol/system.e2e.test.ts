@@ -436,6 +436,29 @@ describe("CLI", () => {
     // The root serves it with the home-screen tags added in front (it has no <head>).
     expect(await (await fetch(root)).text()).toEndWith("><h1>trip</h1>");
   });
+
+  test("fork copies body, data and files into a private item that changes apart", async () => {
+    const created = await api.create({ title: "Original", body: "keep me", data: { n: 1 }, tags: ["e2e"], linkAccess: "read" });
+    const id = created.item.id;
+    const bytes = new Uint8Array(256).map((_, i) => 255 - i);
+    await api.putFile(id, "index.html", "<h1>orig</h1>", "text/html");
+    await api.putFile(id, "bin/bytes.bin", bytes, "application/octet-stream");
+
+    const r = await gunk("fork", id, "--title", "Mine");
+    const copy: string = r.item.id;
+    expect(r.item).toMatchObject({ title: "Mine", forkedFrom: id, tags: ["e2e"], linkAccess: "none", hasIndexHtml: true, fileCount: 2 });
+    expect(r.viewUrl).toBeNull();
+    const b = await api.json("GET", `/api/items/${copy}`);
+    expect([b.body, b.data]).toEqual(["keep me", { n: 1 }]);
+    const root = await api.open(copy, "read");
+    expect(new Uint8Array(await (await fetch(root + "bin/bytes.bin")).arrayBuffer())).toEqual(bytes);
+
+    await api.putFile(copy, "index.html", "<h1>mine</h1>", "text/html");
+    await api.json("PUT", `/api/items/${copy}/data/n`, 2);
+    const a = await api.json("GET", `/api/items/${id}`);
+    expect(a.data).toEqual({ n: 1 });
+    expect(await (await fetch((await api.open(id, "read")) + "index.html")).text()).toBe("<h1>orig</h1>");
+  });
 });
 
 describe("an expired private link", () => {
