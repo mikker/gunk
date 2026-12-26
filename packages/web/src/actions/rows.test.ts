@@ -13,7 +13,7 @@ const me = (admin = false): Me => ({
 const noop = () => {};
 const ui: ItemPageUi = {
   files: 2, drawer: null, side: false, view: null, root: null,
-  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop, agent: false, ask: noop,
+  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop, agent: false, ask: noop, comments: 0, comment: () => false,
 };
 const subject = (over: Partial<ItemSubject> = {}): ItemSubject => ({
   id: "it_1", title: "Plan", pinned: false, expiresAt: null, linkAccess: "none", hasIndexHtml: false,

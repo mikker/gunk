@@ -15,12 +15,14 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { resizeEdit } from "./embedResize";
 import { yCollab, yUndoManagerKeymap } from "y-codemirror.next";
 import * as Y from "yjs";
-import type { FileEntry } from "@gunk/shared";
+import type { Attribution, FileEntry } from "@gunk/shared";
 import { liveMarkdown, liveTheme } from "./liveMarkdown";
 import "./editor.css";
 import { formatting, FormatTools, type Tools } from "./FormatTools";
 import { listReturn } from "./listReturn";
 import { remoteCursors } from "./cursors";
+import { commentMarks } from "./comments/marks";
+import { SelectionComment, selectionWatch, type TextRange } from "./comments/Composer";
 import type { ItemSession } from "./session";
 import { mediaUploads, type UploadProgress } from "./uploads";
 
@@ -117,9 +119,11 @@ const multilineTyping = EditorView.domEventHandlers({
 
 const mode = new Compartment();
 
-export function Editor({ session, files, readOnly = false, onUploaded, onProgress, onFocusReady }: {
+export function Editor({ session, files, readOnly = false, commentAs = null, onUploaded, onProgress, onFocusReady }: {
   session: ItemSession;
   files: readonly FileEntry[];
+  /** Who comments from here; null when the reader can't comment. */
+  commentAs?: Attribution | null;
   /** View only: the caller may not write the body. Fixed for the editor's life (remount to change it). */
   readOnly?: boolean;
   onUploaded: () => void;
@@ -143,6 +147,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
   const picking = useRef(false);
   picking.current = enabled && !source && !readOnly;
   const editor = useRef<EditorView | null>(null);
+  const [view, setView] = useState<EditorView | null>(null);
+  const [selection, setSelection] = useState<TextRange | null>(null);
   const host = useRef<HTMLDivElement>(null);
   // The view lives as long as the session; these change under it.
   const latest = useRef({ files, onUploaded, onProgress });
@@ -219,6 +225,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
           }),
           yCollab(session.text, null, { undoManager: undo }),
           remoteCursors(session.text, provider.awareness),
+          commentMarks(session.comments),
+          selectionWatch(setSelection),
           uploads.extension,
           EditorView.contentAttributes.of({ "aria-label": "Body", spellcheck: "true" }),
         ],
@@ -227,6 +235,8 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
     view.contentDOM.addEventListener("keydown", trackEnter, true);
     view.contentDOM.addEventListener("keyup", trackEnter, true);
     editor.current = view;
+    setView(view);
+    session.comments.onReveal = ({ from }) => view.dispatch({ effects: EditorView.scrollIntoView(from, { y: "center" }) });
     session.toggleTask = (from, checked, snapshot) => {
       if (!writable() || view.compositionStarted || from < 0 || from + 3 > view.state.doc.length) return false;
       if (snapshot !== undefined && snapshot !== view.state.sliceDoc()) return false;
@@ -273,7 +283,10 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       controller.close();
       clearTimeout(timer.current);
       session.toggleTask = undefined;
+      session.comments.onReveal = null;
       editor.current = null;
+      setView(null);
+      setSelection(null);
       detach();
       view.contentDOM.removeEventListener("keydown", trackEnter, true);
       view.contentDOM.removeEventListener("keyup", trackEnter, true);
@@ -317,6 +330,7 @@ export function Editor({ session, files, readOnly = false, onUploaded, onProgres
       </div>}
     </aside>}
     {tools && !source && <FormatTools tools={tools} links={picking.current} picking={!!draft} />}
+    {view && commentAs && <SelectionComment view={view} store={session.comments} sel={selection} by={commentAs} />}
     {enabled && <Backlinks key={session.id} id={session.id} />}
     {draft && picking.current && <Picker draft={draft} keys={keys} id={session.id} close={() => picker.current?.close()} />}
     {target && enabled && !source && <ReferencePreview key={target.id} target={target} preview={preview} />}

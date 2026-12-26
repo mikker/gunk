@@ -10,11 +10,12 @@ export function parseKeys(keys: string): Chord {
   return { mod: parts.includes("mod"), shift: parts.includes("shift"), alt: parts.includes("alt"), key };
 }
 
-type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
+// With Option, a Mac types another character (⌥M is "µ"): a letter chord with alt matches by its key code.
+type KeyLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"> & { code?: string };
 
 export function matchesKeys(chord: Chord, e: KeyLike): boolean {
   return (e.metaKey || e.ctrlKey) === chord.mod && e.shiftKey === chord.shift && e.altKey === chord.alt &&
-    e.key.toLowerCase() === chord.key;
+    (e.key.toLowerCase() === chord.key || (chord.alt && e.code === `Key${chord.key.toUpperCase()}`));
 }
 
 /** "⌘K" on a Mac, "Ctrl+K" elsewhere. */

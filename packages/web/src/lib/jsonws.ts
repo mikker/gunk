@@ -25,6 +25,7 @@ export class JsonSocket {
   private closed = false;
   private presence: Record<string, Json> = {};
   private listeners = new Set<() => void>();
+  private frameListeners = new Set<(msg: ServerMessage) => void>();
 
   constructor(
     private readonly url: () => Promise<string>,
@@ -40,6 +41,12 @@ export class JsonSocket {
   subscribe(f: () => void): () => void {
     this.listeners.add(f);
     return () => void this.listeners.delete(f);
+  }
+
+  /** Every frame from the server, as it arrives (for what this class doesn't keep itself). */
+  onFrame(f: (msg: ServerMessage) => void): () => void {
+    this.frameListeners.add(f);
+    return () => void this.frameListeners.delete(f);
   }
 
   private emit(): void {
@@ -74,6 +81,7 @@ export class JsonSocket {
     if (this.timer) clearTimeout(this.timer);
     this.ws?.close(1000);
     this.listeners.clear();
+    this.frameListeners.clear();
   }
 
   private send(msg: unknown): void {
@@ -141,6 +149,7 @@ export class JsonSocket {
   }
 
   private handle(msg: ServerMessage): void {
+    for (const f of this.frameListeners) f(msg);
     switch (msg.type) {
       case "hello":
         this.data = { data: msg.data, dataRev: msg.dataRev, tooLarge: msg.tooLarge?.data === true };
@@ -176,6 +185,7 @@ export class JsonSocket {
         this.peers = msg.peers;
         break;
       case "text_delta":
+      case "comment":
         return;
     }
     this.emit();

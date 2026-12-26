@@ -14,7 +14,7 @@ import { getMe, type Me } from "../lib/me";
 import { currentPath, type Match, matchPath } from "../lib/router";
 
 export type ItemView = "Document" | "App" | "Split";
-export type ItemDrawer = "files" | "history" | "agent";
+export type ItemDrawer = "files" | "history" | "comments" | "agent";
 export type Lifecycle = "all" | "pinned" | "expiring";
 
 /** What the item page's bar does; only there. */
@@ -27,6 +27,10 @@ export type ItemPageUi = {
   /** The app's capability root, once it has one. */
   root: string | null;
   setDrawer(d: ItemDrawer | null): void;
+  /** Open comment threads, for the Comments button. */
+  comments: number;
+  /** Opens the composer on the body's selection; false when nothing is selected (or the reader can't comment). */
+  comment(): boolean;
   /** The agent is on for this user (a model key is set): its drawer and ⌘K Ask are offered. */
   agent: boolean;
   /** Sends `text` to this item's agent conversation and opens its drawer. */

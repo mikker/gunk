@@ -28,6 +28,7 @@ import { Editor } from "../item/Editor";
 import { FilesDrawer } from "../item/FilesDrawer";
 import { ForkedFrom } from "../item/ForkedFrom";
 import { HistoryDrawer } from "../item/HistoryDrawer";
+import { CommentsDrawer, useOpenThreads } from "../item/comments/CommentsDrawer";
 import { Peers } from "../item/Peers";
 import { Preview } from "../item/Preview";
 import { type BodyStatus, ItemSession } from "../item/session";
@@ -42,7 +43,7 @@ import { Missing } from "./Missing";
 type Pane = "preview" | "data";
 type Drawer = ItemDrawer | null;
 type Pop = "share" | "details" | "install" | null;
-const DRAWER_TITLES: Record<ItemDrawer, string> = { files: "Files", history: "History", agent: "Agent" };
+const DRAWER_TITLES: Record<ItemDrawer, string> = { files: "Files", history: "History", comments: "Comments", agent: "Agent" };
 type Snap = { meta: OwnerItemMeta; access: ResolvedAccess; files: FileEntry[] };
 
 // Any file can be an app dependency. The manifest comes in path order;
@@ -221,6 +222,14 @@ export function ItemPage({ id }: { id: string }) {
   const agentOn = useAgentOn(me?.uid ?? undefined, meta && !missing ? meta.id : undefined);
   const write = access?.write ?? false;
   const editMeta = access ? canEditMeta(access) : false;
+  // Signed-in members comment with any role (comments.ts); a team token has no uid.
+  const commentAs = access?.member && me?.uid ? { actor: `user:${me.uid}`, name: me.name, harness: "web" } : null;
+  const openThreads = useOpenThreads(session?.comments ?? null);
+  useEffect(() => {
+    if (!session) return;
+    session.comments.onOpen = () => setDrawer("comments");
+    return () => void (session.comments.onOpen = null);
+  }, [session]);
 
   const entry = meta?.hasIndexHtml && files.find((file) => file.path === "index.html");
   const appReady = entry && root;
@@ -235,6 +244,8 @@ export function ItemPage({ id }: { id: string }) {
     view: appReady ? mode : null,
     root,
     setDrawer,
+    comments: openThreads,
+    comment: () => !!commentAs && (session?.comments.compose?.() ?? false),
     setSide,
     setView,
     open: (panel) => setPop(panel),
@@ -284,6 +295,7 @@ export function ItemPage({ id }: { id: string }) {
   const secondary = [
     { id: "item.files", icon: "files" as const, label: files.length ? `Files (${files.length})` : "Files", active: drawer === "files" },
     { id: "item.history", icon: "history" as const, label: "History", active: drawer === "history" },
+    { id: "item.comments", icon: "comment" as const, label: openThreads ? `Comments (${openThreads})` : "Comments", active: drawer === "comments" },
     ...(agentOn ? [{ id: "item.agent", icon: "sparkle" as const, label: "Agent", active: drawer === "agent" }] : []),
     { id: "item.preview", icon: "panel" as const, label: showSide ? "Hide preview" : "Show preview", active: showSide },
   ];
@@ -355,9 +367,9 @@ export function ItemPage({ id }: { id: string }) {
             </Popover>
             {secondary.map(({ id: actionId, icon, label, active }) => (
               <Button key={icon} variant="ghost" icon={icon} class="bar-secondary"
-                onClick={() => run(actionId)} title={icon === "files" ? "Files" : icon === "sparkle" ? `Agent (${formatKeys("mod+j", isMac)})` : label}
+                onClick={() => run(actionId)} title={icon === "files" ? "Files" : icon === "comment" ? "Comments" : icon === "sparkle" ? `Agent (${formatKeys("mod+j", isMac)})` : label}
                 aria-label={icon === "panel" ? "Preview" : label} aria-pressed={active}>
-                {icon === "files" && files.length ? String(files.length) : null}
+                {icon === "files" && files.length ? String(files.length) : icon === "comment" && openThreads ? String(openThreads) : null}
               </Button>
             ))}
             <Menu label="More actions" triggerClass="bar-overflow" items={actionMenuItems(secondary.map((x) => x.id), { item: subject })} />
@@ -404,6 +416,7 @@ export function ItemPage({ id }: { id: string }) {
                 session={session}
                 files={files}
                 readOnly={!write}
+                commentAs={commentAs}
                 onUploaded={reload}
                 onProgress={setUploading}
                 onFocusReady={(focus) => {
@@ -453,6 +466,8 @@ export function ItemPage({ id }: { id: string }) {
               <FilesDrawer id={id} files={files} root={root} canEdit={editMeta} onChanged={reload} />
             ) : drawer === "history" ? (
               <HistoryDrawer id={id} canRestore={editMeta} />
+            ) : drawer === "comments" ? (
+              session && <CommentsDrawer store={session.comments} by={commentAs} me={me?.uid ?? null} resolveAny={write} />
             ) : meta ? (
               <AgentDrawerLazy item={meta.id} app={meta.hasIndexHtml} onHistory={() => setDrawer("history")} onFilesChanged={reload} />
             ) : null}

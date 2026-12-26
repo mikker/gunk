@@ -20,6 +20,13 @@ describe("keys", () => {
     expect(matchesKeys(k, key("k", { ctrlKey: true, altKey: true }))).toBe(false);
   });
 
+  test("an alt chord matches by key code, as ⌥ changes the character on a Mac", () => {
+    const m = parseKeys("mod+alt+m");
+    expect(matchesKeys(m, { ...key("µ", { metaKey: true, altKey: true }), code: "KeyM" })).toBe(true);
+    expect(matchesKeys(m, { ...key("m", { ctrlKey: true, altKey: true }), code: "KeyM" })).toBe(true);
+    expect(matchesKeys(m, { ...key("µ", { metaKey: true }), code: "KeyM" })).toBe(false);
+  });
+
   test("formats per platform", () => {
     expect(formatKeys("mod+k", true)).toBe("⌘K");
     expect(formatKeys("mod+k", false)).toBe("Ctrl+K");

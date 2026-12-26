@@ -1,0 +1,44 @@
+/* Comments: the highlight on commented text (also read inside the editor's
+   shadow root, where custom properties still arrive), the selection button and
+   composer, and the list in the drawer. */
+
+:root {
+  --comment-mark: light-dark(rgb(245 190 30 / 24%), rgb(245 190 30 / 24%));
+  --comment-mark-active: light-dark(rgb(245 190 30 / 50%), rgb(245 190 30 / 45%));
+}
+
+.popover.comment-chip { width: auto; padding: 2px; border-radius: calc(var(--radius) + 2px); }
+.comment-chip button { gap: 6px; }
+.popover.comment-composer { width: 320px; }
+.comment-composer textarea, .comment-thread textarea { width: 100%; resize: vertical; min-height: 64px; font: inherit; }
+.comment-actions { justify-content: flex-end; gap: 4px; }
+
+.comment-threads { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.comment-thread { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: var(--radius-lg); }
+.comment-thread:hover, .comment-thread:focus-within { background: var(--sunk); }
+.comment-thread.is-active { background: var(--hover); }
+.comment-thread.is-pending .comment-head small { opacity: 0.6; }
+.comment-thread > .comment-actions { margin-top: -4px; }
+.comment-thread > small { font-size: 12px; }
+
+.comment-quote {
+  display: block; height: auto; padding: 0; border: 0; background: none; box-shadow: none;
+  text-align: left; font: inherit; color: var(--muted); cursor: pointer;
+}
+.comment-quote span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 13px; line-height: 18px;
+}
+.comment-quote span::before { content: "“"; }
+.comment-quote span::after { content: "”"; }
+.comment-quote:hover:not(:disabled) { color: var(--text); }
+.comment-quote:disabled { cursor: default; text-decoration: line-through; }
+
+.comment-head { display: flex; align-items: baseline; gap: 6px; }
+.comment-head strong { font-weight: 500; }
+.comment-head small { font-size: 12px; }
+.comment-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.comments-resolved { margin-top: 16px; }
+.comments-resolved summary { padding: 4px 10px; color: var(--muted); cursor: pointer; }
+.comments-resolved .comment-thread { opacity: 0.75; }

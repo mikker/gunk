@@ -124,7 +124,7 @@ test("phone toolbar keeps six peers and app actions in view", async ({ page, con
     if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png` });
     await page.getByRole("button", { name: "More actions" }).click();
     // And the agent's while it's on for you (agent-keys.spec.ts may set a key meanwhile).
-    await expect(page.getByRole("menuitem").filter({ hasNotText: /^Agent$/ })).toHaveText(["Files (1)", "History", "Show preview"]);
+    await expect(page.getByRole("menuitem").filter({ hasNotText: /^Agent$/ })).toHaveText(["Files (1)", "History", "Comments", "Show preview"]);
     if (shots) await page.screenshot({ path: `${shots}/toolbar-menu-${width}.png` });
     await page.keyboard.press("Escape");
   }

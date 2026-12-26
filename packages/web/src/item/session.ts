@@ -15,6 +15,8 @@ import { JsonSocket } from "../lib/jsonws";
 import { guardUnsaved } from "../lib/unsaved";
 import type { ToggleTask } from "./liveMarkdown";
 import { trackPending } from "./pending";
+import { commentSender } from "./comments/api";
+import { CommentStore } from "./comments/store";
 
 /** y-websocket's messageQueryAwareness (3), as a one-byte frame. */
 const QUERY_AWARENESS = new Uint8Array([3]);
@@ -24,6 +26,8 @@ export type BodyStatus = "connecting" | "connected" | "disconnected";
 export class ItemSession {
   readonly doc = new Y.Doc();
   readonly text = this.doc.getText("body");
+  /** Comment threads on the body, live over the JSON socket. */
+  readonly comments: CommentStore;
   /** Installed by the mounted editor so Preview shares its undo history. */
   toggleTask?: ToggleTask;
   provider: WebsocketProvider | null = null;
@@ -38,6 +42,7 @@ export class ItemSession {
 
   constructor(readonly id: string, readonly cap = new Capability(id)) {
     this.cap.onGone(() => this.markGone());
+    this.comments = new CommentStore(this.text, ...commentSender(id));
   }
 
   /** Called once, when the item turns out to be gone. */
@@ -95,13 +100,17 @@ export class ItemSession {
     this.cleanups.push(pending.stop, guardUnsaved(() => !this.stopped && pending.pending()));
 
     this.json = new JsonSocket(
-      async () => (await this.cap.ensure(), this.cap.wsUrl("_ws?subscribe=data,presence")),
+      async () => (await this.cap.ensure(), this.cap.wsUrl("_ws?subscribe=data,presence,comments")),
       (attempts, code) => {
         if (isGoneClose(code)) return this.markGone();
         void this.cap.onSocketClose(code, attempts)?.catch(() => {});
       },
     );
     this.json.setPresence({ name: me.name, color: me.color, via: "web" });
+    this.cleanups.push(
+      this.json.onFrame((m) => this.comments.receive(m)),
+      guardUnsaved(() => !this.stopped && this.comments.pending()),
+    );
   }
 
   private stopSockets(): void {
@@ -109,6 +118,7 @@ export class ItemSession {
     this.cleanups = [];
     this.provider?.destroy();
     this.json?.close();
+    this.comments.stop();
     this.cap.close();
   }
 

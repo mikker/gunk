@@ -128,6 +128,27 @@ export const itemActions = [
     run: (ctx) => page(ctx).setDrawer(page(ctx).drawer === "history" ? null : "history"),
   }),
   defineAction({
+    id: "item.comments",
+    title: (ctx) => (ctx.item?.page?.comments ? `Comments (${ctx.item.page.comments})` : "Comments"),
+    icon: "comment",
+    group: "item",
+    keywords: ["discuss", "review", "notes", "threads"],
+    when: onPage,
+    run: (ctx) => page(ctx).setDrawer(page(ctx).drawer === "comments" ? null : "comments"),
+  }),
+  defineAction({
+    id: "item.comment",
+    title: "Comment on selection",
+    icon: "comment",
+    group: "item",
+    keys: "mod+alt+m",
+    quiet: true,
+    when: onPage,
+    run: (ctx) => {
+      if (!page(ctx).comment()) toast("Select some text to comment on.");
+    },
+  }),
+  defineAction({
     id: "item.agent",
     title: "Agent",
     icon: "sparkle",

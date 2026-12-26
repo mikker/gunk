@@ -31,6 +31,8 @@ const paths: Record<string, JSX.Element> = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  comment: <path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4z" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7" />,
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />,
   hourglass: <path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" />,
   lock: (
