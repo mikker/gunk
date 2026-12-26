@@ -187,7 +187,7 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return withPrivateCache(
         c.request.method === "PUT"
           ? await putFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller, maxBytes: c.limits.fileBytes })
-          : await deleteFile({ bucket: c.env.FILES, item, id, path: route.path, caller }),
+          : await deleteFile({ request: c.request, bucket: c.env.FILES, item, id, path: route.path, caller }),
       );
     case "item.data":
       return proxy(c, id, caller, { kind: "data", pointer: route.pointer });

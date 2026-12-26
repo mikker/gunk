@@ -8,8 +8,10 @@ import {
   errorResponse,
   type FileEntry,
   filesKey,
+  type FilesSummary,
   type ItemDORpc,
   rpcErrorResponse,
+  type RpcResult,
 } from "@gunk/shared";
 
 // ---------------------------------------------------------------------------
@@ -35,10 +37,27 @@ export function limitStream(max: number): TransformStream<Uint8Array, Uint8Array
 // Upload
 
 /**
+ * The file precondition of a request: `If-Match: "<etag>"` (the file is at that R2 etag, as its
+ * GET's ETag says), `If-None-Match: *` (there's no such file; PUT only), or none (undefined).
+ * "invalid" for anything else: a list, a weak ETag, `If-Match: *`.
+ */
+export function filePrecondition(request: Request): string | null | undefined | "invalid" {
+  const match = request.headers.get("If-Match");
+  const none = request.headers.get("If-None-Match");
+  if (match !== null && none !== null) return "invalid";
+  if (none !== null) return none.trim() === "*" ? null : "invalid";
+  if (match === null) return undefined;
+  const m = /^"([^"]+)"$/.exec(match.trim());
+  return m ? m[1]! : "invalid";
+}
+
+const badPrecondition = () => errorResponse("bad_request", 'use If-Match: "<etag>" or If-None-Match: *');
+
+/**
  * PUT /api/items/:id/files/*path. Needs Content-Length (R2 needs a known length
  * to stream; every CLI and browser upload sends one). Order: size check, ItemDO
- * pre-flight (live, item quota), stream to R2 through the limit, record in the
- * manifest.
+ * pre-flight (live, item quota, the precondition), stream to R2 through the limit,
+ * record in the manifest.
  */
 export async function putFile(opts: {
   request: Request;
@@ -56,8 +75,10 @@ export async function putFile(opts: {
   const size = parseContentLength(request.headers.get("Content-Length"));
   if (size === null) return errorResponse("bad_request", "Content-Length is required");
   if (size > max) return errorResponse("too_large", `file is larger than ${max} bytes`, { details: { limit: max } });
+  const ifMatch = filePrecondition(request);
+  if (ifMatch === "invalid") return badPrecondition();
 
-  const pre = await item.checkFileUpload(caller, { path, size });
+  const pre = await item.checkFileUpload(caller, { path, size, ...(ifMatch !== undefined ? { ifMatch } : {}) });
   if (!pre.ok) return rpcErrorResponse(pre.error);
 
   // The extension wins: fetch() labels any string body text/plain, which would
@@ -81,7 +102,46 @@ export async function putFile(opts: {
     return errorResponse("bad_request", "upload failed: body did not match Content-Length");
   }
   if (!object) return errorResponse("internal", "R2 refused the write");
+  const r = await record(bucket, item, key, caller, path, object, contentType);
+  return r.ok ? Response.json(r.value) : rpcErrorResponse(r.error);
+}
 
+/**
+ * Writes `bytes` as the file at `path`, as PUT does (the pre-flight, R2, the manifest), for a
+ * caller inside the Worker (the agent's file tools). `ifMatch` as in checkFileUpload. The
+ * content type is the extension's, else `contentType`.
+ */
+export async function writeFile(opts: {
+  bucket: R2Bucket;
+  item: Pick<ItemDORpc, "checkFileUpload" | "putFile" | "deleteFile">;
+  id: string;
+  path: string;
+  caller: Caller;
+  bytes: Uint8Array;
+  contentType: string;
+  ifMatch?: string | null;
+}): Promise<RpcResult<{ file: FileEntry; summary: FilesSummary }>> {
+  const { bucket, item, path, caller, bytes } = opts;
+  const pre = await item.checkFileUpload(caller, { path, size: bytes.byteLength, ...(opts.ifMatch !== undefined ? { ifMatch: opts.ifMatch } : {}) });
+  if (!pre.ok) return pre;
+  const guessed = contentTypeFor(path);
+  const contentType = guessed !== "application/octet-stream" ? guessed : opts.contentType;
+  const key = filesKey(opts.id, path);
+  const object = await bucket.put(key, bytes, { httpMetadata: { contentType } });
+  if (!object) return { ok: false, error: { code: "internal", message: "R2 refused the write" } };
+  return record(bucket, item, key, caller, path, object, contentType);
+}
+
+/** Records the object R2 just took at `key` in the manifest; when ItemDO refuses, removes it (below). */
+async function record(
+  bucket: R2Bucket,
+  item: Pick<ItemDORpc, "putFile" | "deleteFile">,
+  key: string,
+  caller: Caller,
+  path: string,
+  object: R2Object,
+  contentType: string,
+): Promise<RpcResult<{ file: FileEntry; summary: FilesSummary }>> {
   const entry: FileEntry = {
     path,
     contentType,
@@ -90,32 +150,36 @@ export async function putFile(opts: {
     updatedAt: object.uploaded.toISOString(),
   };
   const res = await item.putFile(caller, entry);
-  if (!res.ok) {
-    // ItemDO refused the new bytes after R2 took them (the item was deleted, or a
-    // concurrent upload used up the quota). R2 has already replaced any previous
-    // version at this key, so neither old nor new can stay: drop the manifest row
-    // (if there was one) and the bytes, so the manifest never names bytes it didn't record.
-    const hadRow = (await item.deleteFile(caller, path).catch(() => null))?.ok === true;
-    await bucket.delete(key).catch(() => {});
-    if (!hadRow) return rpcErrorResponse(res.error);
-    return rpcErrorResponse({
+  if (res.ok) return { ok: true, value: { file: entry, summary: res.value } };
+  // ItemDO refused the new bytes after R2 took them (the item was deleted, or a
+  // concurrent upload used up the quota). R2 has already replaced any previous
+  // version at this key, so neither old nor new can stay: drop the manifest row
+  // (if there was one) and the bytes, so the manifest never names bytes it didn't record.
+  const hadRow = (await item.deleteFile(caller, path).catch(() => null))?.ok === true;
+  await bucket.delete(key).catch(() => {});
+  if (!hadRow) return { ok: false, error: res.error };
+  return {
+    ok: false,
+    error: {
       ...res.error,
       message: `${res.error.message}; the upload had already replaced the previous version, so the file was removed`,
       details: { ...res.error.details, removed: path },
-    });
-  }
-  return Response.json({ file: entry, summary: res.value });
+    },
+  };
 }
 
-/** DELETE /api/items/:id/files/*path: manifest first, then the bytes. */
+/** DELETE /api/items/:id/files/*path: manifest first (with If-Match, only at that etag), then the bytes. */
 export async function deleteFile(opts: {
+  request: Request;
   bucket: R2Bucket;
   item: Pick<ItemDORpc, "deleteFile">;
   id: string;
   path: string;
   caller: Caller;
 }): Promise<Response> {
-  const res = await opts.item.deleteFile(opts.caller, opts.path);
+  const ifMatch = filePrecondition(opts.request);
+  if (ifMatch === "invalid" || ifMatch === null) return badPrecondition();
+  const res = await opts.item.deleteFile(opts.caller, opts.path, ifMatch !== undefined ? { ifMatch } : {});
   if (!res.ok) return rpcErrorResponse(res.error);
   await opts.bucket.delete(filesKey(opts.id, opts.path));
   return Response.json({ deleted: opts.path, summary: res.value });

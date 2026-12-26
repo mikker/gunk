@@ -586,6 +586,15 @@ export class Item {
     return ok({ ok: true });
   }
 
+  /** Whether the manifest has `path` at R2 etag `ifMatch` (null: has no such file); conflict when not. */
+  checkFileMatch(path: string, ifMatch: string | null): RpcResult<{ ok: true }> {
+    const row = store.getFileRow(this.sql, path);
+    if (ifMatch === null ? row !== null : row?.etag !== ifMatch) {
+      return err("conflict", ifMatch === null ? "the file exists" : "the file changed or is gone", { path });
+    }
+    return ok({ ok: true });
+  }
+
   putFile(by: Attribution, entry: FileEntry): RpcResult<FilesSummary> {
     const fits = this.checkFileSize(entry.path, entry.size);
     if (!fits.ok) return fits;

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type Caller, LIMITS, MAX_FILE_PATH_BYTES, normalizeFilePath, type FileEntry, type FilesSummary, filesKey, type RpcResult } from "@gunk/shared";
-import { limitStream, parseContentLength, parseRange, putFile, TooLargeError } from "./files";
+import { filePrecondition, limitStream, parseContentLength, parseRange, putFile, TooLargeError } from "./files";
 
 test("parseRange", () => {
   expect(parseRange(null, 100)).toBeNull();
@@ -23,6 +23,16 @@ test("parseContentLength", () => {
   expect(parseContentLength(null)).toBeNull();
   expect(parseContentLength("-1")).toBeNull();
   expect(parseContentLength("1e3")).toBeNull();
+});
+
+test("filePrecondition", () => {
+  const req = (h: Record<string, string>) => new Request("https://x/", { headers: h });
+  expect(filePrecondition(req({}))).toBeUndefined();
+  expect(filePrecondition(req({ "If-Match": '"abc"' }))).toBe("abc");
+  expect(filePrecondition(req({ "If-None-Match": "*" }))).toBeNull();
+  for (const h of [{ "If-Match": "*" }, { "If-Match": 'W/"abc"' }, { "If-Match": '"a", "b"' }, { "If-None-Match": '"abc"' }, { "If-Match": '"a"', "If-None-Match": "*" }]) {
+    expect(filePrecondition(req(h))).toBe("invalid");
+  }
 });
 
 async function drain(s: ReadableStream<Uint8Array>): Promise<number> {

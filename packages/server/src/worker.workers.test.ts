@@ -260,6 +260,27 @@ describe("files", () => {
     expect(await (await call(`${cap}/`)).text()).toContain("fallback");
     expect(await env.FILES.head(`items/${item.id}/files/index.html`)).toBeNull();
   });
+
+  it("writes and deletes a file only while it is as If-Match or If-None-Match says", async () => {
+    const { item } = await createItem();
+    const url = `/api/items/${item.id}/files/app.js`;
+    const etagOf = async (r: Response) => ((await r.json()) as { file: { etag: string } }).file.etag;
+    // If-None-Match: * creates, once.
+    const first = await putFile(item.id, "app.js", "one", { "If-None-Match": "*" });
+    expect(first.status).toBe(200);
+    const one = await etagOf(first);
+    expect((await putFile(item.id, "app.js", "two", { "If-None-Match": "*" })).status).toBe(409);
+    // If-Match: only at that etag.
+    expect((await putFile(item.id, "app.js", "two", { "If-Match": '"nope"' })).status).toBe(409);
+    const second = await putFile(item.id, "app.js", "two", { "If-Match": `"${one}"` });
+    expect(second.status).toBe(200);
+    const two = await etagOf(second);
+    expect((await call(url, { method: "DELETE", headers: { ...admin, "If-Match": `"${one}"` } })).status).toBe(409);
+    expect((await putFile(item.id, "app.js", "x", { "If-Match": "*" })).status).toBe(400);
+    expect((await call(url, { method: "DELETE", headers: { ...admin, "If-None-Match": "*" } })).status).toBe(400);
+    expect((await call(url, { method: "DELETE", headers: { ...admin, "If-Match": `"${two}"` } })).status).toBe(200);
+    expect((await putFile(item.id, "app.js", "three", { "If-Match": `"${two}"` })).status).toBe(409);
+  });
 });
 
 describe("API tokens", () => {

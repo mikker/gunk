@@ -395,10 +395,14 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return ok(this.item.files());
   }
 
-  async checkFileUpload(caller: Caller, input: { path: string; size: number | null }): Promise<RpcResult<{ ok: true }>> {
+  async checkFileUpload(caller: Caller, input: { path: string; size: number | null; ifMatch?: string | null }): Promise<RpcResult<{ ok: true }>> {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
+    if (input.ifMatch !== undefined) {
+      const m = this.item.checkFileMatch(input.path, input.ifMatch);
+      if (!m.ok) return m;
+    }
     return input.size === null ? ok({ ok: true }) : this.item.checkFileSize(input.path, input.size);
   }
 
@@ -411,10 +415,14 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
     return r;
   }
 
-  async deleteFile(caller: Caller, path: string): Promise<RpcResult<FilesSummary>> {
+  async deleteFile(caller: Caller, path: string, opts: { ifMatch?: string } = {}): Promise<RpcResult<FilesSummary>> {
     await this.warm(caller.grant);
     const c = this.check(caller.grant, MEMBER_WRITE);
     if (!c.ok) return c;
+    if (opts.ifMatch !== undefined) {
+      const m = this.item.checkFileMatch(path, opts.ifMatch);
+      if (!m.ok) return m;
+    }
     const r = this.item.deleteFile(this.by(caller), path);
     if (r.ok) await this.pushIndexNow();
     return r;
