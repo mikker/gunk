@@ -3,6 +3,7 @@
 
 import { type FlagSpec, parseArgs, UsageError } from "./args";
 import { ApiError } from "./client";
+import { comments } from "./commands/comments";
 import { append, del, merge, set } from "./commands/data";
 import { history, restore } from "./commands/history";
 import { backlinks, fork, get, links, ls, newItem, pin, rm, templates } from "./commands/items";
@@ -40,6 +41,7 @@ export const COMMANDS: Command[] = [
   del,
   text,
   watch,
+  comments,
   share,
   open,
   pin,

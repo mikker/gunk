@@ -44,7 +44,7 @@ test("describeDelta", () => {
 test("every PLAN §7 command exists, and help works", async () => {
   const names = COMMANDS.map((c) => c.name).sort();
   expect(names).toEqual(
-    ["login", "new", "fork", "push", "ls", "get", "links", "backlinks", "set", "merge", "append", "del", "text", "watch", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update", "templates", "kit", "whoami", "teams", "invite", "tokens", "config"].sort(),
+    ["login", "new", "fork", "push", "ls", "get", "links", "backlinks", "set", "merge", "append", "del", "text", "watch", "comments", "share", "open", "pin", "history", "restore", "export", "import", "rm", "update", "templates", "kit", "whoami", "teams", "invite", "tokens", "config"].sort(),
   );
   let out = "";
   let err = "";

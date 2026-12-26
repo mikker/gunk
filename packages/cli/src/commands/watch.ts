@@ -128,6 +128,12 @@ export function describe(m: ServerMessage): string {
       return `text ${m.textRev} ${describeDelta(m.delta)}  (${m.actor})`;
     case "presence":
       return `peers: ${m.peers.map(describePeer).join(", ") || "none"}`;
+    case "comment": {
+      const t = m.thread;
+      const last = t.comments[t.comments.length - 1];
+      const what = t.resolved ? "resolved" : t.comments.length === 1 ? "new" : "reply";
+      return `comment ${t.id} ${what} on ${clip(JSON.stringify(t.quote), 60)}${last && !t.resolved ? `: ${clip(last.text)}` : ""}  (${(t.resolved?.by ?? last?.by)?.actor ?? "?"})`;
+    }
     case "ack":
       return `ack ${m.id}`;
     case "error":

@@ -114,6 +114,20 @@ gunk text <item> --set file.md                             # whole-body replace,
 text isn't found exactly once it fails (409): re-read and include more context. `--set` replaces the whole body only if
 nobody wrote since the revision it read (or `--if-rev`); on 409 it refuses, so use `--replace` rather than clobber.
 
+## Comments
+
+People comment on words in a body. Read them, answer, and resolve what you've dealt with:
+
+```sh
+gunk comments <item>                                  # open threads (--all: resolved too; --json for ids and ranges)
+gunk comments <item> add "Needs a source" --quote "exact words from the body"
+gunk comments <item> reply <thread> "Added one."
+gunk comments <item> resolve <thread>                 # reopen <thread> undoes it
+```
+
+`--quote` anchors to its first occurrence, so copy it exactly and make it unique. You can resolve threads you started;
+others' need edit access.
+
 ## References
 
 Use these Markdown references in a body:
