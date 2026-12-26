@@ -96,7 +96,7 @@ describe("/api", () => {
     expect(api("HEAD", `/api/items/${id}`)).toEqual({ name: "item.get", item: id });
     expect(api("PATCH", `/api/items/${id}`)).toEqual({ name: "item.patch", item: id });
     expect(api("DELETE", `/api/items/${id}`)).toEqual({ name: "item.delete", item: id });
-    for (const n of ["share", "open", "restore"] as const) expect(api("POST", `/api/items/x/${n}`)).toEqual({ name: `item.${n}`, item: "x" });
+    for (const n of ["share", "open", "restore", "fork"] as const) expect(api("POST", `/api/items/x/${n}`)).toEqual({ name: `item.${n}`, item: "x" });
     expect(api("GET", "/api/items/x/history")).toEqual({ name: "item.history", item: "x" });
   });
   test("data pointers", () => {

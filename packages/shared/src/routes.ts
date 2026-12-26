@@ -57,6 +57,7 @@ export type ApiRoute =
   | { name: "item.links"; item: string } // GET /api/items/:item/links
   | { name: "item.history"; item: string } // GET /api/items/:item/history
   | { name: "item.restore"; item: string } // POST /api/items/:item/restore
+  | { name: "item.fork"; item: string } // POST /api/items/:item/fork    a copy owned by the caller
   | { name: "item.file"; item: string; path: string } // PUT|DELETE /api/items/:item/files/*path (normalized)
   | { name: "item.data"; item: string; pointer: string } // GET|PUT|PATCH|POST|DELETE /api/items/:item/data[/*ptr]
   | { name: "item.text"; item: string } // GET|PUT /api/items/:item/text
@@ -115,6 +116,7 @@ export const API_METHODS: Record<ApiRouteName, readonly HttpMethod[]> = {
   "item.links": ["GET"],
   "item.history": ["GET"],
   "item.restore": ["POST"],
+  "item.fork": ["POST"],
   "item.file": ["PUT", "DELETE"],
   "item.data": ["GET", "PUT", "PATCH", "POST", "DELETE"],
   "item.text": ["GET", "PUT"],
@@ -406,6 +408,7 @@ function matchApi(m: string, seg: string[]): Route {
     case "links":
     case "history":
     case "restore":
+    case "fork":
       return rest.length === 0 ? withMethods(m, { name: `item.${c}`, item }) : { kind: "not_found" };
     case "text":
       if (rest.length === 0) return withMethods(m, { name: "item.text", item });
