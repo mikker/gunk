@@ -98,6 +98,11 @@ describe("/api", () => {
     expect(api("DELETE", `/api/items/${id}`)).toEqual({ name: "item.delete", item: id });
     for (const n of ["share", "open", "restore", "fork"] as const) expect(api("POST", `/api/items/x/${n}`)).toEqual({ name: `item.${n}`, item: "x" });
     expect(api("GET", "/api/items/x/history")).toEqual({ name: "item.history", item: "x" });
+    expect(api("GET", "/api/items/x/comments")).toEqual({ name: "item.comments", item: "x" });
+    expect(api("POST", "/api/items/x/comments")).toEqual({ name: "item.comments", item: "x" });
+    expect(api("PATCH", "/api/items/x/comments/t1")).toEqual({ name: "item.comment", item: "x", thread: "t1" });
+    expect(matchRoute("DELETE", "/api/items/x/comments/t1")).toEqual({ kind: "method_not_allowed", allow: ["PATCH"] });
+    expect(matchRoute("GET", "/api/items/x/comments/t1/more")).toEqual({ kind: "not_found" });
   });
   test("data pointers", () => {
     expect(api("GET", "/api/items/x/data")).toEqual({ name: "item.data", item: "x", pointer: "" });

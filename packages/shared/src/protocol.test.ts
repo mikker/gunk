@@ -42,4 +42,5 @@ test("parseSubscribe", () => {
   expect(parseSubscribe("text,data")).toEqual(["data", "text"]);
   expect(parseSubscribe("presence,bogus")).toEqual(["presence"]);
   expect(parseSubscribe("")).toEqual([]);
+  expect(parseSubscribe("comments,data")).toEqual(["data", "comments"]);
 });

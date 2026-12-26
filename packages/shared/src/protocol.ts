@@ -1,17 +1,21 @@
 // The JSON WebSocket protocol at `<root>/_ws?subscribe=data,text,presence` (PLAN §5.3).
 // FROZEN: changing it needs the Lead's sign-off.
 
+import type { CommentThread } from "./comments";
 import { isJson, type Json } from "./json";
 import type { Role } from "./types";
 
-export type Subscription = "data" | "text" | "presence";
+export type Subscription = "data" | "text" | "presence" | "comments";
+/** What an absent `subscribe` means. */
 export const ALL_SUBSCRIPTIONS: readonly Subscription[] = ["data", "text", "presence"];
+/** Only when named: `comments` (threads in hello, then `comment` frames). */
+export const OPT_IN_SUBSCRIPTIONS: readonly Subscription[] = ["comments"];
 
-/** Parses `?subscribe=data,text`. Absent means everything; unknown names are ignored. */
+/** Parses `?subscribe=data,text`. Absent means ALL_SUBSCRIPTIONS; unknown names are ignored. */
 export function parseSubscribe(param: string | null): Subscription[] {
   if (param === null) return [...ALL_SUBSCRIPTIONS];
   const want = new Set(param.split(",").map((s) => s.trim()));
-  return ALL_SUBSCRIPTIONS.filter((s) => want.has(s));
+  return [...ALL_SUBSCRIPTIONS, ...OPT_IN_SUBSCRIPTIONS].filter((s) => want.has(s));
 }
 
 /** A connected peer, as shown in `hello` and `presence`. */
@@ -55,6 +59,8 @@ export type HelloMessage = {
   /** Set when data or text exceeded LIMITS.helloInlineBytes; fetch it over HTTP instead. */
   tooLarge?: { data?: true; text?: true };
   peers: Peer[];
+  /** With the `comments` subscription: every thread, resolved ones included. */
+  comments?: CommentThread[];
 };
 
 export type AckMessage = { type: "ack"; id: string; dataRev?: number; textRev?: number; index?: number };
@@ -71,11 +77,14 @@ export type TextDeltaMessage = { type: "text_delta"; textRev: number; delta: Tex
 
 export type PresenceMessage = { type: "presence"; peers: Peer[] };
 
+/** A thread was made or changed (a reply, a resolve, an edit): its whole new state, to `comments` subscribers. */
+export type CommentMessage = { type: "comment"; thread: CommentThread };
+
 export type ProtocolErrorCode = "read_only" | "conflict" | "bad_request" | "too_large" | "rate_limited";
 
 export type ErrorMessage = { type: "error"; id?: string; code: ProtocolErrorCode; message: string };
 
-export type ServerMessage = HelloMessage | AckMessage | OpBroadcast | TextDeltaMessage | PresenceMessage | ErrorMessage;
+export type ServerMessage = HelloMessage | AckMessage | OpBroadcast | TextDeltaMessage | PresenceMessage | CommentMessage | ErrorMessage;
 
 // ---------------------------------------------------------------------------
 // Close codes

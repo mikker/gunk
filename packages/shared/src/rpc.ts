@@ -9,6 +9,7 @@
 // RpcResult instead of throwing: errors thrown across RPC lose their class and
 // details. Throw only for bugs (they surface as 500).
 
+import type { CommentChange, CommentThread, NewComment } from "./comments";
 import type { UserRule } from "./access";
 import type { ErrorCode } from "./errors";
 import type { DataOp, Json } from "./json";
@@ -137,6 +138,8 @@ export type Caller = {
  * | writeData, putText, patchText, facade and socket writes    | write            |
  * | patchMeta, checkFileUpload, putFile, deleteFile, restore   | member and write |
  * | share, delete                                              | owner and write  |
+ * | listComments                                               | any role         |
+ * | addComment, updateComment (resolving another's: write)     | member, not ro   |
  * | openCapability("read") / ("write")                         | any role / write |
  */
 export type ResolvedAccess = {
@@ -318,6 +321,21 @@ export interface ItemDORpc {
    * `ifMatch`, only while the manifest has it at that R2 etag, else conflict.
    */
   deleteFile(caller: Caller, path: string, opts?: { ifMatch?: string }): Promise<RpcResult<FilesSummary>>;
+
+  /** Any role. Every thread, resolved ones included, oldest first, each with its range now. */
+  listComments(caller: Caller): Promise<RpcResult<CommentThread[]>>;
+  /**
+   * member, not a read-only token (any role). Opens a thread; broadcast to
+   * `comments` subscribers in the same turn (D2). A retry with the same `id`
+   * by the same actor returns the thread; another actor's is conflict, as is
+   * a `quote` not in the body.
+   */
+  addComment(caller: Caller, input: NewComment): Promise<RpcResult<CommentThread>>;
+  /**
+   * member, not a read-only token. reply: any role; resolve: the thread's
+   * author, or write; edit: the comment's author. Broadcast like addComment.
+   */
+  updateComment(caller: Caller, thread: string, change: CommentChange): Promise<RpcResult<CommentThread>>;
 
   /**
    * WebSocket upgrades (`_ws`, `_yjs`) and the artifact facade (`_meta`, `_data`,

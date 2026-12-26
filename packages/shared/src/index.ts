@@ -17,6 +17,7 @@ export * from "./json";
 export * from "./ttl";
 export * from "./limits";
 export * from "./http";
+export * from "./comments";
 export * from "./protocol";
 export * from "./rpc";
 export * from "./agent";
