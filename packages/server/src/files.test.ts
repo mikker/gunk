@@ -30,7 +30,7 @@ test("filePrecondition", () => {
   expect(filePrecondition(req({}))).toBeUndefined();
   expect(filePrecondition(req({ "If-Match": '"abc"' }))).toBe("abc");
   expect(filePrecondition(req({ "If-None-Match": "*" }))).toBeNull();
-  for (const h of [{ "If-Match": "*" }, { "If-Match": 'W/"abc"' }, { "If-Match": '"a", "b"' }, { "If-None-Match": '"abc"' }, { "If-Match": '"a"', "If-None-Match": "*" }]) {
+  for (const h of [{ "If-Match": "*" }, { "If-Match": 'W/"abc"' }, { "If-Match": '"a", "b"' }, { "If-None-Match": '"abc"' }, { "If-Match": '"a"', "If-None-Match": "*" }] as Record<string, string>[]) {
     expect(filePrecondition(req(h))).toBe("invalid");
   }
 });

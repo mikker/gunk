@@ -130,6 +130,89 @@ describe("the agent", () => {
     expect(errorsOf((await transcript(item.id, u.cookie)).entries)).toEqual([false, false, false, true, false]);
   });
 
+  it("changes an app's text files, each with its Undo, and refuses binaries", async () => {
+    const u = await newUser();
+    const item = await createItem(u.cookie, { title: "Counter" });
+    const put = (path: string, b: string | Uint8Array, headers: Record<string, string> = {}) =>
+      call(`/api/items/${item.id}/files/${path}`, { method: "PUT", headers: { ...u.cookie, ...headers }, body: b });
+    expect((await put("index.html", '<script src="app.js"></script>')).status).toBe(200);
+    expect((await put("app.js", "let n = 0;\nshow(n);\n")).status).toBe(200);
+    expect((await put("logo.png", new Uint8Array([137, 80, 78, 71]))).status).toBe(200);
+    await script(u.user.id, [
+      { tool: "list_files", args: {} },
+      { tool: "read_file", args: { path: "app.js" } },
+      { tool: "edit_file", args: { path: "app.js", oldText: "let n = 0;", newText: "let n = 10;\nlet step = 2;" } },
+      { tool: "write_file", args: { path: "style.css", content: "body { margin: 0 }\n" } },
+      { tool: "delete_file", args: { path: "index.html" } },
+      { tool: "read_file", args: { path: "logo.png" } },
+      { tool: "write_file", args: { path: "logo.png", content: "nope" } },
+      { tool: "write_file", args: { path: "_data/x.js", content: "nope" } },
+      { tool: "edit_file", args: { path: "app.js", oldText: "missing", newText: "x" } },
+      { tool: "ui_guide", args: {} },
+      { text: "Done." },
+    ]);
+    expect(await ask(u.user.id, item.id, "Count from ten", u.cookie)).toEqual({ status: "done" });
+
+    const files = async () => (await body<{ files: { path: string; etag: string }[] }>(await call(`/api/items/${item.id}`, { headers: u.cookie }))).files;
+    expect((await files()).map((f) => f.path)).toEqual(["app.js", "logo.png", "style.css"]);
+    expect(await (await env.FILES.get(`items/${item.id}/files/app.js`))!.text()).toBe("let n = 10;\nlet step = 2;\nshow(n);\n");
+    const t = await transcript(item.id, u.cookie);
+    const results = toolResults(t.entries);
+    expect(errorsOf(t.entries)).toEqual([false, false, false, false, false, true, true, true, true, false]);
+    expect(JSON.stringify(results[0]!.content)).toContain('\\"path\\":\\"logo.png\\"');
+    for (const i of [5, 6]) expect(JSON.stringify(results[i]!.content)).toContain("binary file");
+    expect(JSON.stringify(results[7]!.content)).toContain("reserved");
+    const etag = (p: string) => files().then((fs) => fs.find((f) => f.path === p)!.etag);
+    expect(results[2]!.details).toEqual({
+      itemId: item.id,
+      file: { path: "app.js", added: 2, removed: 1 },
+      undo: { kind: "file", path: "app.js", etag: await etag("app.js"), before: { text: "let n = 0;\nshow(n);\n" } },
+    });
+    expect(results[3]!.details).toEqual({ itemId: item.id, file: { path: "style.css", added: 1, removed: 0, created: true }, undo: { kind: "file", path: "style.css", etag: await etag("style.css") } });
+    expect(results[4]!.details).toEqual({ itemId: item.id, file: { path: "index.html", added: 0, removed: 1, deleted: true }, undo: { kind: "file", path: "index.html", before: { text: '<script src="app.js"></script>' } } });
+    // The kit's guide, as MCP's ui_guide hands it out.
+    const requests = await inAgent(u.user.id, (agent) => agent.requests);
+    expect(requests.at(-1)).toContain("Building a Gunk app");
+
+    // Each Undo, as the drawer applies it: conditional on the file as the agent left it.
+    const undo = results[2]!.details as { undo: { etag: string; before: { text: string } } };
+    expect((await put("app.js", undo.undo.before.text, { "If-Match": '"stale"' })).status).toBe(409);
+    expect((await put("app.js", undo.undo.before.text, { "If-Match": `"${undo.undo.etag}"` })).status).toBe(200);
+    expect(await (await env.FILES.get(`items/${item.id}/files/app.js`))!.text()).toBe("let n = 0;\nshow(n);\n");
+    expect((await put("index.html", '<script src="app.js"></script>', { "If-None-Match": "*" })).status).toBe(200);
+
+    // The item was an app at the prompt: the system prompt says so, with the SDK and the kit.
+    const owner = await newUser();
+    const app = await createItem(owner.cookie, { title: "App" });
+    await call(`/api/items/${app.id}/files/index.html`, { method: "PUT", headers: owner.cookie, body: "<p>hi</p>" });
+    await script(owner.user.id, [{ text: "hi" }]);
+    expect(await ask(owner.user.id, app.id, "Hi", owner.cookie)).toEqual({ status: "done" });
+    const system = (await inAgent(owner.user.id, (agent) => agent.requests))[0]!;
+    expect(system).toContain("the app titled");
+    expect(system).toContain("/_sdk.js");
+    expect(system).toContain("call ui_guide");
+  });
+
+  it("can't change the files of an item the user can only read", async () => {
+    const owner = await newUser();
+    const reader = await newUser();
+    const item = await createItem(owner.cookie, { orgAccess: "read" });
+    await call(`/api/items/${item.id}/files/app.js`, { method: "PUT", headers: owner.cookie, body: "ok();" });
+    await script(reader.user.id, [
+      { tool: "read_file", args: { path: "app.js" } },
+      { tool: "edit_file", args: { path: "app.js", oldText: "ok", newText: "pwned" } },
+      { tool: "write_file", args: { path: "evil.js", content: "x" } },
+      { tool: "delete_file", args: { path: "app.js" } },
+      { text: "I couldn't." },
+    ]);
+    expect(await ask(reader.user.id, item.id, "Change it", reader.cookie)).toEqual({ status: "done" });
+    const results = toolResults((await transcript(item.id, reader.cookie)).entries);
+    expect(results.map((e) => e.isError ?? false)).toEqual([false, true, true, true]);
+    for (const r of results.slice(1)) expect(JSON.stringify(r.content)).toContain("read_only");
+    expect(await (await env.FILES.get(`items/${item.id}/files/app.js`))!.text()).toBe("ok();");
+    expect(await env.FILES.head(`items/${item.id}/files/evil.js`)).toBeNull();
+  });
+
   it("keeps one conversation per item, and its tools touch only that item", async () => {
     const u = await newUser();
     const a = await createItem(u.cookie, { title: "A", body: "alpha" });

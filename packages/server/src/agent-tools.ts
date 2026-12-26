@@ -1,85 +1,28 @@
 // The agent's tools (PLAN-AGENT G3, G4): `read_item`, `edit_body` and
-// `update_data`, on the conversation's own item only. None takes an item ID:
+// `update_data`, and the file tools of agent-files.ts, on the conversation's own item only. None takes an item ID:
 // the item is the one the conversation belongs to (AgentItemDoc), so text in a
 // document can't point the agent at another one.
 //
 // Every call reaches ItemDO with the user's own Grant, rebuilt from IndexDO at
-// that call exactly as /api builds it for a request (principalFrom → grantOf),
+// that call exactly as /api builds it for a request (agent-call.ts onItem),
 // with the scope of the prompts the run answers (agent-state.ts runScope). The
 // agent can never do more than its user, and loses access the moment they do.
 // Writes are recorded as the user, with harness "agent", so they land in the
 // item's history like any other edit (G5).
 
-import { defineExtension, defineTool, LiveDoc, section, type ToolExecutionApi } from "@earendil-works/pi-durable";
+import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { obj, oneOf, opt, str, int, unknown } from "@earendil-works/pi-schema";
-import {
-  type AgentEditDetails,
-  type Caller,
-  type DataOp,
-  GunkError,
-  isJson,
-  type ItemDORpc,
-  type Json,
-  type RpcError,
-  type TokenScope,
-  userActor,
-} from "@gunk/shared";
+import { type AgentEditDetails, type DataOp, GunkError, isJson } from "@gunk/shared";
+import { fail, ok, onItem } from "./agent-call";
+import { appSection, fileTools } from "./agent-files";
 import { bodyWindow, dataView, MAX_READ_BODY_CHARS, MAX_READ_DATA_CHARS, READ_OUTPUT_BYTES } from "./agent-read";
-import { AgentItemDoc, AgentUserDoc, itemLine, runScope } from "./agent-state";
+import { AgentItemDoc, itemLine } from "./agent-state";
 import { bodyEditUndo, dataUndo } from "./agent-undo";
-import { indexStub, itemStub } from "./context";
 import type { Env } from "./env";
-import { grantOf, principalFrom } from "./principals";
-
-/** The harness name the agent's writes carry (Attribution.harness). */
-export const AGENT_HARNESS = "agent";
-
-/**
- * The Caller for one call as `uid` with `scope`, from IndexDO now. An admin's
- * agent acts as a plain member: "admin" is capped to "rw", so actsAsAdmin is false.
- * Throws unauthorized when the user is gone or disabled.
- */
-export async function callerFor(env: Env, uid: string, scope: TokenScope): Promise<Caller> {
-  const record = await indexStub(env).principal(uid);
-  if (!record) throw new GunkError("unauthorized", "the user is disabled or no longer exists");
-  const principal = principalFrom(record, scope === "admin" ? "rw" : scope, "session");
-  return { grant: grantOf(principal), by: { actor: userActor(uid), name: principal.name, harness: AGENT_HARNESS } };
-}
-
-type Text = { type: "text"; text: string };
-type Result = { output: Text[]; isError?: boolean; details?: Json };
-
-const ok = (value: Json, details?: Json): Result => ({
-  output: [{ type: "text", text: JSON.stringify(value) }],
-  ...(details !== undefined ? { details } : {}),
-});
-const fail = (e: RpcError | GunkError): Result => ({
-  output: [{ type: "text", text: JSON.stringify({ error: { code: e.code, message: e.message } }) }],
-  isError: true,
-});
 
 const context = BACKGROUND_CONTEXT;
 
-/**
- * Runs `fn` on the conversation's item with the run's Caller. Every Gunk
- * failure is an error result for the model, never a throw.
- */
-async function onItem(env: Env, api: ToolExecutionApi, fn: (item: ItemDORpc, caller: Caller, itemId: string) => Promise<Result>): Promise<Result> {
-  try {
-    const [user, item, live] = await Promise.all([
-      api.snapshot(AgentUserDoc, context),
-      api.snapshot(AgentItemDoc, api.conversationId, context),
-      api.snapshot(LiveDoc, api.conversationId, context),
-    ]);
-    if (!user?.uid || !item?.itemId) return fail(new GunkError("not_found", "this conversation has no item"));
-    const caller = await callerFor(env, user.uid, runScope(live, item.scopes));
-    return await fn(itemStub(env, item.itemId), caller, item.itemId);
-  } catch (e) {
-    if (e instanceof GunkError) return fail(e);
-    throw e;
-  }
-}
 
 /** The tools and the system prompt, bound to the Worker's env. */
 export function itemTools(env: Env) {
@@ -159,7 +102,7 @@ export function itemTools(env: Env) {
 
   return defineExtension({
     name: "gunk",
-    tools: [readItem, editBody, updateData],
+    tools: [readItem, editBody, updateData, ...fileTools(env)],
     sections: [
       section(
         "preamble",
@@ -174,6 +117,7 @@ export function itemTools(env: Env) {
         if (!s?.itemId) return undefined;
         return itemLine(s);
       }),
+      appSection,
     ],
   });
 }

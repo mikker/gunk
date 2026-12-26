@@ -60,7 +60,8 @@ import { firstMessage, flatten, nextMessage, redactsErrors, runFailure, type Sen
 import { anthropicModels, modelFor } from "./agent-model";
 import { openWithBackoff } from "./agent-open";
 import { AgentItemDoc, AgentUserDoc, type ItemKind, recordScope } from "./agent-state";
-import { callerFor, itemTools } from "./agent-tools";
+import { callerFor } from "./agent-call";
+import { itemTools } from "./agent-tools";
 import { itemStub } from "./context";
 import type { Env } from "./env";
 
