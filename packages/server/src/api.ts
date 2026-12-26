@@ -17,6 +17,8 @@
 //   POST   /api/items/:item/open     { url, expiresAt, role }   (ro tokens: role "read" only)
 //   GET    /api/items/:item/history  HistoryEntry[]
 //   POST   /api/items/:item/restore  { textRev, dataRev }
+//   POST   /api/items/:item/fork     201 like POST /api/items (fork.ts)
+//          { title?, tags?, slug?, linkAccess?, pinned?, ttl?, team?, teamAccess?, orgAccess? }
 //   PUT    /api/items/:item/files/*  { file: FileEntry, summary }
 //   DELETE /api/items/:item/files/*  { deleted, summary }
 //   …/data[/*ptr], …/text, …/text/patch   proxied to ItemDO.fetch (same semantics as <root>/_data, _text)
@@ -38,6 +40,7 @@ import {
   linkRoot,
   type ListQuery,
   looksLikeId,
+  type MemberAccess,
   type MetaPatch,
   mintId,
   rpcErrorResponse,
@@ -54,6 +57,7 @@ import {
 import { handleAgent } from "./agent-api";
 import { handleAgentKeys } from "./agent-keys-api";
 import { parseIcon } from "./document-icon";
+import { forkItem } from "./fork";
 import { itemLinks } from "./api-links";
 import { handleAdmin, liveTeam } from "./api-admin";
 import {
@@ -178,6 +182,8 @@ export async function handleApi(route: ApiRoute, c: Ctx): Promise<Response> {
       return json(await itemLinks(c, id, viewerOf(p), caller.grant));
     case "item.history":
       return json(unwrap(await item.listHistory(caller)));
+    case "item.fork":
+      return forkItem(c, a, id, caller);
     case "item.restore": {
       const b = await readJsonObject(c.request);
       if (typeof b.historyId !== "string" || !b.historyId) throw new GunkError("bad_request", "historyId is required");
@@ -213,46 +219,68 @@ export async function resolveItem(c: Ctx, idOrSlug: string): Promise<string> {
 }
 
 async function createItem(c: Ctx, a: Authed): Promise<Response> {
-  const { p } = a;
   const b = await readJsonObject(c.request, maxJsonBodyBytes(c.limits));
-  const access = await createAccess(c, p, b);
-  const title = parseTitle(b.title) ?? "Untitled";
-  const tags = parseTags(b.tags) ?? [];
+  const fields = await newItemFields(c, a.p, b, { title: "Untitled", tags: [] });
+  if (b.body !== undefined && typeof b.body !== "string") throw new GunkError("bad_request", "body must be a string");
+  if (b.data !== undefined && !isJson(b.data)) throw new GunkError("bad_request", "data must be JSON");
+  const input: CreateItemInput = {
+    id: await mintId(await c.key()),
+    ...fields,
+    by: a.by,
+    ...(b.body !== undefined ? { body: b.body as string } : {}),
+    ...(b.data !== undefined ? { data: b.data as Json } : {}),
+  };
+  return createMinted(c, input);
+}
+
+/**
+ * The fields of a new item a caller chooses (items.create, item.fork): title,
+ * tags, slug, link access, pin or ttl, owner, team and member access.
+ */
+export async function newItemFields(
+  c: Ctx,
+  p: Principal,
+  b: Record<string, unknown>,
+  defaults: { title: string; tags: string[]; orgAccess?: MemberAccess },
+): Promise<Omit<CreateItemInput, "id" | "by">> {
+  const access = await createAccess(c, p, b, defaults.orgAccess);
+  const title = parseTitle(b.title) ?? defaults.title;
+  const tags = parseTags(b.tags) ?? defaults.tags;
   const slug = parseSlug(b.slug) ?? null;
   const linkAccess = parseLinkAccess(b.linkAccess, "linkAccess") ?? "none";
   if (b.pinned !== undefined && typeof b.pinned !== "boolean") throw new GunkError("bad_request", "pinned must be a boolean");
   const pinned = b.pinned === true;
   const expiresAt = expiresAtField(b.ttl);
   if (pinned && expiresAt) throw new GunkError("bad_request", "an item can't be pinned and have a ttl");
-  if (b.body !== undefined && typeof b.body !== "string") throw new GunkError("bad_request", "body must be a string");
-  if (b.data !== undefined && !isJson(b.data)) throw new GunkError("bad_request", "data must be JSON");
+  return { title, slug, tags, linkAccess, ...access, pinned, expiresAt };
+}
 
-  const id = await mintId(await c.key());
+/**
+ * Creates the item `input.id` (minted by the caller): claims its slug, then
+ * ItemDO.create. On failure releases the slug and runs `undo` before answering.
+ * 201 { item, viewUrl, editUrl }.
+ */
+export async function createMinted(c: Ctx, input: CreateItemInput, undo: () => Promise<void> = async () => {}): Promise<Response> {
+  const { id, slug } = input;
   const index = indexStub(c.env);
-  if (slug) unwrap(await index.claimSlug(slug, id));
-
-  const input: CreateItemInput = {
-    id,
-    title,
-    slug,
-    tags,
-    linkAccess,
-    ...access,
-    pinned,
-    expiresAt,
-    by: a.by,
-    ...(b.body !== undefined ? { body: b.body as string } : {}),
-    ...(b.data !== undefined ? { data: b.data as Json } : {}),
+  let claimed = false;
+  const cleanup = async () => {
+    if (claimed) await index.releaseSlug(slug!, id).catch(() => {});
+    await undo().catch(() => {});
   };
-  const r = await itemStub(c.env, id).create(input).catch((e: unknown) => {
-    if (slug) c.exec.waitUntil(index.releaseSlug(slug, id).catch(() => {}));
-    throw e;
-  });
-  if (!r.ok) {
-    if (slug) await index.releaseSlug(slug, id).catch(() => {});
+  try {
+    if (slug) {
+      unwrap(await index.claimSlug(slug, id));
+      claimed = true;
+    }
+    const r = await itemStub(c.env, id).create(input);
+    if (r.ok) return json({ item: r.value.meta, ...shareUrls(c, r.value.tokens) }, 201);
+    await cleanup();
     return rpcErrorResponse(r.error);
+  } catch (e) {
+    c.exec.waitUntil(cleanup());
+    throw e;
   }
-  return json({ item: r.value.meta, ...shareUrls(c, r.value.tokens) }, 201);
 }
 
 /**
@@ -260,16 +288,19 @@ async function createItem(c: Ctx, a: Authed): Promise<Response> {
  * always creates team-owned items in its team; a user owns what they create,
  * optionally filed in a team they belong to (admins: any team). Defaults:
  * teamAccess "write" with a team ("none" without), orgAccess from the
- * settings. ItemDO refuses what breaks the ownership rules (ownershipProblem).
+ * settings (or `defaultOrgAccess`). ItemDO refuses what breaks the ownership
+ * rules (ownershipProblem).
  */
 async function createAccess(
   c: Ctx,
   p: Principal,
   b: Record<string, unknown>,
+  defaultOrgAccess?: MemberAccess,
 ): Promise<Pick<CreateItemInput, "ownerId" | "teamId" | "teamAccess" | "orgAccess">> {
   const teamRef = teamRefField(b);
   const teamAccess = parseMemberAccess(b.teamAccess, "teamAccess");
-  const orgAccess = parseMemberAccess(b.orgAccess, "orgAccess") ?? (await indexStub(c.env).getSettings()).defaultOrgAccess;
+  const orgAccess =
+    parseMemberAccess(b.orgAccess, "orgAccess") ?? defaultOrgAccess ?? (await indexStub(c.env).getSettings()).defaultOrgAccess;
   let teamId: string | null = null;
   if (p.uid === null) {
     // A team service token: its one team, while it is live (checked fresh, not from the token cache).

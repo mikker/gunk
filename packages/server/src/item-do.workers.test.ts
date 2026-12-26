@@ -538,6 +538,25 @@ describe("files manifest", () => {
     expect(value(await stub.deleteFile(owner, "index.html"))).toEqual({ fileCount: 1, totalBytes: 40, hasIndexHtml: false });
     expect(code(await stub.deleteFile(owner, "index.html"))).toBe("not_found");
   });
+
+  test("create takes a manifest (a fork's copied files), within the limits", async () => {
+    const f = (path: string, size: number) => ({ path, contentType: "text/plain", size, etag: "e", updatedAt: "t" });
+    const { id, stub } = await newItem({ files: [f("index.html", 5), f("a.txt", 7)], forkedFrom: "src" });
+    expect(value(await stub.listFiles(owner)).map((x) => x.path)).toEqual(["a.txt", "index.html"]);
+    expect(value(await stub.getMeta(owner))).toMatchObject({ fileCount: 2, totalBytes: 12, hasIndexHtml: true, forkedFrom: "src" });
+    expect(await index().row(id)).toMatchObject({ fileCount: 2, totalBytes: 12, hasIndexHtml: true });
+
+    const create = async (files: ReturnType<typeof f>[]) => {
+      const id = await mintId(key);
+      const input: CreateItemInput = { id, title: "T", slug: null, tags: [], linkAccess: "none", ...PRIVATE, pinned: false, expiresAt: null, by: owner.by, files };
+      return { r: await stubFor(id).create(input), stub: stubFor(id) };
+    };
+    const MB = 1024 * 1024;
+    const big = await create([f("big", 100 * MB + 1)]);
+    expect(code(big.r)).toBe("too_large");
+    expect(code(await big.stub.getMeta(owner))).toBe("not_found");
+    expect(code((await create(Array.from({ length: 6 }, (_, i) => f(`f${i}`, 100 * MB)))).r)).toBe("too_large");
+  });
 });
 
 describe("index outbox", () => {

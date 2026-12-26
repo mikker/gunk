@@ -208,13 +208,22 @@ export class Item {
 
     const problem = ownershipProblem(input);
     if (problem) return err("bad_request", problem);
+    const files = input.files ?? [];
+    let filesBytes = 0;
+    for (const f of files) {
+      if (f.size > this.limits.fileBytes) return err("too_large", `file is over ${this.limits.fileBytes} bytes`);
+      filesBytes += f.size;
+    }
+    if (filesBytes > this.limits.itemBytes) return err("too_large", `item files would exceed ${this.limits.itemBytes} bytes`);
 
     const iso = new Date(now).toISOString();
     const meta: ItemMeta = {
       id: input.id,
       slug: input.slug,
       title: input.title,
+      ...(input.icon && { icon: input.icon }),
       tags: input.tags,
+      ...(input.forkedFrom && { forkedFrom: input.forkedFrom }),
       linkAccess: input.linkAccess,
       viewTokenGen: 0,
       editTokenGen: 0,
@@ -244,6 +253,8 @@ export class Item {
 
     this.storage.transactionSync(() => {
       store.createSchema(this.sql);
+      for (const f of files) store.putFileRow(this.sql, f);
+      Object.assign(meta, store.filesSummary(this.sql));
       store.writeMeta(this.sql, meta);
       store.writeChunks(this.sql, "yjs_snapshot_chunks", snapshot, this.limits.chunkBytes);
       store.writeChunks(this.sql, "data_chunks", utf8(dataJson), this.limits.chunkBytes);
