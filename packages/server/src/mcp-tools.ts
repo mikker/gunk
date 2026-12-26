@@ -9,6 +9,9 @@
 
 import {
   type ApiRoute,
+  type Attribution,
+  type CommentsResponse,
+  type CommentThread,
   type ErrorBody,
   type ErrorCode,
   type FileEntry,
@@ -50,6 +53,7 @@ export const INSTRUCTIONS = `Gunk keeps items. An item has a title, a Markdown b
 - Every write bumps a revision: textRev for the body, dataRev for data. ifRev makes a write conditional on the revision you read, in exactly two places: item_update_data (any op; it's the dataRev) and a whole-body replacement { body, ifRev } in item_update_text (the textRev, required there). A { oldText, newText } patch takes no ifRev: it already fails unless oldText occurs exactly once. A conflict error means the item changed since you read it: re-read it with item_get and retry.
 - Edit a body with targeted { oldText, newText } patches (item_update_text). Don't replace the whole body unless you must: it can erase a human's concurrent edits.
 - In data, address values with RFC 6901 JSON pointers ("/todos/t1/done"; "" is the whole document). Keep collections as objects keyed by your own IDs, not arrays: array indices shift.
+- Humans comment on words in a body. Read open threads with comment_list; reply or start one with comment_add (quote the exact text), and resolve what you've addressed with comment_resolve.
 - Results carry URLs (url, viewUrl, editUrl). They are for the human: show them in your reply. Don't fetch them yourself.`;
 
 const ITEM = {
@@ -305,6 +309,57 @@ Returns the item's access and viewUrl and editUrl (null while inactive). They ar
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: "comment_list",
+    title: "List comments on an item",
+    description: `List the comment threads on an item's body: what each is about (quote, and range: its character offsets in the body now, or null when that text was deleted), its comments oldest first with their authors, and whether it's resolved. Open threads only unless resolved is true. Use a thread's id to reply (comment_add) or resolve it (comment_resolve).`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: ITEM,
+        resolved: { type: "boolean", description: "Include resolved threads. Default false." },
+      },
+      required: ["item"],
+      additionalProperties: false,
+    },
+    write: false,
+    annotations: READ,
+  },
+  {
+    name: "comment_add",
+    title: "Comment on an item's text",
+    description: `Comment on text in an item's body, as humans do by selecting words: give quote (text copied exactly from the body; the comment anchors to its first occurrence, so make it long enough to be unique) and your comment. Or reply to an existing thread: give thread (its id from comment_list) instead of quote. Your comment shows with your name and harness, live for anyone viewing the item. Returns the thread.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: ITEM,
+        text: { type: "string", description: "The comment (Markdown is shown as plain text), at most 4000 characters." },
+        quote: { type: "string", description: "Text in the body to comment on, copied exactly." },
+        thread: { type: "string", description: "A thread's id, to reply to it instead." },
+      },
+      required: ["item", "text"],
+      additionalProperties: false,
+    },
+    write: true,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "comment_resolve",
+    title: "Resolve a comment thread",
+    description: `Mark a comment thread resolved (it collapses out of view), or open it again with resolved: false. You may resolve threads you started; resolving others' needs edit access to the item.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: ITEM,
+        thread: { type: "string", description: "The thread's id, from comment_list." },
+        resolved: { type: "boolean", description: "Default true; false reopens it." },
+      },
+      required: ["item", "thread"],
+      additionalProperties: false,
+    },
+    write: true,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: "ui_guide",
     title: "How a Gunk app should look",
     description: `Return Gunk's UI guide (Markdown): how to build an HTML app's UI with Gunk's kit, a stylesheet at /_kit.css that styles plain HTML and adds a few classes, so the app looks like Gunk (quiet, light and dark, sized for phones). Call it before you write an app's index.html, unless the human told you how it should look. It's the same for every item; read it once per task.`,
@@ -527,8 +582,46 @@ async function runTool(c: Ctx, name: string, a: Record<string, unknown>): Promis
         url: dashboardUrl(c, m.id),
       };
     }
+
+    case "comment_list": {
+      const item = str(a, "item", true);
+      const r = (await api(c, { name: "item.comments", item }, "GET")) as CommentsResponse;
+      const all = bool(a, "resolved") === true;
+      return { threads: r.threads.filter((t) => all || !t.resolved).map(threadSummary) };
+    }
+
+    case "comment_add": {
+      const item = str(a, "item", true);
+      const text = str(a, "text", true);
+      const thread = str(a, "thread");
+      const quote = str(a, "quote");
+      if ((thread === undefined) === (quote === undefined)) throw new GunkError("bad_request", "give quote (to start a thread) or thread (to reply), not both");
+      const r = thread
+        ? await api(c, { name: "item.comment", item, thread }, "PATCH", { json: { reply: text } })
+        : await api(c, { name: "item.comments", item }, "POST", { json: { text, quote } });
+      return threadSummary(r as CommentThread);
+    }
+
+    case "comment_resolve": {
+      const item = str(a, "item", true);
+      const thread = str(a, "thread", true);
+      const r = await api(c, { name: "item.comment", item, thread }, "PATCH", { json: { resolved: bool(a, "resolved") ?? true } });
+      return threadSummary(r as CommentThread);
+    }
   }
   throw new GunkError("not_found", `no tool named ${name}`);
+}
+
+/** A thread as agents read it: who wrote what, without anchors. */
+function threadSummary(t: CommentThread) {
+  const who = (by: Attribution) => ({ actor: by.actor, ...(by.name ? { name: by.name } : {}), ...(by.harness ? { harness: by.harness } : {}) });
+  return {
+    id: t.id,
+    quote: t.quote,
+    range: t.range,
+    resolved: t.resolved ? { by: who(t.resolved.by), at: t.resolved.at } : null,
+    comments: t.comments.map((m) => ({ id: m.id, by: who(m.by), text: m.text, createdAt: m.createdAt, ...(m.editedAt ? { editedAt: m.editedAt } : {}) })),
+  };
 }
 
 function summary(c: Ctx, m: OwnerItemMeta) {
@@ -572,7 +665,7 @@ function toolError(tool: string, args: Record<string, unknown>, body: ErrorBody)
 
 /** The next step for errors an agent can recover from. */
 export function hint(tool: string, args: Record<string, unknown>, code: ErrorCode): string | undefined {
-  if (code === "read_only") return "This token is read-only: it can use item_get, item_links, item_list and ui_guide. Ask the owner for a read-write token.";
+  if (code === "read_only") return "This token is read-only: it can use item_get, item_links, item_list, comment_list and ui_guide. Ask the owner for a read-write token.";
   if (tool === "item_update_text" && (code === "conflict" || code === "precondition_required")) {
     return args.body !== undefined
       ? "The body changed since you read it (or you gave no ifRev). Re-read it with item_get, then apply your change as a targeted { oldText, newText } patch instead of replacing the whole body."
@@ -584,6 +677,11 @@ export function hint(tool: string, args: Record<string, unknown>, code: ErrorCod
   if (tool === "item_update_data" && code === "precondition_required") {
     return 'Replacing an object or the whole document needs ifRev (the dataRev from item_get). Or use op "merge" to change only some fields.';
   }
+  if (tool === "comment_add" && code === "conflict" && "quote" in args) {
+    return "quote must be copied exactly from the item's current body. Read it with item_get and retry.";
+  }
+  if (tool.startsWith("comment_") && code === "not_found" && "thread" in args) return "No such thread. List them with comment_list.";
+  if (tool === "comment_resolve" && code === "forbidden") return "You can resolve threads you started; others' need edit access to the item.";
   if (code === "not_found" && "item" in args) return "No such item, or you can't open it. Check the ID or slug with item_list.";
   if (code === "not_found" && "team" in args) return "No such team. Check its slug.";
   if (code === "forbidden" && tool === "item_share") return "Only the item's owner (or an owner of its team) can change its sharing, and only into teams you belong to.";

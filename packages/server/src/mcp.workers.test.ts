@@ -100,7 +100,7 @@ async function makeToken(scope: "ro" | "rw"): Promise<string> {
   return ((await r.json()) as { token: string }).token;
 }
 
-const ALL_TOOLS = ["item_create", "item_fork", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share", "ui_guide"];
+const ALL_TOOLS = ["item_create", "item_fork", "item_get", "item_links", "item_list", "item_update_data", "item_update_text", "item_put_file", "item_share", "comment_list", "comment_add", "comment_resolve", "ui_guide"];
 
 describe("transport", () => {
   it("is POST only", async () => {
@@ -507,11 +507,28 @@ describe("ui_guide", () => {
   });
 });
 
+describe("comments", () => {
+  it("adds, replies, lists and resolves, with the harness in the attribution", async () => {
+    const { id } = await ok("item_create", { body: "The plan is fine." });
+    const t = await ok("comment_add", { item: id, quote: "plan", text: "Which plan?" });
+    expect(t).toMatchObject({ quote: "plan", range: { from: 4, to: 8 }, resolved: null, comments: [{ text: "Which plan?", by: { harness: "mcp" } }] });
+    const replied = await ok("comment_add", { item: id, thread: t.id, text: "This one." });
+    expect(replied.comments.map((c: { text: string }) => c.text)).toEqual(["Which plan?", "This one."]);
+    expect((await ok("comment_list", { item: id })).threads).toHaveLength(1);
+    expect((await ok("comment_resolve", { item: id, thread: t.id })).resolved).toBeTruthy();
+    expect((await ok("comment_list", { item: id })).threads).toEqual([]);
+    expect((await ok("comment_list", { item: id, resolved: true })).threads).toHaveLength(1);
+    expect((await fails("comment_add", { item: id, quote: "nowhere", text: "x" }, "conflict")).hint).toContain("copied exactly");
+    expect((await fails("comment_resolve", { item: id, thread: "missing-thread" }, "not_found")).hint).toContain("comment_list");
+    await fails("comment_add", { item: id, text: "x" }, "bad_request");
+  });
+});
+
 describe("token scopes", () => {
   it("gives ro tokens only the read tools", async () => {
     const ro = await makeToken("ro");
     const tools = (await rpc("tools/list", undefined, ro)).result!.tools as { name: string }[];
-    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_links", "item_list", "ui_guide"]);
+    expect(tools.map((t) => t.name)).toEqual(["item_get", "item_links", "item_list", "comment_list", "ui_guide"]);
 
     const { id } = await ok("item_create", { body: "readable" });
     expect((await ok("item_get", { item: id }, ro)).body).toBe("readable");
@@ -523,6 +540,7 @@ describe("token scopes", () => {
       ["item_update_text", { item: id, oldText: "readable", newText: "x" }],
       ["item_put_file", { item: id, path: "a.txt", text: "a" }],
       ["item_share", { item: id, linkAccess: "read" }],
+      ["comment_add", { item: id, quote: "readable", text: "x" }],
     ];
     for (const [name, args] of writes) {
       const e = await fails(name, args, "read_only", ro);
