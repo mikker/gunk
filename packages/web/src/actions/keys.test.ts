@@ -25,6 +25,8 @@ describe("keys", () => {
     expect(matchesKeys(m, { ...key("µ", { metaKey: true, altKey: true }), code: "KeyM" })).toBe(true);
     expect(matchesKeys(m, { ...key("m", { ctrlKey: true, altKey: true }), code: "KeyM" })).toBe(true);
     expect(matchesKeys(m, { ...key("µ", { metaKey: true }), code: "KeyM" })).toBe(false);
+    // AltGr (Ctrl+Alt off a Mac) types the character instead.
+    expect(matchesKeys(m, { ...key("µ", { ctrlKey: true, altKey: true }), code: "KeyM" })).toBe(false);
   });
 
   test("formats per platform", () => {
