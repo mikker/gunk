@@ -21,6 +21,7 @@ import { watch } from "./commands/watch";
 import { config, whoami } from "./commands/whoami";
 import { VERSION } from "./build-info";
 import { type Command, Ctx, GLOBAL_FLAGS, type Io, processIo } from "./context";
+import { terminalSafe } from "./format";
 import { noticeEnabled, startNotice } from "./notice";
 import { SKILL } from "./skill";
 
@@ -139,8 +140,7 @@ function fail(io: Io, json: boolean, e: unknown, hint?: string): number {
     if (h) error.hint = h;
     io.stderr(JSON.stringify({ error }) + "\n");
   } else {
-    io.stderr(`gunk: ${message}${api && api.status ? ` (${api.code})` : ""}\n`);
-    if (h) io.stderr(`hint: ${h}\n`);
+    io.stderr(terminalSafe(`gunk: ${message}${api && api.status ? ` (${api.code})` : ""}\n${h ? `hint: ${h}\n` : ""}`));
   }
   return usageErr ? 2 : 1;
 }

@@ -312,7 +312,7 @@ export const get: Command = {
       const res = await client.request("GET", itemPath(item, "/text"));
       const body = await res.text();
       const textRev = revFromEtag(res.headers.get("etag"));
-      ctx.result({ body, textRev }, () => body);
+      ctx.result({ body, textRev }, () => body, { raw: true });
       return;
     }
     if (rawPtr !== undefined) {

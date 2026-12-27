@@ -4,6 +4,7 @@ import type { CapabilityRole, FileEntry, ItemResponse, OpenResponse, OwnerItemMe
 import { bool, type FlagSpec, type ParsedArgs, str } from "./args";
 import { ApiError, attributionHeaders, Client, itemPath } from "./client";
 import { configPath, type Env, loadConfig, type Resolved, resolveServer } from "./config";
+import { terminalSafe } from "./format";
 
 export type Command = {
   name: string;
@@ -68,8 +69,12 @@ export class Ctx {
     return new Client(s.url, s.token, attributionHeaders(this.env));
   }
 
-  /** Prints the result: JSON with --json, else the human rendering. */
-  result(value: unknown, human: () => string | string[] | void): void {
+  /**
+   * Prints the result: JSON with --json, else the human rendering, with control characters shown
+   * escaped (terminalSafe). `raw` prints the rendering as it is: for content asked for as such
+   * (a body), which `> file` must get exact.
+   */
+  result(value: unknown, human: () => string | string[] | void, opts: { raw?: boolean } = {}): void {
     if (this.json) {
       this.io.stdout(JSON.stringify(value, null, 2) + "\n");
       return;
@@ -77,21 +82,23 @@ export class Ctx {
     const h = human();
     if (h === undefined) return;
     const text = Array.isArray(h) ? h.join("\n") : h;
-    if (text !== "") this.io.stdout(text.endsWith("\n") ? text : text + "\n");
+    if (text === "") return;
+    const out = opts.raw ? text : terminalSafe(text);
+    this.io.stdout(out.endsWith("\n") ? out : out + "\n");
   }
 
-  /** One NDJSON line (watch). */
+  /** One line (watch): an NDJSON line with --json, else a human one, made terminal-safe. */
   line(s: string): void {
-    this.io.stdout(s + "\n");
+    this.io.stdout((this.json ? s : terminalSafe(s)) + "\n");
   }
 
   /** Progress chatter: stderr, only on a terminal and not with --json. */
   progress(s: string): void {
-    if (this.io.isTTY && !this.json) this.io.stderr(s + "\n");
+    if (this.io.isTTY && !this.json) this.io.stderr(terminalSafe(s) + "\n");
   }
 
   warn(s: string): void {
-    this.io.stderr(`warning: ${s}\n`);
+    this.io.stderr(`warning: ${terminalSafe(s)}\n`);
   }
 
   async readStdin(): Promise<string> {

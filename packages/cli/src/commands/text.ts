@@ -69,7 +69,7 @@ export const text: Command = {
 
     const res = await client.request("GET", itemPath(item, "/text"));
     const body = await res.text();
-    ctx.result({ id: item, body, textRev: revFromEtag(res.headers.get("etag")) }, () => body);
+    ctx.result({ id: item, body, textRev: revFromEtag(res.headers.get("etag")) }, () => body, { raw: true });
   },
 };
 

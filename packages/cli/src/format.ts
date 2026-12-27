@@ -3,6 +3,15 @@
 import type { OwnerItemMeta } from "@gunk/shared";
 import { audience } from "./access";
 
+/**
+ * Text others wrote (titles, comments, names, server messages), made safe for a terminal: every
+ * control character but newline and tab (C0, DEL, C1, so no escape sequence starts) shows as
+ * `\u001b`. Inside a JSON string that's the same value, so JSON shown this way stays exact.
+ */
+export function terminalSafe(s: string): string {
+  return s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
 export function bytes(n: number): string {
   if (n < 1024) return `${n} B`;
   const units = ["KB", "MB", "GB"];
