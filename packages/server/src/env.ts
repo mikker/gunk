@@ -44,8 +44,6 @@ export interface Env {
    * Unset or empty: derived from request.url.
    */
   PUBLIC_ORIGIN?: string;
-  /** Optional exact HTTPS origin for the second Cloudflare custom domain. */
-  SECONDARY_ORIGIN?: string;
 
   /**
    * Optional GitHub OAuth app (PLAN-AUTH §2.3, §6). Without GITHUB_CLIENT_ID the
