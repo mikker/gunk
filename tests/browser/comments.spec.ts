@@ -162,6 +162,30 @@ test("a member with view access comments, and resolves only their own", async ({
   await expect.poll(async () => (await api().json("GET", `/api/items/${item.id}/comments`)).threads.length).toBe(2);
 });
 
+test("keys pressed right after Comment or Reply land in the field, however late the next frame", async ({ page, context }) => {
+  // A loaded CI runner paints late: the fields must not wait for a frame to take focus.
+  await context.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => window.setTimeout(() => raf(cb), 500);
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+  });
+  await logIn(context);
+  const { item } = await api().create({ title: "Slow frames", body: BODY });
+  await page.goto(`${base()}/_/items/${item.id}`);
+  await expect(page.locator(".cm-content")).toContainText("lazy dog");
+  await select(page, "brown fox");
+  await page.locator(".comment-chip").getByRole("button", { name: "Comment" }).click();
+  await page.keyboard.type("Which fox?");
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("complementary", { name: "Comments" });
+  await expect(drawer.locator(".comment-text")).toHaveText(["Which fox?"]);
+  await drawer.getByRole("button", { name: "Reply" }).click();
+  await page.keyboard.type("The quick one.");
+  await page.keyboard.press("Enter");
+  await expect(drawer.locator(".comment-text")).toHaveText(["Which fox?", "The quick one."]);
+  await expect(page.locator(".cm-content")).not.toContainText("Which");
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true });
 

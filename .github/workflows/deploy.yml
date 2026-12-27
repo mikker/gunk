@@ -33,6 +33,14 @@ jobs:
       - run: bun run test
         env:
           GUNK_E2E_TIMEOUT: "600"
+      # Traces and error context of failed browser tests: `npx playwright show-trace <trace.zip>`.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
       - run: bun run smoke
       # The agent end to end on wrangler dev: a run through the real Anthropic provider against a
       # fake Messages API, and one killed mid-request that the alarm resumes. No key, no network.

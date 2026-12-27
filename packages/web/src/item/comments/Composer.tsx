@@ -6,7 +6,7 @@ import type { Attribution, CommentAnchor } from "@gunk/shared";
 import type { EditorView } from "@codemirror/view";
 import { EditorView as View, ViewPlugin } from "@codemirror/view";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { formatKeys, isMac } from "../../actions/keys";
 import { Icon } from "../../ui/icons";
 import { anchorFromRange, resolveAnchor } from "./anchors";
@@ -105,8 +105,13 @@ export function ComposeForm({ onPost, onCancel, label = "Comment", placeholder =
 }) {
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => input.current?.focus());
+  // Focus as it mounts, in the commit of the click that opened it: a key pressed
+  // right after lands here, not in the editor. Scroll it into view on the next
+  // frame, once its popover is positioned.
+  useLayoutEffect(() => {
+    const el = input.current;
+    el?.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => el?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
   }, []);
   const submit = () => {
