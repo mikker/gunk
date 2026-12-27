@@ -2,14 +2,14 @@
 // then a composer in its place. ⌘⌥M opens the composer directly.
 
 import { Popover } from "@base-ui/react/popover";
-import type { Attribution } from "@gunk/shared";
+import type { Attribution, CommentAnchor } from "@gunk/shared";
 import type { EditorView } from "@codemirror/view";
 import { EditorView as View, ViewPlugin } from "@codemirror/view";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { formatKeys, isMac } from "../../actions/keys";
 import { Icon } from "../../ui/icons";
-import { anchorFromRange } from "./anchors";
+import { anchorFromRange, resolveAnchor } from "./anchors";
 import type { CommentStore } from "./store";
 import "../../ui/effects";
 import "./comments.css";
@@ -55,13 +55,14 @@ function selectedIn(view: EditorView): boolean {
   return view.contentDOM.contains(sel.anchorNode) || sel.anchorNode === (view.root as ShadowRoot).host;
 }
 
-type Draft = TextRange & { quote: string };
+/** The selection being commented on, anchored when the composer opens: it follows edits made while the comment is typed. */
+type Draft = { anchor: CommentAnchor; quote: string; to: number };
 
 export function SelectionComment({ view, store, sel, by }: { view: EditorView; store: CommentStore; sel: TextRange | null; by: Attribution }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const begin = (s: TextRange | null) => {
     if (!s) return false;
-    setDraft({ ...s, quote: view.state.sliceDoc(s.from, s.to) });
+    setDraft({ anchor: anchorFromRange(store.text, s.from, s.to), quote: view.state.sliceDoc(s.from, s.to), to: s.to });
     return true;
   };
   const current = useRef(sel);
@@ -72,22 +73,22 @@ export function SelectionComment({ view, store, sel, by }: { view: EditorView; s
   }, [store, view]);
 
   if (draft) {
+    const end = () => resolveAnchor(store.text, draft.anchor)?.to ?? draft.to;
     const post = (text: string) => {
-      // The anchor is taken now, from this tab's copy of the body: it follows edits made meanwhile.
-      const id = store.add(by, anchorFromRange(store.text, draft.from, draft.to), draft.quote, text);
+      const id = store.add(by, draft.anchor, draft.quote, text);
       setDraft(null);
-      view.dispatch({ selection: { anchor: Math.min(draft.to, view.state.doc.length) } });
+      view.dispatch({ selection: { anchor: Math.min(end(), view.state.doc.length) } });
       store.open(id);
     };
     return (
-      <Floating view={view} at={draft.to} className="comment-composer" onClose={() => setDraft(null)}>
+      <Floating view={view} at={end} className="comment-composer" onClose={() => setDraft(null)}>
         <ComposeForm onPost={post} onCancel={() => setDraft(null)} />
       </Floating>
     );
   }
   if (!sel) return null;
   return (
-    <Floating view={view} at={sel.to} className="comment-chip">
+    <Floating view={view} at={() => sel.to} className="comment-chip">
       <button type="button" class="ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => begin(sel)} title={`Comment (${formatKeys("mod+alt+m", isMac)})`}>
         <Icon name="comment" />
         Comment
@@ -144,10 +145,10 @@ export function ComposeForm({ onPost, onCancel, label = "Comment", placeholder =
   );
 }
 
-/** Anchored below the text position `at`, following it as the page scrolls. */
+/** Anchored below the text position `at()`, following it as the page scrolls. */
 function Floating({ view, at, className, children, onClose }: {
   view: EditorView;
-  at: number;
+  at: () => number;
   className: string;
   children: ComponentChildren;
   onClose?: () => void;
@@ -155,7 +156,7 @@ function Floating({ view, at, className, children, onClose }: {
   const anchor = {
     contextElement: view.contentDOM,
     getBoundingClientRect() {
-      const r = view.coordsAtPos(Math.min(at, view.state.doc.length), -1);
+      const r = view.coordsAtPos(Math.min(at(), view.state.doc.length), -1);
       return r ? new DOMRect(r.left, r.top, 1, r.bottom - r.top) : view.dom.getBoundingClientRect();
     },
   };

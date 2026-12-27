@@ -121,6 +121,24 @@ test.describe("desktop", () => {
   });
 });
 
+test("the comment stays on the selected text when others edit while it's typed", async ({ page, context }) => {
+  await logIn(context);
+  const { item } = await api().create({ title: "Busy doc", body: BODY });
+  await page.goto(`${base()}/_/items/${item.id}`);
+  await expect(page.locator(".cm-content")).toContainText("lazy dog");
+  await select(page, "brown fox");
+  await page.locator(".comment-chip").getByRole("button", { name: "Comment" }).click();
+  await page.keyboard.type("Which fox?");
+  // Someone else types before the selection while the comment is being written.
+  await api().json("POST", `/api/items/${item.id}/text/patch`, { oldText: "The quick", newText: "Note: the very quick" });
+  await expect(page.locator(".cm-content")).toContainText("Note: the very quick");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".cm-comment")).toHaveText("brown fox");
+  await expect
+    .poll(async () => (await api().json("GET", `/api/items/${item.id}/comments`)).threads.map((t: { quote: string }) => t.quote))
+    .toEqual(["brown fox"]);
+});
+
 test("a member with view access comments, and resolves only their own", async ({ page, context }) => {
   await logIn(context);
   const vera = await invitePerson(api(), { name: "Vera" });
