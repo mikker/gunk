@@ -1,5 +1,5 @@
 // Adds tags to an HTML page's <head> without a full parser (HTMLRewriter isn't
-// in Bun's tests the way it is in workerd and celld, and we need to know what the
+// in Bun's tests the way it is in workerd, and we need to know what the
 // head already holds before writing). A light tokenizer walks the head the way
 // a browser's parser would: comments, the doctype, raw-text elements (script,
 // style, title, …) skipped whole; it stops at </head>, <body>, or anything that

@@ -19,7 +19,7 @@
 // 2. Builds the web UI.
 // 3. Writes packages/server/wrangler.deploy.cloudflare.json (git-ignored): the
 //    committed config plus account_id, the custom-domain route, PUBLIC_ORIGIN
-//    and observability, which celld wouldn't accept in wrangler.jsonc, and
+//    and observability, which workerd wouldn't accept in wrangler.jsonc, and
 //    any MAX_*_BYTES storage limits (environment, else the secrets file).
 // 4. Creates the R2 bucket if it's missing.
 // 5. wrangler deploy, uploading the secrets with the new version.

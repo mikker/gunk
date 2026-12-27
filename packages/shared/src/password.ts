@@ -1,5 +1,5 @@
 // Password hashing (PLAN-AUTH §2.4): PBKDF2-HMAC-SHA256 through WebCrypto, so it
-// runs unchanged on Workers, workerd, celld, Bun and browsers.
+// runs unchanged on Workers, workerd, Bun and browsers.
 //
 //   pbkdf2-sha256$<iterations>$<salt b64url>$<hash b64url>
 //

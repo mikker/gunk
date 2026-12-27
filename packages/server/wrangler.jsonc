@@ -1,18 +1,16 @@
 // Gunk server. PLAN §3.
 //
 // This file must stay inside the Wrangler subset that `workerd serve
-// --experimental` and `celld deploy` accept (see AGENTS.md, "workerd" and
-// "celld"): no `routes`, `observability`, `dev`, `account_id` or other
-// top-level keys beyond celld's list, and only `directory`, `binding`,
-// `html_handling`, `not_found_handling` and `run_worker_first` under `assets`.
+// --experimental` accepts (see AGENTS.md, "workerd"; `workerd -h` lists the
+// fields): no `routes`, `observability`, `dev` or `account_id`. The Cloudflare
+// deploy adds those to a copy (scripts/deploy-cloudflare.ts).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "gunk",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
-  // `delete_all_deletes_alarm` is listed explicitly: celld honors only the
-  // flags it knows, and ItemDO deletion relies on deleteAll() clearing the alarm.
-  "compatibility_flags": ["delete_all_deletes_alarm"],
+  // ItemDO deletion relies on deleteAll() clearing the alarm
+  // (`delete_all_deletes_alarm`, the default since 2026-02-24).
 
   "durable_objects": {
     "bindings": [
@@ -34,7 +32,7 @@
   // The Worker runs first for every request (auth, sandbox headers); it calls
   // env.ASSETS.fetch() itself for /_/*. The web UI builds into ./public/_/.
   // html_handling "none": the Worker asks for /_/index.html by name (router.ts
-  // serveUi); celld can't serve a directory path like /_/.
+  // serveUi).
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

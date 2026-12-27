@@ -20,7 +20,7 @@ const KIT_DIR = realpathSync(join(import.meta.dirname, "../kit")) + "/";
 
 /**
  * @gunk/kit imports its .css and .md files `with { type: "text" }`. esbuild
- * (wrangler, workerd, celld) and Bun read them as text; Vite doesn't (and in a
+ * (wrangler, workerd) and Bun read them as text; Vite doesn't (and in a
  * worker environment it empties CSS even as `?raw`), so this loads them as
  * string modules, for every project below.
  */

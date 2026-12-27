@@ -65,11 +65,10 @@ test("signed out (4001): a fresh availability check lets it connect again", () =
   again();
 });
 
-test("replaced by another tab (1008, or 1000 \"replaced\"): quiet, and no reconnecting on its own", () => {
-  expect(isReplacedClose(1008, "")).toBe(true);
-  expect(isReplacedClose(1000, "replaced")).toBe(true);
-  expect(isReplacedClose(1000, "")).toBe(false);
-  expect(isReplacedClose(1012, "restart")).toBe(false);
+test("replaced by another tab (1008): quiet, and no reconnecting on its own", () => {
+  expect(isReplacedClose(1008)).toBe(true);
+  expect(isReplacedClose(1000)).toBe(false);
+  expect(isReplacedClose(1012)).toBe(false);
 
   const stop = watchConversation("itm_d");
   replace();
@@ -85,8 +84,8 @@ test("replaced by another tab (1008, or 1000 \"replaced\"): quiet, and no reconn
   expect(conversation("itm_d").problem).toBeNull();
   expect(conversation("itm_e").problem).toBeNull();
 
-  // Replaced again, on a runtime that closes with 1000: focus on this tab takes it back.
-  replace(1000, "replaced");
+  // Replaced again: focus on this tab takes it back.
+  replace();
   expect(conversation("itm_d").problem).toEqual({ kind: "replaced" });
   globalThis.dispatchEvent(new Event("focus"));
   expect(FakeSocket.made).toHaveLength(3);

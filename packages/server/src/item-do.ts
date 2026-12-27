@@ -546,8 +546,9 @@ export class ItemDO extends DurableObject<Env> implements ItemDORpc {
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
     this.hub.closed(ws);
-    // Complete the close handshake. 1000 unless the client sent an app code:
-    // celld refuses to send the other protocol codes (1001, ...) from a server socket.
+    // Complete the close handshake. 1000 unless the client sent an app code: the
+    // codes we send stay 1000 and 3000-4999 (protocol.ts CLOSE), and a reserved
+    // one (1005, 1006) can't be sent back at all.
     try {
       ws.close(code >= 3000 && code <= 4999 ? code : 1000, reason);
     } catch {

@@ -339,11 +339,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
       try {
         ws.close(CLOSE_REPLACED, `at most ${MAX_LIVE_SOCKETS} live sockets`);
       } catch {
-        try {
-          ws.close(1000, "replaced"); // a runtime that refuses 1008 from a server socket (celld takes 1000 and 3000-4999)
-        } catch {
-          // already closed
-        }
+        // already closed
       }
     }
   }
@@ -362,7 +358,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     await this.#drop(ws);
     try {
-      // Complete the close handshake; celld refuses protocol codes other than 1000 from a server socket.
+      // Complete the close handshake: an app code back as sent, else 1000 (a reserved code like 1005 can't be sent).
       ws.close(code >= 3000 && code <= 4999 ? code : 1000, reason);
     } catch {
       // already closed

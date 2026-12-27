@@ -96,9 +96,8 @@ async function respond(route: Route, c: Ctx): Promise<Response> {
  * fall back to /_/index.html (the SPA).
  *
  * ASSETS runs with `html_handling: "none"` (wrangler.jsonc), so we name
- * `index.html` ourselves: the default `auto-trailing-slash` 307s
- * `/_/index.html` to `/_/`, and celld can't serve `/_/` (it refuses every
- * asset path with a trailing slash but `/`).
+ * `index.html` ourselves (the default `auto-trailing-slash` 307s
+ * `/_/index.html` to `/_/`).
  */
 async function serveUi(c: Ctx): Promise<Response> {
   const m = c.request.method;

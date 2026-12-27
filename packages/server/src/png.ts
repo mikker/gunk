@@ -1,6 +1,6 @@
 // A minimal PNG encoder: 8-bit RGBA, no filtering, the zlib stream from
 // CompressionStream("deflate") (RFC 1950, what IDAT holds). Web platform only,
-// so it runs on Workers, workerd and celld alike.
+// so it runs on Workers and workerd alike.
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 

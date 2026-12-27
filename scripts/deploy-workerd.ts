@@ -24,7 +24,7 @@
 // 4. workerd serve --experimental, listening on --listen (default 127.0.0.1:8080).
 //
 // workerd doesn't terminate TLS: front it with Caddy, `tailscale serve` or
-// Cloudflare, as for celld (AGENTS.md).
+// Cloudflare (AGENTS.md, "workerd").
 
 import { homedir } from "node:os";
 import { join } from "node:path";

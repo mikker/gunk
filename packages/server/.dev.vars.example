@@ -1,4 +1,4 @@
-# Copy to .dev.vars (git-ignored). Read by both `wrangler dev` and `celld dev`.
+# Copy to .dev.vars (git-ignored). Read by `wrangler dev` and `bun run dev:workerd`.
 # Generate real values with: openssl rand -base64 32
 OWNER_PASSWORD=change-me
 BOOTSTRAP_TOKEN=gk_dev_bootstrap_change_me

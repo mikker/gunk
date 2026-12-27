@@ -163,9 +163,9 @@ export function readSession(request: Request, key: SigningKey, nowMs: number = D
 
 /**
  * The origin browsers use to reach this store: PUBLIC_ORIGIN when set, else the
- * request URL's. Behind a TLS proxy that celld doesn't trust
- * (--trust-forwarded-headers), request.url says http while the browser is on
- * https; PUBLIC_ORIGIN fixes the same-origin check, `Secure` and handed-out URLs.
+ * request URL's. Self-hosted behind a TLS proxy, request.url says http while
+ * the browser is on https (workerd ignores X-Forwarded-Proto); PUBLIC_ORIGIN
+ * fixes the same-origin check, `Secure` and handed-out URLs.
  * Throws if PUBLIC_ORIGIN is set but isn't an http(s) origin, so a typo is loud.
  */
 export function publicOrigin(configured: string | undefined, url: URL): string {
@@ -313,7 +313,7 @@ export const SHARED_CLIENT = "shared";
  * The client IP, as far as it can be trusted:
  * - on Cloudflare (`request.cf.colo` is set), CF-Connecting-IP, which Cloudflare
  *   sets and a client can't override;
- * - elsewhere (celld), the last X-Forwarded-For hop, which the TLS proxy in
+ * - elsewhere (workerd), the last X-Forwarded-For hop, which the TLS proxy in
  *   front appends. CF-Connecting-IP is ignored there: any client can send it;
  * - else SHARED_CLIENT. Without a proxy the XFF hop is client-controlled too;
  *   the login gate's global window covers that.

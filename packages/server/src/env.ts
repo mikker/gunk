@@ -40,7 +40,7 @@ export interface Env {
    * Optional. The origin browsers use to reach this store, e.g.
    * "https://gunk.work". When set it replaces the request URL's origin for the
    * cookie same-origin check, the cookie's `Secure` flag and every URL the
-   * server hands out. Set it behind a TLS proxy that celld doesn't trust.
+   * server hands out. Set it when self-hosted behind a TLS proxy.
    * Unset or empty: derived from request.url.
    */
   PUBLIC_ORIGIN?: string;

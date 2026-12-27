@@ -1,6 +1,6 @@
 // ItemDO's SQLite schema and row helpers (PLAN §3.1). Synchronous, over
-// ctx.storage.sql. Every write consumes its cursor (celld requires a finished
-// write cursor before a response).
+// ctx.storage.sql. Every write consumes its cursor, so it has run in full
+// before anything after it.
 //
 // D7: nothing here creates tables except createSchema(), which only create()
 // calls. Readers check schemaVersion() first: 0 means "no item" and nothing is

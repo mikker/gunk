@@ -72,11 +72,11 @@ function watchMessage(item: string): AgentLiveClientMessage {
 }
 
 /**
- * AgentDO keeps a few sockets per user and closes the oldest with 1008, or 1000 "replaced" on a runtime that
- * refuses 1008 from a server (agent-do.ts). Reconnecting on our own would knock the newer tab off in turn.
+ * AgentDO keeps a few sockets per user and closes the oldest with 1008 (agent-do.ts). Reconnecting on our own
+ * would knock the newer tab off in turn.
  */
-export function isReplacedClose(code: number, reason: string): boolean {
-  return code === 1008 || (code === 1000 && reason === "replaced");
+export function isReplacedClose(code: number): boolean {
+  return code === 1008;
 }
 
 function connect(): void {
@@ -105,7 +105,7 @@ function connect(): void {
     if (ws !== sock) return;
     ws = null;
     for (const [item] of stores) update(item, () => ({ live: false }));
-    if (isReplacedClose(ev.code, ev.reason)) {
+    if (isReplacedClose(ev.code)) {
       replaced = true;
       for (const [item, e] of stores) if (e.refs > 0) update(item, () => ({ problem: { kind: "replaced" } }));
       return;

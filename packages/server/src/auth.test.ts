@@ -145,7 +145,7 @@ const cfReq = (headers: Record<string, string>, colo?: string) => {
 
 test("client IP: CF-Connecting-IP only on Cloudflare, else the last X-Forwarded-For hop, else shared", () => {
   expect(clientIp(cfReq({ "CF-Connecting-IP": "1.1.1.1", "X-Forwarded-For": "2.2.2.2" }, "AMS"))).toBe("1.1.1.1");
-  // celld: request.cf is {} (no colo), so a client-sent CF-Connecting-IP is ignored.
+  // Off Cloudflare request.cf has no colo, so a client-sent CF-Connecting-IP is ignored.
   expect(clientIp(cfReq({ "CF-Connecting-IP": "1.1.1.1", "X-Forwarded-For": "2.2.2.2" }, ""))).toBe("2.2.2.2");
   expect(clientIp(cfReq({ "CF-Connecting-IP": "1.1.1.1" }))).toBe(SHARED_CLIENT);
   expect(clientIp(cfReq({ "X-Forwarded-For": "9.9.9.9, 2.2.2.2" }))).toBe("2.2.2.2");

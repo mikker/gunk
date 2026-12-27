@@ -16,7 +16,7 @@
 // rotate: put the new secret first, keep the old one after it, redeploy; drop
 // the old one once Settings → Organization shows it seals no key.
 //
-// WebCrypto only: runs on Workers, workerd and celld alike.
+// WebCrypto only: runs on Workers and workerd alike.
 
 import { b64urlDecode, b64urlEncode, randomBytes, utf8, fromUtf8 } from "@gunk/shared";
 

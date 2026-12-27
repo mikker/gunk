@@ -89,9 +89,9 @@ export type ServerMessage = HelloMessage | AckMessage | OpBroadcast | TextDeltaM
 // ---------------------------------------------------------------------------
 // Close codes
 //
-// The server closes sockets only with 1000 or an app code (3000-4999): celld
-// refuses the other protocol codes on server sockets, so every code we send
-// is one that works on Cloudflare and celld alike.
+// The server closes sockets only with 1000 or an app code (3000-4999), never
+// another protocol code: clients get a small fixed set, and a reserved code
+// (1005, 1006: no code was sent) is never echoed back, which runtimes refuse.
 
 export const CLOSE = {
   /** Unsupported frame: a Yjs update that isn't plain text in the body (an embed). */
@@ -104,7 +104,7 @@ export const CLOSE = {
   tooLarge: 4009,
   /** Guest exceeded LIMITS.guestWritesPerSecond. */
   rateLimited: 4029,
-  /** Sent by the runtime, never by us: server restart or the cell moved (celld). Clients reconnect. */
+  /** Sent by the runtime, never by us: a server restart. Clients reconnect. */
   restart: 1012,
 } as const;
 

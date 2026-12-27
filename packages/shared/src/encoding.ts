@@ -1,4 +1,4 @@
-// Byte/string helpers that run unchanged on Workers, celld, Bun and browsers.
+// Byte/string helpers that run unchanged on Workers, workerd, Bun and browsers.
 // WebCrypto and TextEncoder only: no Buffer, no node:crypto.
 
 const encoder = new TextEncoder();

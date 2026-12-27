@@ -370,11 +370,11 @@ test("plain HTTP to a LAN host: cookie writes work with an exact Origin and no S
   expect(created.viewUrl).toStartWith(plain + "/s/");
 });
 
-test("behind a TLS proxy celld doesn't trust, PUBLIC_ORIGIN sets the Origin check, Secure and handed-out URLs", async () => {
+test("behind a TLS proxy, PUBLIC_ORIGIN sets the Origin check, Secure and handed-out URLs", async () => {
   const { env } = makeEnv();
   const pub = "https://gunk.work";
   const e = { ...env, PUBLIC_ORIGIN: pub } as Env;
-  // celld sees http://127.0.0.1:8080; the browser is on https://gunk.work.
+  // workerd sees http://127.0.0.1:8080; the browser is on https://gunk.work.
   const inner = "http://127.0.0.1:8080";
   const so = { "Sec-Fetch-Site": "same-origin", Origin: pub };
   const login = await handle(new Request(inner + "/api/session", { method: "POST", headers: so, body: JSON.stringify({ password: "pw" }) }), e, exec);
