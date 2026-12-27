@@ -1,5 +1,5 @@
 // Share (PLAN-AUTH §4.4): the people inside (owner, team and its access, the
-// whole org) and the external link (None / Read / Write, copy, rotate). One
+// whole org) and the external link (None / View / Edit, copy, rotate). One
 // change is one POST …/share, one accessVersion bump. Read-only below role owner.
 
 import type { LinkAccess, MemberAccess, OwnerItemMeta, ResolvedAccess, ShareInput, UserSummary } from "@gunk/shared";
@@ -52,7 +52,8 @@ export function SharePanel({ meta, access, onChange }: { meta: OwnerItemMeta; ac
           options={[
             { value: "none", label: "None" },
             { value: "read", label: "View" },
-            { value: "write", label: "Edit" },
+            // A document's links open it to read (it's edited here); an edit link is for an app.
+            ...(meta.hasIndexHtml || meta.linkAccess === "write" ? [{ value: "write" as const, label: "Edit" }] : []),
           ]}
         />
         <p class="muted share-hint">
@@ -60,7 +61,9 @@ export function SharePanel({ meta, access, onChange }: { meta: OwnerItemMeta; ac
             ? "No one outside can open it."
             : meta.linkAccess === "read"
               ? "Anyone with the link can view it."
-              : "The view link lets anyone view it. The edit link lets them edit it."}
+              : meta.hasIndexHtml
+                ? "The view link lets anyone view it. The edit link lets them edit it."
+                : "Both links open it to read. The edit link can still write to it through the API."}
         </p>
         {manage && view && <LinkField label="View" url={view} onRotate={() => link(meta.linkAccess, "view")} busy={busy} />}
         {manage && edit && <LinkField label="Edit" url={edit} onRotate={() => link(meta.linkAccess, "edit")} busy={busy} />}

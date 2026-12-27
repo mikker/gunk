@@ -85,7 +85,7 @@ export const TOOLS: readonly ToolDef[] = [
     title: "Create an item",
     description: `Create a new item: a Markdown body and/or a JSON data document, with a title. Returns the new item's id (use it in later calls) and url, its page in the owner's dashboard. Give the url to the human.
 
-Items are private by default: only you (and admins) can open them. Inside the org, give access with team (file it in a team; its members can edit by default, see teamAccess) and orgAccess (everyone in the org). Outside it, set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit. Share by link only when the human wants a public link. A team token always creates items owned by its team.
+Items are private by default: only you (and admins) can open them. Inside the org, give access with team (file it in a team; its members can edit by default, see teamAccess) and orgAccess (everyone in the org). Outside it, set linkAccess "read" to get a viewUrl anyone can open, or "write" to also get an editUrl that lets anyone edit an app. A document's links both open it read-only (people edit documents in the dashboard), so share a document with "read". Share by link only when the human wants a public link. A team token always creates items owned by its team.
 
 Making an HTML app? Call ui_guide first, unless you were told how it should look.`,
     inputSchema: {
@@ -288,7 +288,7 @@ Inside the org:
 - team: file it in a team you belong to; teamAccess: what that team's members get ("none", "read", "write").
 - orgAccess: what everyone in the org gets.
 By link, for people outside:
-- linkAccess "none": links stop working; "read": anyone with viewUrl can view it; "write": anyone with editUrl can also edit it.
+- linkAccess "none": links stop working; "read": anyone with viewUrl can view it; "write": anyone with editUrl can also edit it (an app; a document's editUrl opens it read-only too).
 - rotate ("view", "edit" or "both") replaces a link with a new one, so the old link stops working.
 
 Returns the item's access and viewUrl and editUrl (null while inactive). They are for the human: show them. Only make an item public when the human asked for it.`,

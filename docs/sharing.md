@@ -23,7 +23,10 @@ gunk share <item> --rotate both
 
 Anyone with a link gets in without signing in. `--none` and `--rotate` work at
 once: old links stop, and open pages lose their connection. An edit link can
-change the body and data, not files or sharing.
+change the body and data, not files or sharing: an app opened through it
+writes, and so can anything holding it through the [API](api.md). A document
+(no `index.html`) opens to read through either link; people edit it in the
+dashboard, signed in.
 
 `gunk open <item>` prints a private link for yourself that expires in an hour.
 

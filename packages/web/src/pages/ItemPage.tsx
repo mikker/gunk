@@ -232,6 +232,8 @@ export function ItemPage({ id }: { id: string }) {
   }, [session]);
 
   const entry = meta?.hasIndexHtml && files.find((file) => file.path === "index.html");
+  // A document's links both open it to read (SharePopover).
+  const linkEdits = meta?.linkAccess === "write" && meta.hasIndexHtml;
   const appReady = entry && root;
   const mode = appReady ? view : "Document";
   const showSide = mode === "Document" && sideOpen;
@@ -357,9 +359,9 @@ export function ItemPage({ id }: { id: string }) {
               trigger={
                 <Button
                   variant="ghost"
-                  icon={meta.linkAccess === "none" ? "lock" : meta.linkAccess === "read" ? "eye" : "pencil"}
+                  icon={meta.linkAccess === "none" ? "lock" : linkEdits ? "pencil" : "eye"}
                   class={meta.linkAccess === "none" ? "" : "is-on"}
-                  title={meta.linkAccess === "none" ? "Share: private" : meta.linkAccess === "read" ? "Share: anyone with the link can view" : "Share: anyone with the edit link can edit"}
+                  title={meta.linkAccess === "none" ? "Share: private" : linkEdits ? "Share: anyone with the edit link can edit" : "Share: anyone with the link can view"}
                   aria-label="Share"
                 />
               }
