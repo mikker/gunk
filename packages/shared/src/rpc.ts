@@ -670,8 +670,8 @@ export interface IndexDORpc {
   // The agent's keys (PLAN-AGENT §1). Encrypted at rest with AES-GCM under AGENT_KEY_SECRET; only
   // agentKey() returns a key in plaintext, to AgentDO, never to a client.
   /**
-   * The key `uid`'s agent runs with, read on every model request: the user's own, else the org's
-   * (while agentSettings.orgKeyForAll), else null. null too when the agent is off, or the user is
+   * The key `uid`'s agent runs with, read on every model request: the user's own, else the org's,
+   * else null. null too when the agent is off, or the user is
    * unknown or disabled. AgentDO turns null into `agent_no_key`.
    */
   agentKey(uid: string): Promise<AgentKey | null>;
@@ -724,12 +724,10 @@ export type AgentKeyInput = { apiKey: string; baseUrl?: string | null; model?: s
 export type AgentSettings = {
   /** false turns the agent off for everyone, keys or not. Default true. */
   enabled: boolean;
-  /** Whether users without a key of their own run on the org key. Default true. */
-  orgKeyForAll: boolean;
   orgKey: AgentKeyInfo;
 };
 
-export type AgentSettingsPatch = { enabled?: boolean; orgKeyForAll?: boolean };
+export type AgentSettingsPatch = { enabled?: boolean };
 
 /** POST /api/agent/items/:item/prompt, after the Worker's checks (a person, write scope, a verified item ID). */
 export type AgentPromptInput = {
