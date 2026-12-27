@@ -46,7 +46,7 @@ jobs:
       # fake Messages API, and one killed mid-request that the alarm resumes. No key, no network.
       - run: bun run agent:runtimes -- --wrangler
       - name: Update existing production Worker
-        run: bun run deploy:cloudflare --existing-only
+        run: bun run deploy:cloudflare --domain gunk.work --existing-only
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

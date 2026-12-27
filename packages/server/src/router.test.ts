@@ -728,33 +728,3 @@ test("index page without index.html: view gets the static page, edit and owner t
 test("artifact methods follow ARTIFACT_METHODS", () => {
   expect(ARTIFACT_METHODS.file).toEqual(["GET", "HEAD"]);
 });
-
-test("second domain uses its own HTTPS origin for password login, writes and links, never GitHub", async () => {
-  const second = "https://two.test";
-  const env = { ...makeEnv().env, PUBLIC_ORIGIN: ORIGIN, SECONDARY_ORIGIN: second, GITHUB_CLIENT_ID: "test" } as Env;
-  const get = (host: string, path: string) => handle(new Request(host + "/api/auth/" + path), env, exec);
-  const post = (host: string, Origin: string, Cookie = "", site = "same-origin") =>
-    handle(new Request(host + (Cookie ? "/api/items" : "/api/auth/login"), {
-      method: "POST", headers: { Origin, Cookie, "Sec-Fetch-Site": site, "X-Forwarded-For": "192.0.2.79" },
-      body: JSON.stringify(Cookie ? { linkAccess: "read" } : { password: "pw" }),
-    }), env, exec);
-  const login = await post(second, second);
-  expect(login.status).toBe(200);
-  expect(login.headers.get("set-cookie")).toContain("Secure");
-  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
-  for (const host of [second, ORIGIN, "http://two.test", "https://two.test:444", "https://two.test.other.test"]) {
-    const expected = host === second ? second : ORIGIN;
-    const created = await post(host, expected, cookie);
-    expect(created.status).toBe(201);
-    expect(((await created.json()) as { viewUrl: string }).viewUrl).toStartWith(expected + "/s/");
-    const wrong = host === second ? ORIGIN : second;
-    expect((await post(host, wrong)).status).toBe(403);
-    expect((await post(host, wrong, cookie)).status).toBe(403);
-  }
-  expect((await post(second, second, cookie, "cross-site")).status).toBe(403);
-  expect(await (await get(second, "providers")).json()).toMatchObject({ github: false, password: true });
-  expect((await get(second, "github")).status).toBe(404);
-  expect((await get(second, "github/callback")).status).toBe(404);
-  expect(await (await get(ORIGIN, "providers")).json()).toMatchObject({ github: true });
-  expect((await get(ORIGIN, "github")).status).toBe(302);
-});

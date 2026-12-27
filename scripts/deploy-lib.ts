@@ -12,27 +12,17 @@ export const ROOT = join(import.meta.dir, "..");
 export const SERVER_DIR = join(ROOT, "packages/server");
 export const CONFIG_DIR = join(homedir(), ".config/gunk");
 
-/** Cloudflare only. The secondary never participates in choosing the secrets file. */
-export function cloudflareDomains(domain: string, origin: string, secondary?: string) {
-  const routes = [{ pattern: domain, custom_domain: true }];
-  const vars: Record<string, string> = { PUBLIC_ORIGIN: origin };
-  if (secondary) {
-    const host = secondary.toLowerCase();
-    const labels = host.split(".");
-    if (host.length > 253 || labels.length < 2 || labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
-        !/[a-z]/.test(labels.at(-1)!) || URL.parse(`https://${host}`)?.hostname !== host ||
-        host === domain.toLowerCase() || host === new URL(origin).hostname) {
-      throw new Error("GUNK_SECONDARY_DOMAIN must be a distinct bare hostname");
-    }
-    routes.push({ pattern: host, custom_domain: true });
-    vars.SECONDARY_ORIGIN = `https://${host}`;
-  }
-  return { routes, vars };
-}
-
 export type Target = { domain: string; origin: string; secretsFile: string; dryRun: boolean; rest: string[] };
 
-/** --domain / GUNK_DOMAIN (default gunk.work), --origin / GUNK_PUBLIC_ORIGIN (default https://<domain>). */
+/** --domain / GUNK_DOMAIN (required), --origin / GUNK_PUBLIC_ORIGIN (default https://<domain>). */
+export function targetDomain(values: { domain?: unknown; origin?: unknown }, env: Record<string, string | undefined> = process.env) {
+  const domain = (values.domain as string | undefined) || env.GUNK_DOMAIN;
+  if (!domain) throw new Error("Name the server's domain: --domain gunk.example.com (or GUNK_DOMAIN)");
+  const origin = ((values.origin as string | undefined) || env.GUNK_PUBLIC_ORIGIN || `https://${domain}`).replace(/\/+$/, "");
+  return { domain, origin };
+}
+
+/** The deploy target from the command line and environment; see targetDomain. */
 export function readTarget(extra: Record<string, { type: "string" | "boolean" }> = {}): Target & { values: Record<string, unknown> } {
   const { values, positionals } = parseArgs({
     options: {
@@ -44,8 +34,7 @@ export function readTarget(extra: Record<string, { type: "string" | "boolean" }>
     },
     allowPositionals: true,
   });
-  const domain = (values.domain as string | undefined) ?? process.env.GUNK_DOMAIN ?? "gunk.work";
-  const origin = ((values.origin as string | undefined) ?? process.env.GUNK_PUBLIC_ORIGIN ?? `https://${domain}`).replace(/\/+$/, "");
+  const { domain, origin } = targetDomain(values);
   const secretsFile =
     (values["secrets-file"] as string | undefined) ?? process.env.GUNK_SECRETS_FILE ?? join(CONFIG_DIR, `${domain}.secrets`);
   return { domain, origin, secretsFile, dryRun: values["dry-run"] === true, rest: positionals, values };

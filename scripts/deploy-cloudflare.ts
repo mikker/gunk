@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
-// Deploys the server to Cloudflare Workers on a custom domain (default gunk.work).
+// Deploys the server to Cloudflare Workers on a custom domain.
 //
-//   bun run deploy:cloudflare [--domain example.com] [--origin https://example.com]
+//   bun run deploy:cloudflare --domain example.com [--origin https://example.com]
 //                             [--secrets-file PATH] [--dry-run]
 //
-//   bun run deploy:cloudflare --existing-only [--dry-run]  # production code update only
+//   bun run deploy:cloudflare --domain gunk.work --existing-only [--dry-run]  # gunk.work code update only (CI)
 //
-// Env: GUNK_DOMAIN, GUNK_SECONDARY_DOMAIN, GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
+// Env: GUNK_DOMAIN (or --domain: required), GUNK_PUBLIC_ORIGIN, GUNK_SECRETS_FILE, and
 // CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (read from
 // ~/.config/gunk/cloudflare.env, or GUNK_CLOUDFLARE_ENV, when unset).
 // GUNK_CLOUDFLARE_AUTH=oauth uses Wrangler’s login instead of the token.
@@ -27,7 +27,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildWeb, cloudflareDomains, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, requireProductionWorker, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
+import { buildWeb, ensureSecrets, githubVars, limitVars, loadCloudflareEnv, readBaseConfig, readTarget, requireProductionWorker, run, SERVER_DIR, writeDeployConfig } from "./deploy-lib";
 
 const { domain, origin, secretsFile, dryRun, values } = readTarget({ "existing-only": { type: "boolean" } });
 const base = await readBaseConfig();
@@ -43,7 +43,7 @@ if (values["existing-only"]) {
   }
   await buildWeb();
   // Even with --keep-vars, explicit vars override remote values. Omit routes
-  // entirely so Wrangler leaves all custom domains alone, including secondary.
+  // entirely so Wrangler leaves the custom domain alone.
   const configPath = await writeDeployConfig("cloudflare", {
     ...base, account_id: accountId, vars: undefined, routes: undefined, route: undefined,
     workers_dev: false, observability: { enabled: true },
@@ -53,8 +53,6 @@ if (values["existing-only"]) {
   process.exit(0);
 }
 
-const domains = cloudflareDomains(domain, origin, process.env.GUNK_SECONDARY_DOMAIN);
-
 const { accountId } = await loadCloudflareEnv();
 
 const secrets = await ensureSecrets(secretsFile);
@@ -63,8 +61,8 @@ await buildWeb();
 const config = {
   ...base,
   account_id: accountId,
-  routes: domains.routes,
-  vars: { ...(base.vars as Record<string, string>), ...domains.vars, ...(await limitVars(secretsFile)), ...(await githubVars(secretsFile, secrets)) },
+  routes: [{ pattern: domain, custom_domain: true }],
+  vars: { ...(base.vars as Record<string, string>), PUBLIC_ORIGIN: origin, ...(await limitVars(secretsFile)), ...(await githubVars(secretsFile, secrets)) },
   observability: { enabled: true },
 };
 const configPath = await writeDeployConfig("cloudflare", config);

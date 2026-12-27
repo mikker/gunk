@@ -39,7 +39,7 @@ const DEFAULT_API = "https://api.github.com";
 const FETCH_TIMEOUT_MS = 10_000;
 
 function config(c: Ctx): { clientId: string; secret: string; base: string; api: string } {
-  const clientId = c.githubClientId?.trim();
+  const clientId = c.env.GITHUB_CLIENT_ID?.trim();
   if (!clientId) throw new GunkError("not_found", "GitHub sign-in is not configured");
   return {
     clientId,
@@ -51,7 +51,7 @@ function config(c: Ctx): { clientId: string; secret: string; base: string; api: 
 
 /** GitHub's authorize endpoint, where /api/auth/github sends the browser; undefined without GitHub sign-in. */
 export function githubAuthorizeUrl(c: Ctx): string | undefined {
-  return c.githubClientId?.trim() ? authorizeUrl(config(c).base) : undefined;
+  return c.env.GITHUB_CLIENT_ID?.trim() ? authorizeUrl(config(c).base) : undefined;
 }
 
 function authorizeUrl(base: string): string {

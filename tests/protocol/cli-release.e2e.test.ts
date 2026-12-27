@@ -68,7 +68,7 @@ beforeAll(async () => {
     );
   }
   // republishing is refused
-  const again = await sh(["bun", "scripts/release-cli.ts", "--local", "--persist-to", state, "--platforms", platform!, "--version", NEW], { cwd: repo });
+  const again = await sh(["bun", "scripts/release-cli.ts", "--local", "--persist-to", state, "--platforms", platform!, "--version", NEW, "--origin", "http://127.0.0.1:9"], { cwd: repo });
   expect(again.code).toBe(1);
   expect(again.stderr).toContain(`gunk ${NEW} is already published`);
 

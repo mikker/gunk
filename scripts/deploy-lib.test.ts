@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cloudflareDomains, ensureSecrets, loadCloudflareEnv, requireProductionWorker } from "./deploy-lib";
+import { ensureSecrets, loadCloudflareEnv, requireProductionWorker, targetDomain } from "./deploy-lib";
 
 test("OAuth loads only the account from disk and drops inherited API credentials", async () => {
   const dir = await mkdtemp(join(tmpdir(), "gunk-auth-"));
@@ -38,18 +38,27 @@ test("only explicit OAuth allows an account without a token", async () => {
   expect(await loadCloudflareEnv({ ...env, CLOUDFLARE_API_TOKEN: "dummy" })).toEqual({ accountId: "shell" });
 });
 
-test("Cloudflare adds one optional custom domain without replacing the primary", () => {
-  const config = (host?: string) => cloudflareDomains("main.test", "https://main.test", host);
-  const primary = { pattern: "main.test", custom_domain: true };
-  expect(config()).toEqual({ routes: [primary], vars: { PUBLIC_ORIGIN: "https://main.test" } });
-  expect(config("Two.test")).toEqual({
-    routes: [primary, { pattern: "two.test", custom_domain: true }],
-    vars: { PUBLIC_ORIGIN: "https://main.test", SECONDARY_ORIGIN: "https://two.test" },
-  });
-  for (const bad of ["MAIN.test", "*.test", "https://two.test", "two.test/", "two.test:443", "127.0.0.1", "two..test"]) {
-    expect(() => config(bad)).toThrow("GUNK_SECONDARY_DOMAIN");
-  }
+test("a deploy names its domain: no default server", () => {
+  expect(() => targetDomain({}, {})).toThrow("--domain");
+  expect(() => targetDomain({ origin: "https://a.test" }, { GUNK_DOMAIN: "" })).toThrow("--domain");
+  expect(targetDomain({ domain: "a.test" }, {})).toEqual({ domain: "a.test", origin: "https://a.test" });
+  expect(targetDomain({}, { GUNK_DOMAIN: "b.test", GUNK_PUBLIC_ORIGIN: "https://b.test:8443/" })).toEqual({ domain: "b.test", origin: "https://b.test:8443" });
+  expect(targetDomain({ domain: "a.test", origin: "http://a.test" }, { GUNK_DOMAIN: "b.test" })).toEqual({ domain: "a.test", origin: "http://a.test" });
 });
+
+test("deploy and release scripts refuse to run without a domain", async () => {
+  const env = { ...process.env };
+  for (const k of ["GUNK_DOMAIN", "GUNK_PUBLIC_ORIGIN"]) delete env[k];
+  for (const script of ["deploy-cloudflare.ts", "deploy-workerd.ts", "release-cli.ts"]) {
+    const p = Bun.spawn(["bun", join(import.meta.dir, script), "--dry-run"], { env, stdout: "pipe", stderr: "pipe" });
+    const [code, stderr] = await Promise.race([
+      Promise.all([p.exited, new Response(p.stderr).text()]),
+      Bun.sleep(30_000).then(() => { p.kill(); throw new Error(`${script} hung`); }),
+    ]);
+    expect(code).not.toBe(0);
+    expect(stderr).toContain("--domain");
+  }
+}, 60_000);
 
 test("existing-only refuses absent Workers, API errors and mismatched production bindings", async () => {
   const bindings = [

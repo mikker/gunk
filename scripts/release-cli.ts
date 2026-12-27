@@ -2,13 +2,14 @@
 // Builds the `gunk` CLI as standalone binaries and publishes them to R2, where
 // the Worker serves them (/install.sh, /cli/latest.json, /cli/<version>/<file>).
 //
-//   bun run release:cli                         # production: gunk-files on Cloudflare, for https://gunk.work
-//   bun run release:cli --local [--persist-to DIR]   # wrangler's local R2 (what `bun run dev` reads)
-//   bun run release:cli --dry-run               # build and hash only
+//   bun run release:cli --domain example.com    # the server's R2 bucket on Cloudflare
+//   bun run release:cli --local --origin http://127.0.0.1:8787 [--persist-to DIR]   # wrangler's local R2 (what `bun run dev` reads)
+//   bun run release:cli --domain example.com --dry-run   # build and hash only
 //
 // Options:
+//   --origin URL       the server the binaries are for, baked in as their release origin (required:
+//                      --origin, GUNK_PUBLIC_ORIGIN, or https://<domain> from --domain or GUNK_DOMAIN)
 //   --version X        default: packages/cli/package.json
-//   --origin URL       baked into the binaries as the release origin (default GUNK_PUBLIC_ORIGIN or https://gunk.work)
 //   --platforms a,b    default: all of CLI_PLATFORMS (darwin-arm64,darwin-x64,linux-x64,linux-arm64)
 //   --out DIR          where the binaries go (default packages/cli/dist/release/<version>)
 //   --force            republish a version that already exists
@@ -50,6 +51,7 @@ const { values } = parseArgs({
   options: {
     version: { type: "string" },
     origin: { type: "string" },
+    domain: { type: "string" },
     platforms: { type: "string" },
     out: { type: "string" },
     local: { type: "boolean" },
@@ -62,8 +64,10 @@ const { values } = parseArgs({
 const pkg = (await Bun.file(join(CLI_DIR, "package.json")).json()) as { version: string };
 const version = values.version ?? pkg.version;
 if (!CLI_VERSION_RE.test(version)) die(`not a release version: ${version}`);
-const origin = (values.origin ?? process.env.GUNK_PUBLIC_ORIGIN ?? "https://gunk.work").replace(/\/+$/, "");
-if (!/^https?:\/\/[^/]+$/.test(origin)) die(`--origin must be an origin like https://gunk.work, got ${origin}`);
+const domain = values.domain || process.env.GUNK_DOMAIN;
+const origin = (values.origin || process.env.GUNK_PUBLIC_ORIGIN || (domain && `https://${domain}`) ||
+  die("name the server these builds are for: --domain gunk.example.com or --origin https://gunk.example.com")).replace(/\/+$/, "");
+if (!/^https?:\/\/[^/]+$/.test(origin)) die(`--origin must be an origin like https://gunk.example.com, got ${origin}`);
 const platforms = values.platforms ? values.platforms.split(",").map((p) => p.trim()) : [...CLI_PLATFORMS];
 for (const p of platforms) if (!BUN_TARGETS[p]) die(`unknown platform ${p} (known: ${CLI_PLATFORMS.join(", ")})`);
 const outDir = values.out ?? join(CLI_DIR, "dist/release", version);

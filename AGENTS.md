@@ -101,12 +101,14 @@ write a deploy-time copy with the extras
 outside the repo) and deploy or serve that.
 
 ```bash
-bun run deploy:cloudflare                      # gunk.work
-bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
-bun run deploy:cloudflare --dry-run            # build and package only
-bun run deploy:workerd [--listen 0.0.0.0:8080] [--state DIR] [-- …workerd serve args]   # serve here
-bun run release:cli                            # CLI binaries to R2 (after a version bump)
+bun run deploy:cloudflare --domain gunk.work            # our instance; or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
+bun run deploy:cloudflare --domain gunk.work --dry-run  # build and package only
+bun run deploy:workerd --domain DOMAIN [--listen 0.0.0.0:8080] [--state DIR] [-- …workerd serve args]   # serve here
+bun run release:cli --domain gunk.work                  # CLI binaries to R2 (after a version bump)
 ```
+
+Every deploy and release names its server (`--domain` or `GUNK_DOMAIN`; for
+`release:cli`, `--origin` also does): there is no default.
 
 - **Secrets** live in `~/.config/gunk/<domain>.secrets` (mode 0600,
   `KEY=value`; `--secrets-file` or `GUNK_SECRETS_FILE` to change it). A
@@ -157,32 +159,26 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `cli/<version>/manifest.json`, then `cli/latest.json` last (left alone if
   the published one is newer). It refuses a version that's already published
   unless `--force`. Release = bump the version, commit, land, run it.
-  `--local [--persist-to DIR]` publishes to wrangler's local R2 instead (what
-  `bun run dev` reads), `--dry-run` only builds, `--platforms`, `--version`,
-  `--origin` override. The Worker serves `GET /install.sh` (with
+  The origin is the server the builds are for (`--origin`, else
+  `https://<--domain>`): `gunk update` falls back to it when no server is
+  logged in. `--local [--persist-to DIR]` publishes to wrangler's local R2
+  instead (what `bun run dev` reads; give it `--origin
+  http://127.0.0.1:8787`), `--dry-run` only builds, `--platforms` and
+  `--version` override. The Worker serves `GET /install.sh` (with
   `PUBLIC_ORIGIN` baked in), `/cli/latest.json` and `/cli/<version>/<file>`
   publicly (`server/src/cli-release.ts`); users install with
   `curl -fsSL https://<server>/install.sh | bash` and update with
-  `gunk update` (from their default server). Deploy the Worker before the
+  `gunk update` (from their default server, else the origin baked in). Deploy the Worker before the
   first release. Each server serves only what was published to its own
   bucket: a self-hoster on Cloudflare runs `release:cli --origin <theirs>`;
   workerd has no publish path yet (build the CLI from a checkout).
 - **gunk.work from CI:** pushes to `main` run all checks, then
-  `bun run deploy:cloudflare --existing-only` (`.github/workflows/deploy.yml`,
+  `bun run deploy:cloudflare --domain gunk.work --existing-only` (`.github/workflows/deploy.yml`,
   GitHub Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
   with Workers Scripts: Edit; rerun from Actions → Deploy gunk.work). That mode
   checks the existing Worker's origin and secret bindings and keeps its remote
   vars, secrets and custom domains; use the regular deploy for first setup or
   to change those. `--existing-only --dry-run` packages offline.
-- **A temporary second domain:** `GUNK_SECONDARY_DOMAIN=temp.example.com` on
-  each regular `deploy:cloudflare` serves the same Worker, secrets and storage
-  there too (password sign-in only; GitHub stays on the primary; links use the
-  domain that issued them). Before the first such deploy, check DNS and the
-  Worker's Domains & Routes for who owns that hostname (noninteractive
-  Wrangler can displace records) and write down what's there. To roll back:
-  move shared links and CLI configs to the primary (there is no redirect),
-  deploy without the variable, check the hostname left Domains & Routes
-  (remove it by hand if not), and restore the DNS you wrote down.
 
 ## Web UI (`packages/web`)
 
@@ -403,7 +399,7 @@ on, and workerd drains open connections before it exits
 
 ```bash
 bun run deploy:workerd --domain gunk.example.com --listen 127.0.0.1:8080
-bun run deploy:workerd --dry-run    # write the project, print the command
+bun run deploy:workerd --domain gunk.example.com --dry-run    # write the project, print the command
 ```
 
 **Cluster** (experimental): instances that share a bucket and a key serve as
@@ -413,7 +409,7 @@ Run the same deploy on every node, with the same secrets file, plus:
 ```bash
 export WORKERD_CLUSTER_KEY=…              # openssl rand -hex 32, the same on every node
 export WORKERD_CLUSTER_BUCKET=s3://BUCKET/gunk   # AWS_ENDPOINT_URL, AWS_ACCESS_KEY_ID, … for R2 or S3
-bun run deploy:workerd --listen 0.0.0.0:8080 -- --cluster-addr 10.0.0.1:7000 [--cluster-advertise ADDR]
+bun run deploy:workerd --domain gunk.example.com --listen 0.0.0.0:8080 -- --cluster-addr 10.0.0.1:7000 [--cluster-advertise ADDR]
 ```
 
 The key and bucket grant full control and peer traffic is unencrypted: keep
