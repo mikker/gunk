@@ -54,7 +54,7 @@ export function CommentsDrawer({ store, by, me, resolveAny }: {
   const item = (t: ThreadView) => (
     <Thread key={t.id} t={t} store={store} by={by} me={me} canResolve={!!by && (resolveAny || t.comments[0]?.by.actor === by.actor)} />
   );
-  if (threads.length === 0) return <p class="muted">No comments yet. Select text in the document to comment on it.</p>;
+  if (threads.length === 0) return <p class="muted">{by ? "No comments yet. Select text in the document to comment on it." : "No comments yet."}</p>;
   return (
     <div class="comments">
       {open.length > 0 ? <ul class="comment-threads">{open.map(item)}</ul> : <p class="muted">No open comments.</p>}
