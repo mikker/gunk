@@ -13,6 +13,7 @@ import {
   errorResponse,
   filesKey,
   rpcErrorResponse,
+  type FileEntry,
   type HttpMethod,
   type ItemDORpc,
   type PublicItemMeta,
@@ -27,7 +28,6 @@ import { attribution, guestActor } from "./auth";
 import { type Ctx, itemStub } from "./context";
 import { serveObject } from "./files";
 import { artifactPreflight } from "./headers";
-import { fileItem, renderDocEditorPage } from "./doc-page";
 import { escapeHtml, renderMarkdown } from "./markdown";
 import { serveAppIndex, serveIcon, serveManifest } from "./app-routes";
 import { isDocumentNavigation, relaunchRedirect } from "./open";
@@ -127,9 +127,8 @@ async function serveIndex(c: Ctx, item: ItemDORpc, id: string, caller: Caller, r
   }
   const text = await item.getText(caller);
   if (!text.ok) return rpcErrorResponse(text.error);
-  // A link or capability that can write gets the live editor; a view link the static page.
-  const html =
-    meta.value.role === "view" ? renderIndexPage(meta.value, text.value.text) : renderDocEditorPage(meta.value, text.value.text);
+  // Whatever the link or capability's role: a document is edited in the dashboard.
+  const html = renderIndexPage(meta.value, text.value.text);
   return new Response(c.request.method.toUpperCase() === "HEAD" ? null : html, {
     headers: { "Content-Type": "text/html; charset=utf-8" },
   });
@@ -154,4 +153,15 @@ code{font:.9em ui-monospace,monospace}img{max-width:100%}blockquote{margin:0;pad
 <main>${renderMarkdown(body)}</main>
 ${files}
 </body></html>`;
+}
+
+function fileItem(f: FileEntry): string {
+  const href = "./" + f.path.split("/").map(encodeURIComponent).join("/");
+  return `<li><a href="${escapeHtml(href)}">${escapeHtml(f.path)}</a> <small>${formatBytes(f.size)}</small></li>`;
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }

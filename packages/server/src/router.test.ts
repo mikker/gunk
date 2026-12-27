@@ -3,6 +3,7 @@ import { KIT_CSS, KIT_GUIDE, KIT_VERSION } from "@gunk/kit";
 import {
   type ApiTokenRecord,
   ARTIFACT_METHODS,
+  type FileEntry,
   hashApiToken,
   importSigningKey,
   type IndexDORpc,
@@ -14,6 +15,7 @@ import {
   signSession,
   verifyCapability,
 } from "@gunk/shared";
+import { renderIndexPage } from "./artifact";
 import type { Env } from "./env";
 import { ARTIFACT_HEADERS } from "./headers";
 import { handle } from "./router";
@@ -695,34 +697,26 @@ test("index page without index.html renders sanitized Markdown", async () => {
   expectArtifactHeaders(r);
 });
 
-test("index page without index.html: view gets the static page, edit and owner the live editor", async () => {
+test("index page without index.html: every link and capability gets the static page", async () => {
   const { env, items } = makeEnv();
-  const { item, viewUrl, editUrl } = await createItem(env, { linkAccess: "write", body: "# Hello\n</textarea><script>x</script>" });
-  const page = async (path: string) => {
+  const { item, viewUrl, editUrl } = await createItem(env, { linkAccess: "write", body: "# Hello\n<script>x</script>" });
+  const cap = (r: "view" | "edit" | "owner") => signCapability(key, { i: item.id, r, v: items.get(item.id)!.meta!.accessVersion, e: 4e9, u: "usr_owner" });
+  for (const path of [new URL(viewUrl!).pathname, new URL(editUrl!).pathname, `/c/${await cap("view")}/`, `/c/${await cap("edit")}/`, `/c/${await cap("owner")}/`]) {
     const r = await call(env, path);
     expect(r.status).toBe(200);
     expectArtifactHeaders(r);
-    return r.text();
-  };
-  const isStatic = (html: string) => {
+    const html = await r.text();
     expect(html).toContain("<h1>Hello</h1>");
-    expect(html).not.toContain("<textarea");
     expect(html).not.toContain("<script");
-  };
-  const isEditor = (html: string) => {
-    expect(html).toContain('<textarea id="src"');
-    expect(html).toContain('<script src="/_sdk.js"></script>');
-    expect(html.includes("g.text.patch(")).toBe(true);
-    // The body is escaped inside the textarea, so it can't close it.
-    expect(html).toContain("&#60;/textarea&#62;&#60;script&#62;x&#60;/script&#62;");
-    expect(html.match(/<\/textarea>/g)).toHaveLength(1);
-  };
-  isStatic(await page(new URL(viewUrl!).pathname));
-  isEditor(await page(new URL(editUrl!).pathname));
-  const cap = (r: "view" | "edit" | "owner") => signCapability(key, { i: item.id, r, v: items.get(item.id)!.meta!.accessVersion, e: 4e9, u: "usr_owner" });
-  isStatic(await page(`/c/${await cap("view")}/`));
-  isEditor(await page(`/c/${await cap("edit")}/`));
-  isEditor(await page(`/c/${await cap("owner")}/`));
+    expect(html).not.toContain("<textarea");
+  }
+});
+
+test("the static page escapes the title and links its files", () => {
+  const html = renderIndexPage({ title: "<b>T</b>", files: [{ path: "a b/c.txt", size: 2048 } as FileEntry] }, "x");
+  expect(html).toContain("<title>&#60;b&#62;T&#60;/b&#62;</title>");
+  expect(html).toContain('href="./a%20b/c.txt"');
+  expect(html).toContain("2.0 KB");
 });
 
 test("artifact methods follow ARTIFACT_METHODS", () => {
