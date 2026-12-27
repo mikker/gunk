@@ -4,15 +4,17 @@ import { type Config, loadConfig } from "../config";
 import type { Command, Ctx } from "../context";
 import { checkBinary, compareVersions, currentPlatform, downloadVerified, fetchManifest, normalizeVersion, replaceExecutable } from "../update";
 
-/** Where releases come from: --server's URL, else the default server's, else the origin baked in at build time. */
-export function releaseOrigin(config: Config, server?: string): string {
+/** Where releases come from: --server's URL, else the default server's, else the server this build was released for. */
+export function releaseOrigin(config: Config, server?: string, built: string | undefined = RELEASE_ORIGIN): string {
   if (server) {
     const s = config.servers[server] ?? Object.values(config.servers).find((e) => e.url === server.replace(/\/+$/, ""));
     if (!s) throw new Error(`no server named "${server}" (see \`gunk login\`)`);
     return s.url;
   }
   const def = config.default ? config.servers[config.default] : undefined;
-  return def?.url ?? RELEASE_ORIGIN;
+  const origin = def?.url ?? built;
+  if (!origin) throw new Error("no server to update from: run `gunk login <url>` first");
+  return origin;
 }
 
 export async function ctxReleaseOrigin(ctx: Ctx): Promise<string> {
@@ -24,8 +26,9 @@ export const update: Command = {
   usage: "[--check] [--version <version>]",
   summary: "Update gunk to the latest release",
   help:
-    "Downloads the build for this machine from the default server (or --server), checks its sha256 and replaces this\n" +
-    "binary. --check only reports; --version installs that release, older or newer.",
+    "Downloads the build for this machine from the default server (or --server; with none, the server this build was\n" +
+    "released for), checks its sha256 and replaces this binary. --check only reports; --version installs that release,\n" +
+    "older or newer.",
   flags: {
     check: { type: "boolean" },
     version: { type: "string" },

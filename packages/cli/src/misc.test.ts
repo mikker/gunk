@@ -60,6 +60,10 @@ test("every PLAN §7 command exists, and help works", async () => {
   err = "";
   expect(await main(["ls"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
   expect(err).toContain("not logged in");
+  err = "";
+  // From source no server is built in: with none logged in, update says so rather than guess one.
+  expect(await main(["update", "--check"], io, { GUNK_CONFIG: "/nonexistent/c.json" })).toBe(1);
+  expect(err).toContain("no server to update from: run `gunk login <url>` first");
 });
 
 test("kit prints the bundled guide or stylesheet, offline", async () => {

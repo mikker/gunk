@@ -5,12 +5,12 @@
 ## Install
 
 ```bash
-curl -fsSL https://gunk.work/install.sh | bash   # a release binary in ~/.local/bin
-gunk update                                      # later
+curl -fsSL https://gunk.example.com/install.sh | bash   # your server's release binary, in ~/.local/bin
+gunk update                                             # later
 ```
 
 `gunk update [--check] [--version X] [--json]` reads `<server>/cli/latest.json` from the default server (or
-`--server`; with none, the origin baked in at build time), checks the download's sha256 and swaps the binary in place.
+`--server`; with none, the server the binary was released for; from source, none), checks the download's sha256 and swaps the binary in place.
 A release binary also prints a one-line "update available" notice on stderr at most once a day (only on a terminal,
 never with `--json`; cached in `~/.config/gunk/update-check.json`; `GUNK_NO_UPDATE_NOTICE=1` turns it off).
 
@@ -22,7 +22,7 @@ bun link                 # puts `gunk` in ~/.bun/bin (add it to PATH)
 bun run build            # or: a single binary at dist/gunk (bun build --compile)
 ```
 
-Releases: `bun run release:cli` at the repo root (see AGENTS.md, "Deploying").
+Releases: `bun run release:cli --domain <server>` at the repo root (see AGENTS.md, "Deploying").
 
 To give agents the skill, write it into a skills folder. `gunk --skill` prints the copy that matches
 the installed CLI:
@@ -31,8 +31,8 @@ the installed CLI:
 ## Use
 
 ```bash
-gunk login https://gunk.work            # asks for the owner password, mints an API token
-gunk login https://gunk.work --token-stdin < token.txt   # or use an existing token
+gunk login https://gunk.example.com     # asks for the owner password, mints an API token
+gunk login https://gunk.example.com --token-stdin < token.txt   # or use an existing token
 gunk push ./my-app --read               # creates an item, uploads, prints links
 gunk help                               # every command; `gunk <cmd> --help` for one
 ```

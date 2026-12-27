@@ -128,13 +128,15 @@ describe("replacing the executable", () => {
   });
 });
 
-test("release origin: --server, else the default server, else the built-in one", () => {
+test("release origin: --server, else the default server, else the one it was released for, else none", () => {
   const config = { default: "a", servers: { a: { url: "https://a.test", token: "t" }, b: { url: "https://b.test", token: "t" } } };
   expect(releaseOrigin(config)).toBe("https://a.test");
   expect(releaseOrigin(config, "b")).toBe("https://b.test");
   expect(releaseOrigin(config, "https://b.test/")).toBe("https://b.test");
   expect(() => releaseOrigin(config, "c")).toThrow('no server named "c"');
-  expect(releaseOrigin({ servers: {} })).toBe("https://gunk.work");
+  expect(releaseOrigin({ servers: {} }, undefined, "https://built.test")).toBe("https://built.test");
+  expect(releaseOrigin(config, undefined, "https://built.test")).toBe("https://a.test");
+  expect(() => releaseOrigin({ servers: {} }, undefined, undefined)).toThrow("gunk login <url>");
 });
 
 test("compiled detection", () => {

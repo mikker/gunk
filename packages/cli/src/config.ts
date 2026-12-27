@@ -1,7 +1,7 @@
 // ~/.config/gunk/config.json: named servers and a default.
 //
-//   { "default": "gunk.work",
-//     "servers": { "gunk.work": { "url": "https://gunk.work", "token": "gk_…", "defaultTeam": "design" } } }
+//   { "default": "gunk.example.com",
+//     "servers": { "gunk.example.com": { "url": "https://gunk.example.com", "token": "gk_…", "defaultTeam": "design" } } }
 //
 // GUNK_CONFIG overrides the path (tests use it); XDG_CONFIG_HOME is honoured.
 // GUNK_URL and GUNK_TOKEN override the resolved server.
@@ -65,7 +65,7 @@ export async function saveConfig(path: string, config: Config): Promise<void> {
   await rename(tmp, path);
 }
 
-/** "https://gunk.work/" -> "https://gunk.work". Throws on anything but http(s). */
+/** "https://gunk.example.com/" -> "https://gunk.example.com". Throws on anything but http(s). */
 export function normalizeUrl(input: string): string {
   let u: URL;
   try {
