@@ -2,7 +2,7 @@
 // owns it, who may fork, and that a failed fork leaves nothing behind.
 
 import { env } from "cloudflare:test";
-import { filesPrefix, type FileEntry, type OwnerItemMeta, type ShareResponse } from "@gunk/shared";
+import { filesPrefix, type FileEntry, LIMITS, type OwnerItemMeta, type ShareResponse } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
 import { admin, body, call, createItem, newTeam, newUser, post, unique } from "./testing/http";
 
@@ -90,6 +90,11 @@ describe("a fork", () => {
     expect(r.editUrl).toBeNull();
     // A fork of a fork isn't "(fork) (fork)".
     expect((await body<ShareResponse>(await fork(r.item.id, admin), 201)).item.title).toBe("My notes (fork)");
+    // The suffix fits within the title limit.
+    const long = await createItem(admin, { title: "x".repeat(LIMITS.titleMaxLength) });
+    const title = (await body<ShareResponse>(await fork(long.id, admin), 201)).item.title;
+    expect(title).toHaveLength(LIMITS.titleMaxLength);
+    expect(title.endsWith(" (fork)")).toBe(true);
   });
 });
 

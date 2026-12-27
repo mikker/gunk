@@ -13,7 +13,7 @@
 // against the storage limits. If anything fails after the copy began, the
 // copies are deleted.
 
-import { type Caller, filesKey, type FileEntry, mintId } from "@gunk/shared";
+import { type Caller, filesKey, type FileEntry, LIMITS, mintId } from "@gunk/shared";
 import { type Ctx, itemStub, readJsonObject, unwrap } from "./context";
 import { createMinted, newItemFields } from "./api";
 import type { Authed } from "./principals";
@@ -53,10 +53,12 @@ export async function forkItem(c: Ctx, a: Authed, id: string, caller: Caller): P
   );
 }
 
-/** "Notes" -> "Notes (fork)"; a fork of a fork stays "Notes (fork)". */
+/** "Notes" -> "Notes (fork)"; a fork of a fork stays "Notes (fork)". A long title is cut to make room. */
 export function forkTitle(title: string): string {
   const base = title.trim() || "Untitled";
-  return base.endsWith("(fork)") ? base : `${base} (fork)`;
+  if (base.endsWith("(fork)")) return base;
+  const suffix = " (fork)";
+  return `${base.slice(0, LIMITS.titleMaxLength - suffix.length).trimEnd()}${suffix}`;
 }
 
 /**
