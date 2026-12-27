@@ -85,9 +85,12 @@ The same file takes GitHub sign-in and storage limits (below). A deploy
 generates whatever is missing and never changes what's there.
 
 Once Owner has an email and password, or GitHub, set `OWNER_PASSWORD=` (empty)
-and deploy again to turn the shared password off. To rotate
-`AGENT_KEY_SECRET`, set it to `NEW,OLD` and deploy; drop `OLD` once Settings → Agent
-shows it seals no key.
+and deploy again to turn the shared password off.
+
+To rotate `AGENT_KEY_SECRET`, set it to `NEW,OLD` and deploy. New keys are
+encrypted with `NEW`, and each stored key moves to `NEW` the next time the agent
+uses it. Drop `OLD` and deploy again once they've had time to move; a key that
+hadn't shows "Enter it again" in Settings → Agent, for its owner to re-enter.
 
 ## People
 

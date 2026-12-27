@@ -11,18 +11,16 @@ const fakeUrl = process.env.GUNK_E2E_ANTHROPIC;
 test.skip(!fakeUrl, "needs the fake Messages API (GUNK_E2E_ANTHROPIC, set by run.ts)");
 const fake = () => fakeAnthropicClient(fakeUrl!);
 
-// The org's key, pointed at the fake (only the org's key may use a loopback http base URL) and shared
-// with members (off by default). Stored for this file, which runs serially in one worker, and removed
+// The org's key, pointed at the fake (only the org's key may use a loopback http base URL), which
+// members without a key of their own run on. Stored for this file, which runs serially in one worker, and removed
 // after; agent-keys.spec.ts runs after every other spec, so nothing else changes the org's settings
 // meanwhile. A person of our own asks.
 test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {
   await api().json("PUT", "/api/settings/agent", { apiKey: "sk-ant-fake-e2e-0123456789abcdef", baseUrl: fakeUrl });
-  await api().json("PATCH", "/api/settings/agent", { orgKeyForAll: true });
 });
 test.afterAll(async () => {
   await api().json("DELETE", "/api/settings/agent");
-  await api().json("PATCH", "/api/settings/agent", { orgKeyForAll: false });
 });
 
 let person: Promise<Person> | null = null;
@@ -247,7 +245,7 @@ test("without a model key the agent isn't offered, and a refused prompt says why
   await expect(page.getByRole("option", { name: /^Ask:/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // The key goes, a budget runs out, or prompts come too fast while the page is open: the prompt is refused, and says why.
+  // The key goes, or prompts come too fast while the page is open: the prompt is refused, and says why.
   await page.unroute("**/api/agent/key");
   const refuse = (status: number, code: string, details: Record<string, unknown>) =>
     page.route("**/api/agent/items/*/prompt", (r) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify({ error: { code, message: "refused", details } }) }));
@@ -256,7 +254,6 @@ test("without a model key the agent isn't offered, and a refused prompt says why
   const alert = drawer(page).getByRole("alert");
   for (const [status, code, details, says] of [
     [403, "forbidden", { reason: "agent_no_key" }, "The agent needs a model key."],
-    [403, "forbidden", { reason: "agent_budget", month: "2026-12", limitUsd: 5, spentUsd: 5.25 }, "budget on your organization's key is spent ($5.25 of $5.00)"],
     [429, "rate_limited", { reason: "agent_rate_limited" }, "Wait a minute"],
   ] as const) {
     await page.unroute("**/api/agent/items/*/prompt");

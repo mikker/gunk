@@ -145,17 +145,9 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
   // -------------------------------------------------------------------------
   // Seams the tests override (testing/agent-entry.ts)
 
-  /** How the key is found for every model request, metered against the org key's budget by what this object has spent. */
+  /** How the key is found for every model request. */
   protected keys(): AgentKeyResolver {
-    return agentKeyResolver(this.env, () => this.spentUsd());
-  }
-
-  /** What this user's agent has spent so far, in USD: every conversation's pi.usage. */
-  protected async spentUsd(): Promise<number> {
-    const usage = await this.#harness.usage(context);
-    let total = 0;
-    for (const u of [...Object.values(usage.models), ...Object.values(usage.tools)]) total += u.cost.total;
-    return total;
+    return agentKeyResolver(this.env);
   }
 
   /** The model catalog: Anthropic, keyed by keys() for this object's user. */
@@ -234,9 +226,8 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
 
   /**
    * Admits a prompt: refusals (no key, no access) and a retried requestId aren't counted against
-   * PROMPTS_PER_MINUTE, only new submissions. The key (and so the org key's budget) is checked
-   * here and again at every model request; a request already under way when the budget runs out
-   * finishes, so each conversation can go past it by at most that one request.
+   * PROMPTS_PER_MINUTE, only new submissions. The key is checked here and again at every model
+   * request.
    */
   async #admit(input: AgentPromptInput): Promise<RpcResult<AgentPromptResult>> {
     const key = await this.keys()(input.uid);
@@ -420,7 +411,7 @@ export class AgentDO extends DurableObject<Env> implements AgentDORpc {
    * on the item, once the user may read it again, starts a new one). pi-durable 1.11 can't
    * delete a conversation, and a reset only changes what the model sees, so its entries, with
    * the copies of the item they hold, stay in this object's storage, unreachable, until a sweep
-   * deletes them; its usage stays in the budget (spentUsd()).
+   * deletes them.
    */
   async #forget(itemId: string): Promise<void> {
     const id = (await this.#harness.snapshot(AgentUserDoc, context))?.items[itemId];

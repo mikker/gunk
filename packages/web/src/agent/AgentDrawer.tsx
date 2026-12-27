@@ -142,7 +142,7 @@ function RowView({ row, item, onHistory, onFilesChanged }: { row: Row; item: str
     case "assistant":
       return <div class={`agent-text${row.streaming ? " is-streaming" : ""}`}>{row.text}</div>;
     case "error":
-      return <div class="agent-error" role="alert">{row.text}{(row.reason === "agent_no_key" || row.reason === "agent_budget") && <> <SettingsLink /></>}</div>;
+      return <div class="agent-error" role="alert">{row.text}{row.reason === "agent_no_key" && <> <SettingsLink /></>}</div>;
     case "tool":
       return (
         <div class={`agent-tool is-${row.status}`}>
@@ -225,14 +225,13 @@ function ProblemView({ problem, onDismiss }: { problem: AgentProblem; onDismiss:
   }
   const text =
     problem.kind === "no_key" ? "The agent needs a model key." :
-    problem.kind === "budget" ? `This month's budget on your organization's key is spent${problem.spentUsd !== null && problem.limitUsd !== null ? ` ($${problem.spentUsd.toFixed(2)} of $${problem.limitUsd.toFixed(2)})` : ""}. Add a key of your own to go on.` :
     problem.kind === "rate_limited" ? "That's a lot of prompts at once. Wait a minute and send it again." :
     problem.kind === "signed_out" ? "You're signed out. Sign in again to use the agent." :
     problem.kind === "gone" ? "You can't use the agent on this item any more." :
     problem.message;
   return (
     <div class="agent-error" role="alert">
-      <span>{text}{(problem.kind === "no_key" || problem.kind === "budget") && <> <SettingsLink /></>}</span>
+      <span>{text}{problem.kind === "no_key" && <> <SettingsLink /></>}</span>
       <Button variant="ghost" icon="close" aria-label="Dismiss" onClick={onDismiss} />
     </div>
   );

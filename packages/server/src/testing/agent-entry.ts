@@ -37,7 +37,7 @@ export class AgentDO extends RealAgentDO {
   readonly requests: string[] = [];
 
   protected override keys(): AgentKeyResolver {
-    // realKeys: the real resolver (IndexDO's key store, metered by spentUsd()).
+    // realKeys: the real resolver (IndexDO's key store).
     const real = super.keys();
     return async (uid) => {
       if (await this.ctx.storage.get<boolean>("realKeys")) return real(uid);
@@ -46,17 +46,8 @@ export class AgentDO extends RealAgentDO {
     };
   }
 
-  /** setSpent() stands in for pi.usage, which the faux model leaves at zero. */
-  protected override async spentUsd(): Promise<number> {
-    return (await this.ctx.storage.get<number>("spent")) ?? super.spentUsd();
-  }
-
   async useRealKeys(on: boolean): Promise<void> {
     await this.ctx.storage.put("realKeys", on);
-  }
-
-  async setSpent(usd: number): Promise<void> {
-    await this.ctx.storage.put("spent", usd);
   }
 
   protected override models(): Models {

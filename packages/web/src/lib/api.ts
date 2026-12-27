@@ -7,7 +7,7 @@ import type {
   Appearance,
   AgentKeyInput,
   AgentKeyStatus,
-  AgentSettingsPatchInput,
+  AgentSettingsPatch,
   AgentSettingsView,
   ApiTokenRecord,
   AuthProviders,
@@ -174,7 +174,7 @@ export const Api = {
   agentSettings: () => api<AgentSettingsView>("/api/settings/agent"),
   putOrgAgentKey: (input: Partial<AgentKeyInput>) => api<AgentSettingsView>("/api/settings/agent", { method: "PUT", json: input }),
   deleteOrgAgentKey: () => api<AgentSettingsView>("/api/settings/agent", { method: "DELETE" }),
-  patchAgentSettings: (patch: AgentSettingsPatchInput) => api<AgentSettingsView>("/api/settings/agent", { method: "PATCH", json: patch }),
+  patchAgentSettings: (patch: AgentSettingsPatch) => api<AgentSettingsView>("/api/settings/agent", { method: "PATCH", json: patch }),
 
   tokens: async (all = false) => (await api<TokensResponse>(all ? "/api/tokens?all=1" : "/api/tokens")).tokens,
   createToken: (input: TokenInput) => api<{ token: string; record: ApiTokenRecord }>("/api/tokens", { method: "POST", json: input }),

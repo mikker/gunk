@@ -4,7 +4,7 @@
 import { useMe } from "../lib/me";
 import { linkClick } from "../lib/router";
 import { pickSection, SECTION_ICONS, sections, type SectionId } from "../lib/settings";
-import { Agent, OrgAgent } from "../settings/Agent";
+import { Agent } from "../settings/Agent";
 import { Appearance } from "../settings/Appearance";
 import { Invites } from "../settings/Invites";
 import { Org } from "../settings/Org";
@@ -45,12 +45,7 @@ export function Settings({ section }: { section: string | null }) {
       body = <Invites />;
       break;
     case "org":
-      body = (
-        <>
-          <Org />
-          <OrgAgent />
-        </>
-      );
+      body = <Org />;
       break;
   }
 

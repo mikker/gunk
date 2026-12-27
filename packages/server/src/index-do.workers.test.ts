@@ -63,9 +63,10 @@ describe("migration from a v1 database", () => {
       const ix = new IndexDO(state, env); // what the next wake runs
       new IndexDO(state, env); // and again: a no-op
 
-      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(7);
-      // 6: the agent's keys and budget ledger.
-      for (const t of ["agent_keys", "agent_spend"]) expect(state.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = ?", t).toArray()).toHaveLength(1);
+      expect(state.storage.sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(8);
+      // 6: the agent's keys (8 dropped its budget ledger).
+      expect(state.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'agent_keys'").toArray()).toHaveLength(1);
+      expect(state.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'agent_spend'").toArray()).toHaveLength(0);
       // The token is now the legacy owner's, with its actor unchanged.
       expect(await ix.verifyToken(hash)).toMatchObject({
         id: "tok_old",
@@ -138,7 +139,7 @@ describe("migration from a v2 database: verified emails", () => {
       const ix = new IndexDO(state, env);
       new IndexDO(state, env); // idempotent
       const sql = state.storage.sql;
-      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(7);
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(8);
       const flag = (id: string) => sql.exec<{ v: number }>("SELECT email_verified AS v FROM users WHERE id = ?", id).one().v;
       expect([flag(ids.locked), flag(ids.gh), flag(ids.typed)]).toEqual([1, 1, 0]);
       expect((await ix.verifiedEmailUser("locked@x.io"))?.uid).toBe(ids.locked);
@@ -149,6 +150,33 @@ describe("migration from a v2 database: verified emails", () => {
       expect(await ix.markEmailVerified(ids.locked, ["other@x.io"])).toBe(false);
       expect(await ix.markEmailVerified(ids.locked, ["MOVED@x.io"])).toBe(true);
       expect(flag(ids.locked)).toBe(1);
+    });
+  });
+});
+
+describe("migration from a v7 database: the agent's budgets and switches", () => {
+  it("drops the budget ledger and the removed settings, and keeps the keys", async () => {
+    const stub = fresh();
+    await runInDurableObject(stub, (_i: IndexDO, state) => {
+      const sql = state.storage.sql;
+      sql.exec("CREATE TABLE agent_spend(user_id TEXT PRIMARY KEY, month TEXT NOT NULL, org_usd REAL NOT NULL, last_total REAL NOT NULL, last_source TEXT)");
+      sql.exec("INSERT INTO agent_spend VALUES ('usr_owner', '2026-05', 1.5, 2, 'org')");
+      for (const [k, v] of [["agent.orgKeyForAll", "true"], ["agent.monthlyBudgetUsd", "5"], ["agent.baseUrlHosts", '["proxy.example.com"]'], ["agent.enabled", "false"], ["agent.key", '{"sealed":{}}']]) {
+        sql.exec("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", k, v);
+      }
+      sql.exec(`INSERT INTO agent_keys VALUES ('usr_owner', 'ct', 'iv', 'v2.x', 'ABCD', NULL, NULL, 't')`);
+      sql.exec("UPDATE schema_info SET version = 7");
+    });
+    await runInDurableObject(stub, (_i: IndexDO, state) => {
+      new IndexDO(state, env);
+      const sql = state.storage.sql;
+      expect(sql.exec<{ version: number }>("SELECT version FROM schema_info").one().version).toBe(8);
+      expect(sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'agent_spend'").toArray()).toHaveLength(0);
+      expect(sql.exec("SELECT key, value FROM settings WHERE key LIKE 'agent.%' ORDER BY key").toArray()).toEqual([
+        { key: "agent.enabled", value: "false" },
+        { key: "agent.key", value: '{"sealed":{}}' },
+      ]);
+      expect(sql.exec("SELECT last4 FROM agent_keys").toArray()).toEqual([{ last4: "ABCD" }]);
     });
   });
 });

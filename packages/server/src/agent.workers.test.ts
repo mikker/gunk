@@ -490,28 +490,19 @@ describe("the agent", () => {
     expect((await post("/api/agent/signal", {}, u.cookie)).status).toBe(501);
   });
 
-  it("refuses a prompt once the user's monthly budget on the org key is spent", async () => {
+  it("runs a member without a key of their own on the org's key, once an admin sets one", async () => {
     const settings = (method: string, json?: unknown) =>
       call("/api/settings/agent", { method, headers: { ...admin, "Content-Type": "application/json" }, ...(json ? { body: JSON.stringify(json) } : {}) });
+    const u = await newUser();
+    const item = await createItem(u.cookie, { body: "x" });
+    await inAgent(u.user.id, (agent) => agent.useRealKeys(true));
+    expect(await body(await prompt(item.id, "1", u.cookie), 403)).toMatchObject({ error: { code: "forbidden", details: { reason: "agent_no_key" } } });
     await body(await settings("PUT", { apiKey: "sk-ant-api03-orgkeyorgkeyorgkey-WXYZ" }));
-    await body(await settings("PATCH", { orgKeyForAll: true, monthlyBudgetUsd: 1 }));
     try {
-      const u = await newUser();
-      const item = await createItem(u.cookie, { body: "x" });
-      await inAgent(u.user.id, async (agent) => {
-        await agent.useRealKeys(true);
-        await agent.setSpent(0);
-      });
       await script(u.user.id, [{ text: "one" }]);
       expect(await ask(u.user.id, item.id, "1", u.cookie)).toEqual({ status: "done" });
-      // That run cost $1.50 (on the org key, which it ran on).
-      await inAgent(u.user.id, (agent) => agent.setSpent(1.5));
-      const r = await prompt(item.id, "2", u.cookie);
-      expect(await body(r, 403)).toMatchObject({ error: { code: "forbidden", details: { reason: "agent_budget", limitUsd: 1, spentUsd: 1.5 } } });
-      expect((await transcript(item.id, u.cookie)).busy).toBe(false);
     } finally {
       await settings("DELETE");
-      await settings("PATCH", { orgKeyForAll: false, monthlyBudgetUsd: null });
     }
   });
 

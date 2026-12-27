@@ -1,6 +1,6 @@
 // The agent's keys (PLAN-AGENT §1) over HTTP and in IndexDO: storing, sealing,
-// resolving (the user's key wins), the org's switches, the monthly budget, and
-// rotating AGENT_KEY_SECRET. The real Worker and IndexDO (`worker` project).
+// resolving (the user's key wins), the org's switch, rotating AGENT_KEY_SECRET,
+// and rows an older version left behind. The real Worker and IndexDO (`worker` project).
 
 import { env, runInDurableObject } from "cloudflare:test";
 import { type AgentKeyStatus, type AgentSettingsView, INDEX_DO_NAME } from "@gunk/shared";
@@ -36,13 +36,13 @@ const sqlIn = (query: string, ...args: unknown[]) => inIndex((_i, state) => stat
 afterEach(async () => {
   await useSecret(SECRET);
   await call("/api/settings/agent", { method: "DELETE", headers: admin });
-  await patchOrg({ enabled: true, orgKeyForAll: false, monthlyBudgetUsd: null, baseUrlHosts: [] });
+  await patchOrg({ enabled: true });
 });
 
 describe("a user's own key", () => {
   it("sets, shows only its last four, replaces and removes", async () => {
     const u = await newUser();
-    expect(await status(u.cookie)).toMatchObject({ set: false, last4: null, active: null, available: true, enabled: true, orgKeyShared: false, budget: null });
+    expect(await status(u.cookie)).toMatchObject({ set: false, last4: null, active: null, available: true, enabled: true, orgKeyShared: false });
 
     const set = await body<AgentKeyStatus>(await putKey({ apiKey: KEY, model: "claude-sonnet-4-6" }, u.cookie));
     expect(set).toMatchObject({ set: true, last4: "ABCD", baseUrl: null, model: "claude-sonnet-4-6", active: "user" });
@@ -52,11 +52,8 @@ describe("a user's own key", () => {
 
     // A new model without the key again keeps the key.
     expect(await body<AgentKeyStatus>(await putKey({ model: null }, u.cookie))).toMatchObject({ set: true, last4: "ABCD", model: null });
-    // A new endpoint needs the key again (and an admin to allow its host).
-    await body(await patchOrg({ baseUrlHosts: ["proxy.example.com"] }));
-    expect((await putKey({ baseUrl: "https://proxy.example.com" }, u.cookie)).status).toBe(400);
-    const proxied = await body<AgentKeyStatus>(await putKey({ apiKey: "proxy-key-0001", baseUrl: "https://proxy.example.com/" }, u.cookie));
-    expect(proxied).toMatchObject({ last4: "0001", baseUrl: "https://proxy.example.com", readable: true, endpointAllowed: true, baseUrlHosts: ["proxy.example.com"] });
+    // Anthropic's endpoint spelled out is the same as none.
+    expect(await body<AgentKeyStatus>(await putKey({ apiKey: KEY, baseUrl: "https://api.anthropic.com/" }, u.cookie))).toMatchObject({ baseUrl: null, readable: true, endpointAllowed: true });
 
     expect(await body<AgentKeyStatus>(await call("/api/agent/key", { method: "DELETE", headers: u.cookie }))).toMatchObject({ set: false, last4: null, active: null });
     expect((await putKey({ model: "claude-sonnet-4-6" }, u.cookie)).status).toBe(400); // nothing to keep
@@ -69,7 +66,7 @@ describe("a user's own key", () => {
       { apiKey: "sk-ant-short" },
       { apiKey: KEY, baseUrl: "http://proxy.example.com" },
       { apiKey: KEY, baseUrl: "http://127.0.0.1:9000" }, // loopback http is the org's only
-      { apiKey: "proxy-key-0001", baseUrl: "https://proxy.example.com" }, // a host no admin allowed
+      { apiKey: "proxy-key-0001", baseUrl: "https://proxy.example.com" }, // a member's key goes to Anthropic only
       { apiKey: "proxy-key-0001", baseUrl: "https://10.0.0.5" },
       { apiKey: "proxy-key-0001", baseUrl: "https://169.254.169.254" },
       { apiKey: KEY, model: "gpt-9" },
@@ -128,64 +125,39 @@ describe("the org's key and settings", () => {
   it("sets, patches and removes", async () => {
     expect(await body<AgentSettingsView>(await call("/api/settings/agent", { headers: admin }))).toMatchObject({
       enabled: true,
-      orgKeyForAll: false,
-      monthlyBudgetUsd: null,
-      baseUrlHosts: [],
       available: true,
       orgKey: { set: false, readable: true, endpointAllowed: true },
     });
     expect(await body<AgentSettingsView>(await putOrg({ apiKey: ORG_KEY, baseUrl: "http://127.0.0.1:9000", model: "claude-sonnet-4-6" }))).toMatchObject({
       orgKey: { set: true, last4: "WXYZ", baseUrl: "http://127.0.0.1:9000", model: "claude-sonnet-4-6" },
     });
-    expect(await body<AgentSettingsView>(await patchOrg({ enabled: false, orgKeyForAll: true, monthlyBudgetUsd: 12.345, baseUrlHosts: ["Proxy.Example.com", "llm.example.org:8443"] }))).toMatchObject({
-      enabled: false,
-      orgKeyForAll: true,
-      monthlyBudgetUsd: 12.35,
-      baseUrlHosts: ["proxy.example.com", "llm.example.org:8443"],
-    });
-    for (const bad of [{ enabled: "no" }, { monthlyBudgetUsd: 0 }, { monthlyBudgetUsd: "5" }, { baseUrlHosts: ["10.0.0.1"] }, { baseUrlHosts: ["db.internal"] }, { baseUrlHosts: "x.example.com" }]) {
-      expect([bad, (await patchOrg(bad)).status]).toEqual([bad, 400]);
-    }
+    expect(await body<AgentSettingsView>(await patchOrg({ enabled: false }))).toMatchObject({ enabled: false });
+    expect((await patchOrg({ enabled: "no" })).status).toBe(400);
+    // Fields an older version took are ignored.
+    expect(await body<AgentSettingsView>(await patchOrg({ orgKeyForAll: false, monthlyBudgetUsd: 1, baseUrlHosts: ["x.example.com"] }))).not.toHaveProperty("monthlyBudgetUsd");
     expect(await body<AgentSettingsView>(await call("/api/settings/agent", { method: "DELETE", headers: admin }))).toMatchObject({ orgKey: { set: false } });
   });
 });
 
-describe("sharing the org's key", () => {
-  it("is off until an admin turns it on; a stored choice stays", async () => {
-    await sqlIn("DELETE FROM settings WHERE key = 'agent.orgKeyForAll'");
-    expect((await settings()).orgKeyForAll).toBe(false);
-    // Stored before the default changed: kept, either way.
-    await sqlIn("INSERT INTO settings(key, value) VALUES ('agent.orgKeyForAll', 'true')");
-    expect((await settings()).orgKeyForAll).toBe(true);
-    await body(await patchOrg({ orgKeyForAll: false }));
-    expect((await sqlIn("SELECT value FROM settings WHERE key = 'agent.orgKeyForAll'"))[0]).toEqual({ value: "false" });
-    expect((await settings()).orgKeyForAll).toBe(false);
-  });
-});
-
 describe("where a user's key may go", () => {
-  it("only to Anthropic or a host the org allows, checked again at every use", async () => {
+  it("only to Anthropic's endpoint, checked again at every use", async () => {
     const u = await newUser();
     const uid = u.user.id;
     const keyOf = () => inIndex((index) => index.agentKey(uid));
-    await body(await patchOrg({ baseUrlHosts: ["proxy.example.com"] }));
-    await body(await putKey({ apiKey: "proxy-key-0001", baseUrl: "https://proxy.example.com/v1" }, u.cookie));
-    expect((await keyOf())?.baseUrl).toBe("https://proxy.example.com/v1");
-
-    // The admin stops allowing it: the key stays stored but isn't used, and Settings says why.
-    await body(await patchOrg({ baseUrlHosts: [] }));
-    expect(await keyOf()).toBeNull();
-    expect(await status(u.cookie)).toMatchObject({ set: true, readable: true, endpointAllowed: false, active: null, baseUrlHosts: [] });
-    // Changing only the model needs the endpoint to be allowed too.
-    const r = await putKey({ model: null, baseUrl: "https://proxy.example.com/v1" }, u.cookie);
+    const r = await putKey({ apiKey: "proxy-key-0001", baseUrl: "https://proxy.example.com/v1" }, u.cookie);
     expect(await body(r, 400)).toMatchObject({ error: { details: { reason: "agent_endpoint_not_allowed" } } });
 
-    // A key stored before these checks, pointing at a private address: never used.
+    // A key stored for another host (when an admin could allow one): stays stored, isn't used, and Settings says why.
     await body(await putKey({ apiKey: KEY }, u.cookie));
-    await sqlIn("UPDATE agent_keys SET base_url = 'https://169.254.169.254' WHERE user_id = ?", uid);
-    await body(await patchOrg({ baseUrlHosts: ["169.254.169.254.nip.io"] }));
+    await sqlIn("UPDATE agent_keys SET base_url = 'https://proxy.example.com/v1' WHERE user_id = ?", uid);
     expect(await keyOf()).toBeNull();
-    expect((await status(u.cookie)).endpointAllowed).toBe(false);
+    expect(await status(u.cookie)).toMatchObject({ set: true, endpointAllowed: false, active: null });
+    // Changing only the model doesn't make it usable.
+    const model = await putKey({ model: null, baseUrl: "https://proxy.example.com/v1" }, u.cookie);
+    expect(await body(model, 400)).toMatchObject({ error: { details: { reason: "agent_endpoint_not_allowed" } } });
+    // Without a usable key of their own, they run on the org's.
+    await body(await putOrg({ apiKey: ORG_KEY }));
+    expect((await keyOf())?.source).toBe("org");
   });
 
   it("the org's key keeps any endpoint", async () => {
@@ -198,17 +170,16 @@ describe("where a user's key may go", () => {
 });
 
 describe("which key the agent runs on", () => {
-  it("the user's wins; else the org's while shared; none while the agent is off", async () => {
+  it("the user's wins; else the org's, once set; none while the agent is off", async () => {
     const u = await newUser();
     const uid = u.user.id;
     const keyOf = () => inIndex((index) => index.agentKey(uid));
 
     expect(await keyOf()).toBeNull();
-    await body(await putOrg({ apiKey: ORG_KEY, model: "claude-sonnet-4-6" }));
-    // Not shared until an admin says so.
-    expect(await keyOf()).toBeNull();
     expect(await status(u.cookie)).toMatchObject({ active: null, orgKeyShared: false });
-    await body(await patchOrg({ orgKeyForAll: true }));
+    // Setting the org's key is what shares it; a switch stored by an older version doesn't matter.
+    await sqlIn("INSERT OR REPLACE INTO settings(key, value) VALUES ('agent.orgKeyForAll', 'false')");
+    await body(await putOrg({ apiKey: ORG_KEY, model: "claude-sonnet-4-6" }));
     expect(await keyOf()).toEqual({ source: "org", provider: "anthropic", apiKey: ORG_KEY, baseUrl: null, model: "claude-sonnet-4-6" });
     expect(await status(u.cookie)).toMatchObject({ active: "org", orgKeyShared: true });
 
@@ -216,15 +187,16 @@ describe("which key the agent runs on", () => {
     expect(await keyOf()).toEqual({ source: "user", provider: "anthropic", apiKey: KEY, baseUrl: null, model: null });
     expect((await status(u.cookie)).active).toBe("user");
 
-    // orgKeyForAll off: only people with their own key.
-    await body(await patchOrg({ orgKeyForAll: false }));
+    // The org's key removed: only people with their own key.
+    await call("/api/settings/agent", { method: "DELETE", headers: admin });
     expect((await keyOf())?.source).toBe("user");
     await call("/api/agent/key", { method: "DELETE", headers: u.cookie });
     expect(await keyOf()).toBeNull();
     expect(await status(u.cookie)).toMatchObject({ active: null, orgKeyShared: false });
 
     // The agent off: no key, not even the user's own.
-    await body(await patchOrg({ orgKeyForAll: true, enabled: false }));
+    await body(await putOrg({ apiKey: ORG_KEY }));
+    await body(await patchOrg({ enabled: false }));
     await body(await putKey({ apiKey: KEY }, u.cookie));
     expect(await keyOf()).toBeNull();
     expect(await status(u.cookie)).toMatchObject({ set: true, active: null, enabled: false });
@@ -234,36 +206,6 @@ describe("which key the agent runs on", () => {
     expect((await keyOf())?.source).toBe("user");
     await body(await send("PATCH", `/api/users/${uid}`, { status: "disabled" }, admin));
     expect(await keyOf()).toBeNull();
-  });
-
-  it("caps each user's monthly spend on the org key, not on their own", async () => {
-    const u = await newUser();
-    const uid = u.user.id;
-    const metered = (total: number) => inIndex((index) => index.meteredAgentKey(uid, total));
-    await body(await putOrg({ apiKey: ORG_KEY }));
-    await body(await patchOrg({ orgKeyForAll: true, monthlyBudgetUsd: 1 }));
-
-    expect((await metered(0)).key?.source).toBe("org"); // request 1 runs on the org key…
-    expect((await metered(0.6)).key?.source).toBe("org"); // …and cost 0.60
-    const over = await metered(1.1); // request 2 cost 0.50: 1.10 of 1.00
-    expect(over.key).toBeNull();
-    expect(over.overBudget).toMatchObject({ limitUsd: 1, spentUsd: expect.closeTo(1.1, 5) });
-    expect(await inIndex((index) => index.agentKey(uid))).toBeNull();
-    expect((await status(u.cookie)).budget).toMatchObject({ limitUsd: 1, spentUsd: expect.closeTo(1.1, 5) });
-    expect((await status(u.cookie)).active).toBeNull();
-
-    // Their own key isn't capped, and what it spends isn't charged to the org.
-    await body(await putKey({ apiKey: KEY }, u.cookie));
-    expect((await metered(1.1)).key?.source).toBe("user");
-    expect((await metered(50)).key?.source).toBe("user");
-    expect((await status(u.cookie)).budget?.spentUsd).toBeCloseTo(1.1, 5);
-
-    // A higher cap lets them back on the org key.
-    await call("/api/agent/key", { method: "DELETE", headers: u.cookie });
-    await body(await patchOrg({ monthlyBudgetUsd: 2 }));
-    expect((await metered(50)).key?.source).toBe("org");
-    await body(await patchOrg({ monthlyBudgetUsd: null }));
-    expect((await metered(100)).key?.source).toBe("org");
   });
 });
 
@@ -278,7 +220,6 @@ describe("AGENT_KEY_SECRET", () => {
         (JSON.parse(state.storage.sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'agent.key'").one().value) as { sealed: { kid: string } }).sealed.kid,
       ]);
     const [oldUser, oldOrg] = await kids();
-    await body(await patchOrg({ orgKeyForAll: true }));
 
     await useSecret(`new-secret-0123456789abcdef, ${SECRET}`);
     expect((await inIndex((index) => index.agentKey(u.user.id)))?.apiKey).toBe(KEY);
@@ -297,28 +238,14 @@ describe("AGENT_KEY_SECRET", () => {
     expect((await inIndex((index) => index.agentKey(u.user.id)))?.apiKey).toBe(ORG_KEY);
   });
 
-  it("a key sealed under a secret no longer set shows as unreadable, and admins see what each secret seals", async () => {
-    await sqlIn("DELETE FROM agent_keys"); // other tests' keys: this one counts
+  it("a key sealed under a secret no longer set shows as unreadable until entered again", async () => {
     const u = await newUser();
     await body(await putKey({ apiKey: KEY }, u.cookie));
     await body(await putOrg({ apiKey: ORG_KEY }));
-    const old = (await keyring(SECRET))!.current.id;
-    expect((await settings()).secrets).toEqual([{ id: old, position: 1, keys: 2 }]);
 
-    // Rotated: the old secret still seals both, until they're read.
-    await useSecret(`new-secret-0123456789abcdef, ${SECRET}`);
-    const fresh = (await keyring("new-secret-0123456789abcdef"))!.current.id;
-    expect((await settings()).secrets).toEqual([{ id: fresh, position: 1, keys: 0 }, { id: old, position: 2, keys: 2 }]);
-    expect(await status(u.cookie)).toMatchObject({ readable: true, active: "user" }); // reads (and re-seals) the user's
-    expect((await settings()).secrets).toEqual([{ id: fresh, position: 1, keys: 1 }, { id: old, position: 2, keys: 1 }]);
-
-    // The old secret dropped too early: the org's key can't be read, and says so.
+    // The old secret dropped: neither key can be read, and Settings says so.
     await useSecret("new-secret-0123456789abcdef");
-    const view = await settings();
-    expect(view.orgKey).toMatchObject({ set: true, last4: "WXYZ", readable: false });
-    expect(view.secrets).toEqual([{ id: fresh, position: 1, keys: 1 }, { id: old, position: null, keys: 1 }]);
-    // A wrong secret: the user's is unreadable too, and the agent falls back to nothing.
-    await useSecret("some-other-secret-0123456789");
+    expect((await settings()).orgKey).toMatchObject({ set: true, last4: "WXYZ", readable: false });
     expect(await status(u.cookie)).toMatchObject({ set: true, last4: "ABCD", readable: false, active: null });
     // Entering it again fixes it.
     await body(await putKey({ apiKey: KEY }, u.cookie));

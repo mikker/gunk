@@ -14,7 +14,8 @@
 // whitespace. The first encrypts; any of them decrypts. IndexDO re-seals a key
 // under the first secret (and as v2) when it reads one sealed otherwise. To
 // rotate: put the new secret first, keep the old one after it, redeploy; drop
-// the old one once Settings → Organization shows it seals no key.
+// the old one later. A key not read in between can't be read then: Settings
+// asks its owner to enter it again.
 //
 // WebCrypto only: runs on Workers and workerd alike.
 
@@ -39,8 +40,6 @@ export type Keyring = {
   current: { kid: string; id: string; key: CryptoKey };
   /** By secret id. */
   byId: Map<string, CryptoKey>;
-  /** The secret ids, in AGENT_KEY_SECRET's order (the first is current). */
-  ids: string[];
 };
 
 /** The secrets in AGENT_KEY_SECRET, newest first; [] when unset. */
@@ -54,7 +53,7 @@ export async function keyring(value: string | undefined): Promise<Keyring | null
   if (secrets.length === 0 || secrets.some((s) => s.length < MIN_SECRET_LENGTH)) return null;
   const keys = await Promise.all(secrets.map(derive));
   const first = keys[0]!;
-  return { current: { kid: `${FORMAT}.${first.id}`, id: first.id, key: first.key }, byId: new Map(keys.map((k) => [k.id, k.key])), ids: keys.map((k) => k.id) };
+  return { current: { kid: `${FORMAT}.${first.id}`, id: first.id, key: first.key }, byId: new Map(keys.map((k) => [k.id, k.key])) };
 }
 
 async function derive(secret: string): Promise<{ id: string; key: CryptoKey }> {

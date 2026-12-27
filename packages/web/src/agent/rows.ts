@@ -117,8 +117,6 @@ export function failureText(reason: string, detail?: string): string {
   switch (reason) {
     case "agent_no_key":
       return "No model key is set for you or your organization.";
-    case "agent_budget":
-      return "This month's budget on your organization's key ran out.";
     case "turn_limit":
       return "Stopped after too many steps. Ask again to go on.";
     case "interrupted":

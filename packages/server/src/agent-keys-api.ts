@@ -6,13 +6,13 @@
 //   DELETE  /api/agent/key                                                -> AgentKeyStatus
 //   GET     /api/settings/agent   admin                                   -> AgentSettingsView
 //   PUT     /api/settings/agent   admin: the org key, as PUT /api/agent/key -> AgentSettingsView
-//   PATCH   /api/settings/agent   admin { enabled?, orgKeyForAll?, monthlyBudgetUsd?, baseUrlHosts? } -> AgentSettingsView
+//   PATCH   /api/settings/agent   admin { enabled? }                      -> AgentSettingsView
 //   DELETE  /api/settings/agent   admin: removes the org key              -> AgentSettingsView
 //
 // No response carries a key, only its last four characters. A PUT without
 // apiKey keeps the stored key and changes its model; a new baseUrl needs the
-// key again. A member's baseUrl must be Anthropic's or on a host the admin
-// allows (baseUrlHosts); the org's may be any. What each field takes:
+// key again. A member's key goes to Anthropic's endpoint only; the org's may
+// name any. What each field takes:
 // agent-key-input.ts. The model must be one of the agent's catalog
 // (AGENT_MODELS), or empty for the default.
 
@@ -20,7 +20,7 @@ import {
   type AgentKeyInput,
   type AgentKeyOwner,
   type AgentKeyStatus,
-  type AgentSettingsPatchInput,
+  type AgentSettingsPatch,
   type AgentSettingsView,
   type ApiRoute,
   GunkError,
@@ -54,8 +54,7 @@ export async function handleAgentKeys(route: AgentKeysRoute, c: Ctx, a: Authed):
   if (method === "DELETE") unwrap(await index.deleteAgentKey(owner));
   if (method === "PATCH") {
     const b = await readJsonObject(c.request);
-    const patch: AgentSettingsPatchInput = {};
-    for (const k of ["enabled", "orgKeyForAll", "monthlyBudgetUsd", "baseUrlHosts"] as const) if (b[k] !== undefined) (patch as Record<string, unknown>)[k] = b[k];
+    const patch: AgentSettingsPatch = b.enabled !== undefined ? { enabled: b.enabled as boolean } : {};
     unwrap(await index.patchAgentSettings(patch));
   }
   return json({ ...(await index.getAgentSettings()), ...catalog } satisfies AgentSettingsView);

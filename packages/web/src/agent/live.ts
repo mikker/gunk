@@ -11,8 +11,6 @@ import { applyMessage, applyPage, type Conversation, EMPTY, newest, type Pending
 
 export type AgentProblem =
   | { kind: "no_key" }
-  /** The monthly budget on the org key is spent. */
-  | { kind: "budget"; spentUsd: number | null; limitUsd: number | null }
   /** Too many prompts in a minute. */
   | { kind: "rate_limited" }
   | { kind: "signed_out" }
@@ -223,10 +221,6 @@ export function clearProblem(item: string): void {
 export function problemOf(e: unknown): AgentProblem {
   const reason = e instanceof ApiError ? e.details?.reason : undefined;
   if (reason === AGENT_REFUSAL.noKey) return { kind: "no_key" };
-  if (reason === AGENT_REFUSAL.budget) {
-    const d = (e as ApiError).details!;
-    return { kind: "budget", spentUsd: typeof d.spentUsd === "number" ? d.spentUsd : null, limitUsd: typeof d.limitUsd === "number" ? d.limitUsd : null };
-  }
   if (reason === AGENT_REFUSAL.rate || (e instanceof ApiError && e.status === 429)) return { kind: "rate_limited" };
   if (e instanceof ApiError && e.status === 401) return { kind: "signed_out" };
   if (e instanceof ApiError && e.status === 404) return { kind: "gone" };

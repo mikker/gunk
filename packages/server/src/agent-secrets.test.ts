@@ -52,7 +52,7 @@ test("rotation: the first secret seals, any of them unseals", async () => {
   const sealed = await seal(old, "sk-ant-old", org);
   const rotated = (await keyring(`${B}, ${A}`))!;
   expect(rotated.current.kid).not.toBe(sealed.kid);
-  expect(rotated.ids).toEqual([rotated.current.id, old.current.id]);
+  expect([...rotated.byId.keys()]).toEqual([rotated.current.id, old.current.id]);
   expect(needsReseal(rotated, sealed)).toBe(true);
   expect(await unseal(rotated, sealed, org)).toBe("sk-ant-old");
   const resealed = await seal(rotated, "sk-ant-old", org);

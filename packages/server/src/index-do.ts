@@ -15,19 +15,17 @@
 //                            table, not items.slug, is what makes slugs unique.
 //   users, identities, teams, team_members, invites, device_codes, settings
 //                            directory.ts
-//   agent_keys, agent_spend  the agent's keys and budget ledger: agent-key-store.ts
+//   agent_keys               the agent's keys: agent-key-store.ts
 
 import { DurableObject } from "cloudflare:workers";
 import {
-  type AgentBudget,
   type AgentKey,
   type AgentKeyInfo,
   type AgentKeyInput,
   type AgentKeyOwner,
   type AgentKeyStatus,
   type AgentKeyView,
-  type AgentSecretUse,
-  type AgentSettingsPatchInput,
+  type AgentSettingsPatch,
   type AgentSettingsView,
   type ApiTokenRecord,
   b64urlDecode,
@@ -74,10 +72,10 @@ import {
   utf8,
   type Viewer,
 } from "@gunk/shared";
-import { cleanBaseUrlHosts, cleanBudget, cleanKeyInput, last4, monthOf, userEndpointAllowed } from "./agent-key-input";
+import { cleanKeyInput, last4, userEndpointAllowed } from "./agent-key-input";
 import * as keys from "./agent-key-store";
 import { NO_AGENT_KEY, ownerTag, type StoredKey } from "./agent-key-store";
-import { type Binding, type Keyring, keyring, MIN_SECRET_LENGTH, needsReseal, parseKid, seal, unseal } from "./agent-secrets";
+import { type Binding, type Keyring, keyring, MIN_SECRET_LENGTH, needsReseal, seal, unseal } from "./agent-secrets";
 import * as dir from "./directory";
 import type { Env } from "./env";
 import { migrate, SCHEMA, searchKey } from "./index-schema";
@@ -661,9 +659,9 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
 
   // -------------------------------------------------------------------------
   // The agent's keys (PLAN-AGENT §1, agent-key-store.ts). Keys are sealed here
-  // (agent-secrets.ts) and only agentKey()/meteredAgentKey() return one in
-  // plaintext, to AgentDO. Without AGENT_KEY_SECRET nothing can be stored or
-  // read, and the agent is off.
+  // (agent-secrets.ts) and only agentKey() returns one in plaintext, to
+  // AgentDO. Without AGENT_KEY_SECRET nothing can be stored or read, and the
+  // agent is off.
 
   #ring: { secret: string | undefined; ring: Promise<Keyring | null> } | null = null;
 
@@ -698,47 +696,18 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     return plain;
   }
 
-  /**
-   * The key `uid`'s agent runs on: the user's own, else the org's while
-   * orgKeyForAll and within the user's monthly budget on it. `totalUsd` is the
-   * user's AgentDO's spend so far (pi.usage): given, it is metered (agent-key-store.ts).
-   */
-  private async resolveAgentKey(uid: string, totalUsd: number | null): Promise<{ key: AgentKey | null; overBudget: AgentBudget | null }> {
-    const none = { key: null, overBudget: null };
-    const ring = await this.keyring();
-    const config = keys.getConfig(this.sql);
-    if (!ring || !config.enabled || !dir.principal(this.sql, uid)) return none;
-
-    let key: AgentKey | null = null;
-    const own = keys.getKey(this.sql, { kind: "user", uid });
-    // A user's key goes only where the org allows now, whatever was allowed when it was stored.
-    const ownPlain = own && userEndpointAllowed(own.baseUrl, config.baseUrlHosts) && (await this.openKey(ring, { kind: "user", uid }, own));
-    if (own && ownPlain) key = { source: "user", provider: "anthropic", apiKey: ownPlain, baseUrl: own.baseUrl, model: own.model };
-    else if (config.orgKeyForAll) {
-      const org = keys.getKey(this.sql, { kind: "org" });
-      const orgPlain = org && (await this.openKey(ring, { kind: "org" }, org));
-      if (org && orgPlain) key = { source: "org", provider: "anthropic", apiKey: orgPlain, baseUrl: org.baseUrl, model: org.model };
-    }
-
-    return this.tx(() => {
-      const nowMs = Date.now();
-      const spent = totalUsd === null ? keys.orgSpend(this.sql, uid, nowMs) : keys.meter(this.sql, uid, totalUsd, nowMs);
-      const limit = keys.getConfig(this.sql).monthlyBudgetUsd;
-      const overBudget = key?.source === "org" && limit !== null && spent >= limit ? { month: monthOf(nowMs), limitUsd: limit, spentUsd: spent } : null;
-      const resolved = overBudget ? null : key;
-      if (totalUsd !== null) keys.recordSource(this.sql, uid, resolved?.source ?? null);
-      return { key: resolved, overBudget };
-    });
-  }
-
+  /** The key `uid`'s agent runs on: the user's own, else the org's. */
   async agentKey(uid: string): Promise<AgentKey | null> {
-    return (await this.resolveAgentKey(uid, null)).key;
-  }
-
-  /** Not in IndexDORpc: agentKey() for a model request, metered against the org key's monthly budget. */
-  async meteredAgentKey(uid: string, totalUsd: number): Promise<{ key: AgentKey | null; overBudget: AgentBudget | null }> {
-    if (!Number.isFinite(totalUsd) || totalUsd < 0) throw new Error("meteredAgentKey: totalUsd must be a non-negative number");
-    return this.resolveAgentKey(uid, totalUsd);
+    const ring = await this.keyring();
+    if (!ring || !keys.getConfig(this.sql).enabled || !dir.principal(this.sql, uid)) return null;
+    const own = keys.getKey(this.sql, { kind: "user", uid });
+    // A user's key goes only to Anthropic's endpoint, whatever an older version let it store.
+    const ownPlain = own && userEndpointAllowed(own.baseUrl) && (await this.openKey(ring, { kind: "user", uid }, own));
+    if (own && ownPlain) return { source: "user", provider: "anthropic", apiKey: ownPlain, baseUrl: own.baseUrl, model: own.model };
+    const org = keys.getKey(this.sql, { kind: "org" });
+    const orgPlain = org && (await this.openKey(ring, { kind: "org" }, org));
+    if (org && orgPlain) return { source: "org", provider: "anthropic", apiKey: orgPlain, baseUrl: org.baseUrl, model: org.model };
+    return null;
   }
 
   async agentKeyInfo(owner: AgentKeyOwner): Promise<AgentKeyInfo> {
@@ -746,30 +715,23 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 
   /** What Settings shows of a stored key: whether the server can read it, and (a user's) send it where it names. */
-  private async keyView(ring: Keyring | null, owner: AgentKeyOwner, stored: StoredKey | null, hosts: readonly string[]): Promise<AgentKeyView> {
+  private async keyView(ring: Keyring | null, owner: AgentKeyOwner, stored: StoredKey | null): Promise<AgentKeyView> {
     if (!stored) return { ...keys.NO_AGENT_KEY, readable: true, endpointAllowed: true };
     const readable = ring !== null && (await unseal(ring, stored.sealed, bindingOf(owner, stored.baseUrl))) !== null;
-    return { ...keys.infoOf(stored), readable, endpointAllowed: owner.kind === "org" || userEndpointAllowed(stored.baseUrl, hosts) };
+    return { ...keys.infoOf(stored), readable, endpointAllowed: owner.kind === "org" || userEndpointAllowed(stored.baseUrl) };
   }
 
   /** Not in IndexDORpc: GET /api/agent/key, without the model catalog (the Worker adds it). */
   async agentKeyStatus(uid: string): Promise<Omit<AgentKeyStatus, "models" | "defaultModel">> {
     const ring = await this.keyring();
-    const { key } = await this.resolveAgentKey(uid, null);
-    const config = keys.getConfig(this.sql);
-    const orgKeyShared = config.orgKeyForAll && keys.getKey(this.sql, { kind: "org" }) !== null;
-    const nowMs = Date.now();
+    const key = await this.agentKey(uid);
     const owner: AgentKeyOwner = { kind: "user", uid };
     return {
-      ...(await this.keyView(ring, owner, keys.getKey(this.sql, owner), config.baseUrlHosts)),
+      ...(await this.keyView(ring, owner, keys.getKey(this.sql, owner))),
       active: key?.source ?? null,
       available: ring !== null,
-      enabled: config.enabled,
-      orgKeyShared,
-      baseUrlHosts: config.baseUrlHosts,
-      budget: orgKeyShared && config.monthlyBudgetUsd !== null
-        ? { month: monthOf(nowMs), limitUsd: config.monthlyBudgetUsd, spentUsd: keys.orgSpend(this.sql, uid, nowMs) }
-        : null,
+      enabled: keys.getConfig(this.sql).enabled,
+      orgKeyShared: keys.getKey(this.sql, { kind: "org" }) !== null,
     };
   }
 
@@ -777,7 +739,7 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
     const ring = await this.keyring();
     if (!ring) return err("not_implemented", "the server can't store agent keys: AGENT_KEY_SECRET isn't set", { reason: "no_agent_key_secret" });
     if (owner.kind === "user" && !dir.getUser(this.sql, owner.uid)) return err("not_found", "no such user");
-    const clean = cleanKeyInput(input, owner, keys.getConfig(this.sql).baseUrlHosts);
+    const clean = cleanKeyInput(input, owner);
     if (!clean.ok) return clean;
     const { apiKey, baseUrl, model } = clean.value;
     const sealed = apiKey === null ? null : await seal(ring, apiKey, bindingOf(owner, baseUrl));
@@ -802,50 +764,17 @@ export class IndexDO extends DurableObject<Env> implements IndexDORpc {
   }
 
   async getAgentSettings(): Promise<Omit<AgentSettingsView, "models" | "defaultModel">> {
-    const config = keys.getConfig(this.sql);
     const ring = await this.keyring();
     return {
-      enabled: config.enabled,
-      orgKeyForAll: config.orgKeyForAll,
-      monthlyBudgetUsd: config.monthlyBudgetUsd,
-      baseUrlHosts: config.baseUrlHosts,
-      orgKey: await this.keyView(ring, { kind: "org" }, keys.getKey(this.sql, { kind: "org" }), config.baseUrlHosts),
+      enabled: keys.getConfig(this.sql).enabled,
+      orgKey: await this.keyView(ring, { kind: "org" }, keys.getKey(this.sql, { kind: "org" })),
       available: ring !== null,
-      secrets: this.secretUse(ring),
     };
   }
 
-  /** The configured secrets in order, then any other secret a stored key is still sealed under. */
-  private secretUse(ring: Keyring | null): AgentSecretUse[] {
-    const counts = new Map<string, number>();
-    for (const [kid, n] of keys.keysByKid(this.sql)) {
-      const id = parseKid(kid)?.id ?? kid;
-      counts.set(id, (counts.get(id) ?? 0) + n);
-    }
-    const ids = ring?.ids ?? [];
-    const configured = ids.map((id, i) => ({ id, position: i + 1, keys: counts.get(id) ?? 0 }));
-    const gone = [...counts].filter(([id]) => !ids.includes(id)).map(([id, n]) => ({ id, position: null, keys: n }));
-    return [...configured, ...gone];
-  }
-
-  async patchAgentSettings(patch: AgentSettingsPatchInput): Promise<RpcResult<Omit<AgentSettingsView, "models" | "defaultModel">>> {
-    const clean: Partial<keys.AgentConfig> = {};
-    for (const k of ["enabled", "orgKeyForAll"] as const) {
-      if (patch[k] === undefined) continue;
-      if (typeof patch[k] !== "boolean") return err("bad_request", `${k} must be a boolean`);
-      clean[k] = patch[k];
-    }
-    if (patch.monthlyBudgetUsd !== undefined) {
-      const b = cleanBudget(patch.monthlyBudgetUsd);
-      if (!b.ok) return b;
-      clean.monthlyBudgetUsd = b.value;
-    }
-    if (patch.baseUrlHosts !== undefined) {
-      const h = cleanBaseUrlHosts(patch.baseUrlHosts);
-      if (!h.ok) return h;
-      clean.baseUrlHosts = h.value;
-    }
-    this.tx(() => keys.patchConfig(this.sql, clean));
+  async patchAgentSettings(patch: AgentSettingsPatch): Promise<RpcResult<Omit<AgentSettingsView, "models" | "defaultModel">>> {
+    if (patch.enabled !== undefined && typeof patch.enabled !== "boolean") return err("bad_request", "enabled must be a boolean");
+    this.tx(() => keys.patchConfig(this.sql, patch));
     return ok(await this.getAgentSettings());
   }
 

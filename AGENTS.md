@@ -129,15 +129,9 @@ Every deploy and release names its server (`--domain` or `GUNK_DOMAIN`; for
   one deploy) with a value that isn't in `~/.config/gunk/<domain>.secrets`:
   the next full deploy replaces it, and every key sealed under it becomes
   unreadable (Settings then says "Enter it again" for each). To rotate, edit
-  the file (`NEW,OLD`) and redeploy; drop `OLD` once Settings → Agent →
-  Encryption shows it seals no key. Losing the file loses every stored
-  key, the same way: back it up with the others. Not built, but cheap: the
-  deploy script could catch a mismatch before deploying, since
-  `GET /api/settings/agent` (with `BOOTSTRAP_TOKEN`) lists each configured
-  secret's ID (`secrets[].id`, HKDF of the secret, as in `agent-secrets.ts`)
-  and how many keys it seals: derive the IDs of the file's secrets the same
-  way and refuse when production's secret 1, or any secret still sealing keys,
-  isn't among them.
+  the file (`NEW,OLD`) and redeploy; keys move to `NEW` as they're used, and
+  one still under `OLD` when it's dropped says "Enter it again". Losing the
+  file loses every stored key, the same way: back it up with the others.
 - **Cloudflare** (`scripts/deploy-cloudflare.ts`) reads `CLOUDFLARE_API_TOKEN`
   and `CLOUDFLARE_ACCOUNT_ID` from the environment, else from
   `~/.config/gunk/cloudflare.env` (override with `GUNK_CLOUDFLARE_ENV`).
@@ -264,29 +258,26 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   `agent-keys-api.ts` the `/api/agent/*` and `/api/settings/agent` routes.
 - **Keys** (PLAN-AGENT §1): IndexDO stores them, sealed with AES-GCM under a
   key HKDF-derived from `AGENT_KEY_SECRET` (`agent-secrets.ts`); the org key
-  and the agent's switches are `settings` rows, users' keys the `agent_keys`
-  table (`agent-key-store.ts`); input rules in `agent-key-input.ts`. Only
-  `IndexDO.agentKey`/`meteredAgentKey` return a key in plaintext, to AgentDO;
-  clients see `last4`. The user's key wins; the org's applies while
-  `orgKeyForAll` (off unless an admin turns it on), within the optional
-  per-user monthly budget (USD), metered from pi-durable's `pi.usage` totals
-  in `agent_spend`. **Endpoints:** the org's key may use any https base URL
-  (and loopback http, for tests); a user's only Anthropic's or a host an admin
-  allows (`agent.baseUrlHosts`: public DNS names, no IPs, single labels or
-  `.internal`/`.local`/`.lan`/`.localhost`), checked when set and at every use,
-  and model requests never follow redirects (`agent-model.ts`), so a member
-  can't make the server fetch internal addresses. A sealed key is bound to its
-  owner and base URL (format `v2`; `v1`, owner only, still reads and is
-  re-sealed). Without `AGENT_KEY_SECRET` nothing is stored and the agent is
-  off. **Rotate** by setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any
-  unseals, and a key read under OLD is re-sealed under NEW; drop OLD once
-  Settings → Agent shows it seals no key (or the keys were re-entered;
-  one that can't be read says so in Settings, `readable: false`). The budget
-  is checked at each prompt and each model request, so a request under way
-  when it runs out finishes: each conversation can go past it by that one
-  request. AgentDO also refuses more than 30 prompts a
-  minute per user, counting only admitted ones (not refusals or a retried
-  `requestId`), in memory per instance.
+  and the agent's on/off switch are `settings` rows, users' keys the
+  `agent_keys` table (`agent-key-store.ts`); input rules in
+  `agent-key-input.ts`. Only `IndexDO.agentKey` returns a key in plaintext, to
+  AgentDO; clients see `last4`. The user's key wins; else the org's, if an
+  admin set one: setting it is what shares it with every member. Settings →
+  Agent holds both (the org's for admins). **Endpoints:** the org's key may use
+  any https base URL (and loopback http, for tests and `agent:runtimes`); a
+  user's only Anthropic's, checked when set and at every use, and model
+  requests never follow redirects (`agent-model.ts`), so a member can't make
+  the server fetch internal addresses. A sealed key is bound to its owner and
+  base URL (format `v2`; `v1`, owner only, still reads and is re-sealed).
+  Without `AGENT_KEY_SECRET` nothing is stored and the agent is off. **Rotate**
+  by setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any unseals, and a
+  key read under OLD is re-sealed under NEW; one that can't be read says so in
+  Settings (`readable: false`, "Enter it again"). Index schema 8 dropped what
+  per-user budgets, the share switch and admin-allowed hosts left
+  (`agent_spend`, their settings rows); a member's key stored for such a host
+  stays, unused (`endpointAllowed: false`). AgentDO also refuses more than 30
+  prompts a minute per user, counting only admitted ones (not refusals or a
+  retried `requestId`), in memory per instance.
 - **Live socket** (`GET /api/agent/ws`, protocol in `shared/src/agent-live.ts`):
   hibernatable sockets on `AgentDO`, one pi-durable watch per watched item,
   re-made from the sockets' attachments when the object wakes; clients resume
@@ -310,11 +301,10 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   or `not_found`, AgentDO drops that item's conversation: its run stops, it
   leaves `AgentUserDoc`, and a later prompt starts a new one. pi-durable 1.11
   can't delete a conversation (a reset only changes what the model sees), so
-  its entries stay in the object's storage, unreachable, and its usage still
-  counts toward the budget. A disabled user's conversations are kept as they
-  are (they may be enabled again). Deleting dropped conversations' entries,
-  and items deleted while nobody looks, is left to a sweep that doesn't exist
-  yet.
+  its entries stay in the object's storage, unreachable. A disabled user's
+  conversations are kept as they are (they may be enabled again). Deleting
+  dropped conversations' entries, and items deleted while nobody looks, is
+  left to a sweep that doesn't exist yet.
 - **Web:** `web/src/agent/`: `available.ts` in the item page's chunk; the
   drawer, its socket client and rows in their own chunk. Actions `item.agent`
   (⌘J) and `agent.ask` (⌘K's last row, "Ask: <query>").

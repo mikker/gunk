@@ -55,7 +55,7 @@ It can do what you can, nothing more: only on this item, and only files if you
 could upload them. The conversation keeps going if you close the tab.
 
 Bring your own Anthropic key in Settings → Agent. An admin can set one there
-for everyone on the server, with a monthly budget per person.
+for everyone on the server: people without a key of their own use it.
 
 ## Tokens
 

@@ -817,9 +817,6 @@ body {
 .popover.share-pop { width: 420px; }
 .share-row .tabs { flex-wrap: nowrap; }
 .set-secret { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
-.set-row > input.set-money { flex: none; width: 12ch; }
-.set-row.set-top { align-items: flex-start; }
-.set-plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .set-note code { font-family: var(--mono); font-size: 0.92em; }
 .set-form > .callout { max-width: calc(14ch + 10px + 420px); }
 .settings-main > form + .set-section { border-top: 1px solid var(--card-border); padding-top: 24px; }

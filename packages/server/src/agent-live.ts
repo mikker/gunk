@@ -10,7 +10,7 @@
 
 import type { EntryRecord, JsonObject } from "@earendil-works/pi-durable";
 import type { AgentEntry, AgentLiveServerMessage, AgentLiveState, AgentTranscript, Json } from "@gunk/shared";
-import { AGENT_BUDGET, AGENT_NO_KEY } from "./agent-keys";
+import { AGENT_NO_KEY } from "./agent-keys";
 
 /**
  * Most characters of a tool result's content sent to clients. The drawer shows a result in
@@ -63,12 +63,11 @@ export function flatten(e: EntryRecord, redact = false): AgentEntry {
 }
 
 /**
- * Why a run failed, for clients: a model error from a missing key reads as `agent_no_key`, a spent
- * budget as `agent_budget` (our own errors, whole); another's detail is cut when `redact`.
+ * Why a run failed, for clients: a model error from a missing key reads as `agent_no_key` (our own
+ * error, whole); another's detail is cut when `redact`.
  */
 export function runFailure(reason: string, detail: string | undefined, redact = false): AgentTranscript["runFailure"] {
   if (reason === "model_error" && detail?.includes(AGENT_NO_KEY)) return { reason: AGENT_NO_KEY, detail };
-  if (reason === "model_error" && detail?.includes(AGENT_BUDGET)) return { reason: AGENT_BUDGET, detail };
   return detail ? { reason, detail: modelError(detail, redact) } : { reason };
 }
 
