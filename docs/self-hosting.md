@@ -1,6 +1,6 @@
 ---
 title: Self-hosting
-description: Run Gunk on Cloudflare Workers, or on your own machines with workerd or celld.
+description: Run Gunk on Cloudflare Workers, or on your own machines with workerd.
 permalink: /self-hosting/
 ---
 
@@ -45,8 +45,9 @@ own machine. The binary comes with the checkout.
 bun run deploy:workerd --domain gunk.example.com --listen 127.0.0.1:8080
 ```
 
-It serves in the foreground: run it under systemd. Data lives in
-`~/.local/share/gunk/<domain>` (`--state` to move it).
+It serves in the foreground: run it under systemd. Data lives on local disk, in
+`~/.local/share/gunk/<domain>/data` (`--state` to move the folder above it).
+A single node keeps no state in a bucket: back it up by copying that folder.
 
 workerd doesn't do TLS. Put Caddy, `tailscale serve` or Cloudflare in front,
 and have the proxy append the client's address to `X-Forwarded-For`: sign-in
@@ -65,21 +66,8 @@ bun run deploy:workerd --domain gunk.example.com --listen 0.0.0.0:8080 \
 ```
 
 Nodes talk to each other unencrypted, and the key and bucket grant full
-control: keep `--cluster-addr` on a private network.
-
-## celld
-
-[celld](https://github.com/denoland/celld) is one binary and an S3-compatible
-bucket.
-
-```sh
-curl -fsSL https://celld.dev/install.sh | sh
-bun run deploy:celld --domain gunk.example.com --bucket s3://BUCKET
-celld --bucket s3://BUCKET --listen 0.0.0.0:8080
-```
-
-Like workerd, it needs a TLS proxy in front. Set `CELLD_LTX_RETENTION_SECS`,
-or the bucket keeps every old version.
+control: keep `--cluster-addr` on a private network. Clustering is
+experimental, and it's the only way to keep state in a bucket.
 
 ## Secrets
 
@@ -129,7 +117,7 @@ publish one once, and again whenever the CLI's version changes:
 bun run release:cli --origin https://gunk.example.com
 ```
 
-On workerd and celld there's no publishing yet: build it from the checkout,
+On workerd there's no publishing yet: build it from the checkout,
 and rebuild to update.
 
 ```sh
@@ -148,7 +136,7 @@ Add any of these to the secrets file, as bytes or a size (`500MB`, `2GiB`):
 | `MAX_BODY_BYTES` | an item's body | 5 MB |
 
 On Cloudflare, a request body is capped by plan (100 MB on Free and Pro), so
-bigger files need workerd or celld.
+bigger files need workerd.
 
 ## Backups
 
@@ -156,14 +144,14 @@ bigger files need workerd or celld.
   working. Keep a copy somewhere else.
 - **Items.** `gunk export <item> out.tar` writes body, data, files and meta;
   `gunk import out.tar` brings it back, on any server.
-- **Everything.** On workerd, the state folder, copied while it's stopped. On
-  celld, the bucket.
+- **Everything.** On workerd, the data folder
+  (`~/.local/share/gunk/<domain>/data`), copied while the server is stopped.
 
 ## Updating
 
 ```sh
 git pull && bun install
-bun run deploy:cloudflare --domain gunk.example.com   # or deploy:workerd, deploy:celld
+bun run deploy:cloudflare --domain gunk.example.com   # or deploy:workerd
 ```
 
 Secrets and data carry over. On workerd the deploy is the server: restart it.

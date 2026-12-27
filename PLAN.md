@@ -2,8 +2,12 @@
 
 > Sovereign, self-hosted, agent-first artifact & collaborative document store.
 > One Workers project that deploys unchanged to Cloudflare Workers + Durable Objects + R2, or runs on your own
-> machines with `workerd` or `celld` (single binary + any S3-compatible bucket). Gunk is software people run
+> machines with `workerd` (one node, or an experimental cluster sharing a bucket). Gunk is software people run
 > themselves, not a hosted service; **gunk.work** is our own instance (invite-only).
+>
+> **Runtimes:** Gunk was first built to run on celld as well. Support for it was dropped (D6 on the project's
+> decision board, not §0's D6): workerd covers what Gunk needs. Where this plan named celld, it now names
+> workerd or the runtime in general.
 >
 > [PLAN-AUTH.md](PLAN-AUTH.md) (users, teams) and [PLAN-AGENT.md](PLAN-AGENT.md) (the built-in agent) extend this
 > plan. §5–§8 describe the surface as built, including what those added.
@@ -23,7 +27,7 @@ v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed
 | D5 | **Sharing is `linkAccess: none \| read \| write`, with separate view and edit tokens.** | It is simpler than private/unlisted/public plus `allowPublicWrite`, and it can express "everyone reads, a few edit". |
 | D6 | **`PUT` on text and on data objects requires `If-Match`.** A mismatch returns 409, and clients fall back to `patch`. | A full-body `PUT` after a stale read silently erases concurrent human edits. |
 | D7 | **Durable Objects are never created on reads.** IDs are signed, and deletion is a tombstone. | Requests for random IDs created durable cells and left storage behind. Late writes revived deleted items. |
-| D8 | **v1 includes snapshot history with `restore`, and `export`/`import`.** | Undo after vandalism or an agent `PUT {}`, and a way to move a store between celld and Cloudflare, which is part of the sovereignty pitch. |
+| D8 | **v1 includes snapshot history with `restore`, and `export`/`import`.** | Undo after vandalism or an agent `PUT {}`, and a way to move a store between workerd and Cloudflare, which is part of the sovereignty pitch. |
 | D9 | **Cut:** multipart upload, MCP Resources, the `kind` enum, and the split between `/api` and `/_/api`. MCP is stateless JSON-response. | Scope. |
 
 ---
@@ -36,7 +40,7 @@ v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed
   - free-form JSON `data`, so a dropped `index.html` todo app, poll or dashboard gets a multiplayer database with zero setup;
   - a folder of files on R2 (HTML apps, images, assets).
 - **Agent-first.** A CLI (`gunk`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
-- **Sovereign.** One `wrangler.jsonc` Workers project that runs on Cloudflare, `workerd` or `celld` (one binary plus a bucket).
+- **Sovereign.** One `wrangler.jsonc` Workers project that runs on Cloudflare or `workerd` (one node, or a cluster sharing a bucket).
 - **Private by default.** Sharing is a link with read or write access. Revoking it fences live sockets and HTTP immediately.
 - **Ephemeral or pinned.** Items can have a TTL, enforced by Durable Object alarms.
 
@@ -131,7 +135,7 @@ export type ItemMeta = {
 | `FILES` | R2 | File bytes. |
 | `ASSETS` | Static assets | Built web UI (`/_/`) and `/_sdk.js`. |
 
-`compatibility_flags` must list `delete_all_deletes_alarm` explicitly. celld honors only the flags it knows.
+Deleting an item relies on `deleteAll()` clearing the alarm (`delete_all_deletes_alarm`, the default at our `compatibility_date`).
 
 ### 3.1 `ItemDO`
 
@@ -153,9 +157,9 @@ outbox(kind PK, payload, attempts, next_at)          -- index sync and delete st
 
 **Writes (D2)**
 - Each write is applied in memory, written to SQLite, and broadcast, all in **one synchronous turn**.
-- There is **no `await` between receiving the frame and `Y.applyUpdate`**, because celld runs socket handlers concurrently.
+- There is **no `await` between receiving the frame and `Y.applyUpdate`**, because an `await` lets another frame or request run in between.
 - The output gate holds outgoing frames until the write is durable.
-- On single-node celld, the writes in one turn are batched into one commit, so a burst of keystrokes costs one S3 round trip per turn, not one per frame.
+- The writes made in one turn are coalesced into one atomic commit.
 
 **Compaction**
 - Compaction runs when `yjs_updates` passes 200 rows or 1 MB.
@@ -280,7 +284,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 
 ### 4.6 Transport
 - Production is gunk.work on HTTPS. Secure contexts are required for the clipboard and `crypto.randomUUID`.
-- workerd and celld don't terminate TLS. The docs explain fronting them with a TLS proxy (Caddy, `tailscale serve`, or Cloudflare).
+- workerd doesn't terminate TLS. The docs explain fronting them with a TLS proxy (Caddy, `tailscale serve`, or Cloudflare).
 - On plain HTTP the cookie is set without `Secure`, and the dashboard shows a warning banner.
 
 ---
@@ -465,8 +469,8 @@ gunk/
 │   ├── cli/        gunk + SKILL.md
 │   ├── kit/        the UI kit for apps: /_kit.css and its guide (/_kit.md)
 │   └── templates/  starter apps (canvas)
-├── scripts/        deploy (Cloudflare, workerd, celld) and CLI releases
-├── tests/          e2e against a running server (wrangler dev / workerd / celld), plus Playwright (Chromium)
+├── scripts/        deploy (Cloudflare, workerd) and CLI releases
+├── tests/          e2e against a running server (wrangler dev / workerd), plus Playwright (Chromium)
 ├── docs/           the docs site (Jekyll), and the iPhone app's guide
 └── ios/            the iPhone app
 ```
@@ -477,7 +481,7 @@ gunk/
 
 ### Wave 1a — Contract (one lane, sequential)
 **Lane A: scaffold and `shared`**
-- Bun workspace, `AGENTS.md` with house rules and check commands, `wrangler.jsonc` with flags, and dev scripts for `wrangler dev` and `celld`.
+- Bun workspace, `AGENTS.md` with house rules and check commands, `wrangler.jsonc` with flags, and dev scripts for `wrangler dev` and a self-hosted runtime.
 - **Frozen contracts:**
   - the route table;
   - the ID and capability formats with sign/verify functions;
@@ -501,19 +505,17 @@ gunk/
 - **Lane F: Web UI.**
 
 ### Wave 3 — Hardening
-- **Reviewer lane:** security (sandbox, capabilities, fencing, path handling), Yjs edge cases, celld compatibility.
+- **Reviewer lane:** security (sandbox, capabilities, fencing, path handling), Yjs edge cases, self-hosted runtime compatibility.
 - **E2E tests:** create → push an HTML app → live `_ws` multiplayer → concurrent `_yjs` editing and REST `patch` → stale `PUT` returns 409 → share and rotate fencing over WS **and** HTTP → TTL expiry → restore → MCP → CLI export and import.
 - **Playwright (Chromium) sandbox tests:**
   - module scripts, fonts and images under a capability;
   - `_ws` from an opaque origin;
   - the `localStorage` shim;
   - an artifact **cannot** read `/api` or `/_/`.
-- **Live smoke test** on celld behind TLS, then deploy to gunk.work.
+- **Live smoke test** on a self-hosted runtime behind TLS, then deploy to gunk.work.
 
 ---
 
-## 10. celld Operations Notes
-- **Retention:** set `CELLD_LTX_RETENTION_SECS`, or the bucket grows forever and "deleted" data lingers in old epochs.
+## 10. Operations Notes
 - **Output gate:** prefer many writes in one turn over many turns.
-- **`Content-Length`:** celld strips it from Worker responses, so downloads show no progress. This is expected.
 - **Deploys:** they reset Durable Objects. D2 is why that is safe.

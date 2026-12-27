@@ -6,9 +6,9 @@
 > code on the server (PLAN §1's non-goal stands): the agent only calls tools.
 >
 > Grounded in a spike (branch `superego/spike-durable-agent-on-pi-durable-7ace29`):
-> pi-durable runs in a Durable Object on Cloudflare, workerd and celld without
+> pi-durable runs in a Durable Object on Cloudflare and workerd without
 > `nodejs_compat`, and a run killed mid-request is resumed by the alarm and
-> finishes on all three.
+> finishes on both.
 
 ---
 

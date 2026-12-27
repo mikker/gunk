@@ -22,7 +22,7 @@ ios/        the iPhone app: an XcodeGen project around a WKWebView (not a bun pa
 Packages import shared as `@gunk/shared` (TypeScript source, no build step).
 
 `@gunk/kit` imports its `.css` and `.md` files `with { type: "text" }`. Bun and
-esbuild 0.28 (which wrangler, workerd and celld bundle with) read them as text
+esbuild 0.28 (which wrangler and workerd bundle with) read them as text
 natively; Vite doesn't, so `server/vitest.config.ts` has a `kitText()` plugin.
 Keep esbuild at a version that supports text imports.
 
@@ -40,8 +40,7 @@ bun run smoke       # boots `wrangler dev`, checks it routes, stops it
 `bun run check` runs typecheck + test. There is no linter.
 
 Optional: `bun run smoke:workerd` does the same smoke test on self-hosted
-workerd (see "workerd" below), `bun run smoke:celld` on celld (needs `celld`
-on PATH).
+workerd (see "workerd" below).
 
 ### End-to-end tests (`tests/`)
 
@@ -51,7 +50,7 @@ on PATH).
 - `tests/protocol/`: bun tests over HTTP, `_ws`, `_yjs` (y-websocket), MCP
   and the CLI: multiplayer, convergence, 409s, fencing (4003 and dead HTTP
   links), read-only sockets, TTL expiry, restore, export/import.
-  `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on workerd and celld):
+  `cli-release.e2e.test.ts` boots its own `wrangler dev` (skipped on workerd):
   `release:cli --local` publishes two builds for this machine, then
   `install.sh` installs one and `gunk update` moves it to the other.
 - `tests/browser/`: Playwright on Chromium: the artifact sandbox (assets,
@@ -66,7 +65,6 @@ The first run downloads Chromium (`playwright install chromium`, into
 ```bash
 bun run e2e -- --protocol     # or --browser: one suite only
 bun run e2e:workerd           # the same against `workerd serve --experimental`
-bun run e2e:celld             # the same against `celld dev`
 GUNK_E2E_URL=http://127.0.0.1:8787 bun run e2e   # a server you started (secrets from tests/lib/server.ts)
 ```
 
@@ -85,7 +83,6 @@ with a `BUG:` comment naming the owning file; remove the mark with the fix.
 cp packages/server/.dev.vars.example packages/server/.dev.vars   # once
 bun run dev            # wrangler dev,    http://127.0.0.1:8787 (add -- --port N to change it)
 bun run dev:workerd    # workerd serve,   http://127.0.0.1:8787 (add -- --port N, --host H, --clean)
-bun run dev:celld      # celld dev,       http://127.0.0.1:9876 (add -- --port N)
 ```
 
 All read `packages/server/.dev.vars` (git-ignored) for `OWNER_PASSWORD`,
@@ -98,8 +95,8 @@ teams").
 Gunk is software people run themselves; the docs (`docs/`, the Jekyll site for
 docs.gunk.work, and README.md) lead with self-hosting. **https://gunk.work** is
 our own instance (invite-only), on Cloudflare Workers (PLAN §4.6). The
-deploy scripts keep the committed `wrangler.jsonc` workerd- and
-celld-compatible: they write a deploy-time copy with the extras
+deploy scripts keep the committed `wrangler.jsonc` workerd-compatible: they
+write a deploy-time copy with the extras
 (`packages/server/wrangler.deploy.<kind>.json`, git-ignored; for workerd,
 outside the repo) and deploy or serve that.
 
@@ -108,7 +105,6 @@ bun run deploy:cloudflare                      # gunk.work
 bun run deploy:cloudflare --domain example.com # or GUNK_DOMAIN; --origin / GUNK_PUBLIC_ORIGIN
 bun run deploy:cloudflare --dry-run            # build and package only
 bun run deploy:workerd [--listen 0.0.0.0:8080] [--state DIR] [-- …workerd serve args]   # serve here
-bun run deploy:celld --bucket s3://BUCKET [-- --endpoint https://… --region auto]
 bun run release:cli                            # CLI binaries to R2 (after a version bump)
 ```
 
@@ -123,7 +119,7 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `GITHUB_API_URL`); every deploy script copies them (or the same names from
   the environment, which win) into the deploy, and refuses an invalid one.
   `GITHUB_CLIENT_SECRET` is never generated; it ships as a Worker secret on
-  Cloudflare and in `vars` on celld and workerd, like the other secrets.
+  Cloudflare and in `vars` on workerd, like the other secrets.
 - **The secrets file is the source of truth for `AGENT_KEY_SECRET`.** Every
   deploy ships the file's value (on Cloudflare, `--secrets-file` replaces the
   Worker secret), and generates one if the line is missing. So never
@@ -170,10 +166,7 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `gunk update` (from their default server). Deploy the Worker before the
   first release. Each server serves only what was published to its own
   bucket: a self-hoster on Cloudflare runs `release:cli --origin <theirs>`;
-  workerd and celld have no publish path yet (build the CLI from a checkout).
-- **celld** (`scripts/deploy-celld.ts`) puts the secrets and `PUBLIC_ORIGIN`
-  into `vars` of the copy (celld has no secret store), runs `celld deploy`,
-  and deletes the copy afterwards. Run the nodes as in "celld" below.
+  workerd has no publish path yet (build the CLI from a checkout).
 - **gunk.work from CI:** pushes to `main` run all checks, then
   `bun run deploy:cloudflare --existing-only` (`.github/workflows/deploy.yml`,
   GitHub Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
@@ -194,8 +187,8 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
 ## Web UI (`packages/web`)
 
 - **Build output is not committed.** `packages/server/public/_/` is
-  git-ignored. `dev`, `dev:workerd`, `dev:celld`, `deploy`, `smoke`,
-  `smoke:workerd`, `smoke:celld` and `test:workers` in `packages/server` run
+  git-ignored. `dev`, `dev:workerd`, `deploy`, `smoke`,
+  `smoke:workerd` and `test:workers` in `packages/server` run
   `build:web` first (`vite build`, about a second).
   `bun run build` at the root builds it alone; `bun run dev:web` rebuilds on
   change while `bun run dev` runs (wrangler picks up the new assets).
@@ -251,7 +244,7 @@ cached per isolate for 15 s (`server/src/principals.ts`).
   domains (`PATCH /api/settings`). Nothing sends email: invites and password
   resets are links an admin copies.
 - PBKDF2 at 100k iterations costs tens of ms of CPU per login: fine on Workers
-  Paid, workerd and celld, too much for the Workers Free 10 ms limit.
+  Paid and workerd, too much for the Workers Free 10 ms limit.
 
 ## The built-in agent
 
@@ -336,7 +329,7 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   org's agent settings, so `run.ts` runs it after every other spec, in a
   second Playwright run (so it runs even when one of them failed). Not on
   workerd, which refuses loopback: `agent.spec.ts` skips.
-- `bun run agent:runtimes -- --wrangler|--workerd|--celld` runs it end to end
+- `bun run agent:runtimes -- --wrangler|--workerd` runs it end to end
   on a real runtime with no key (a fake Messages API; on workerd, a fake key
   against api.anthropic.com), including a run killed mid-request that the
   alarm resumes. Takes a minute or two; CI runs `--wrangler`.
@@ -366,7 +359,7 @@ environment for a deploy (see "Deploying").
 
 Outside our control: on Cloudflare a Worker request body is capped by plan
 (100 MB Free and Pro, 200 MB Business, 500 MB Enterprise), so files beyond
-that need workerd or celld; a WebSocket message is capped at 32 MiB, which
+that need workerd; a WebSocket message is capped at 32 MiB, which
 bounds a body pushed over `_yjs` in one frame; MCP requests stay capped at
 16 MB (`mcp.ts`); and a Durable Object holds at most 10 GB on Cloudflare
 (bodies and data, not files, which are in R2).
@@ -428,93 +421,40 @@ The key and bucket grant full control and peer traffic is unencrypted: keep
 answers once serving. On SIGTERM an instance hands its objects to its peers
 (within `WORKERD_CLUSTER_STOP_TIMEOUT_MS`). `workerd serve --help` has the rest.
 
+A single node keeps its state on local disk only (`<state>/data`); there is
+no bucket behind it, so back it up by copying that folder while it's stopped.
+Only the cluster keeps state in a bucket.
+
 Notes:
 
-- workerd doesn't terminate TLS either: front it as for celld (below), and set
-  `PUBLIC_ORIGIN` (the deploy script does) so cookies and URLs say `https://`.
-- Off Cloudflare the login limiter uses the last `X-Forwarded-For` hop, as on
-  celld: the proxy must append the client IP.
-- The config must stay within the fields workerd accepts (`workerd --help`:
-  under `--experimental` that includes `r2_buckets` and `assets`); celld's
-  rules below are stricter, so meeting them meets workerd's.
-- It warns that `delete_all_deletes_alarm` is the default now; keep the flag
-  (celld needs it).
-
-## celld
-
-[celld](https://github.com/denoland/celld) runs this same `wrangler.jsonc` on
-your own machines (one binary + an S3-compatible bucket). A reference checkout
-lives at `~/.cache/checkouts/github.com/denoland/celld` (see its `docs/`).
-
-**Install** (user-local, `~/.local/bin`):
-
-```bash
-curl -fsSL https://celld.dev/install.sh | sh
-```
-
-`celld deploy` and `celld dev` bundle Worker code with `esbuild` from PATH.
-It's a devDependency of `@gunk/server`, and `bun run …` puts it on PATH.
-
-**Local dev** needs no bucket or Docker: `bun run dev:celld` runs
-`celld dev .` in `packages/server`. State persists in
-`packages/server/.celld/dev` (git-ignored); `celld dev --clean` wipes it.
-Use `--host 0.0.0.0` to listen beyond loopback.
-
-**Production** (one node; add nodes against the same bucket for faster writes):
-
-```bash
-cd packages/server
-celld deploy . --bucket s3://BUCKET [--endpoint https://… --region auto]
-celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
-  --internal-listen 10.0.0.12:8081 --advertise 10.0.0.12:8081
-```
-
-- celld does not terminate TLS: front it with Caddy, `tailscale serve` or
+- workerd doesn't terminate TLS: front it with Caddy, `tailscale serve` or
   Cloudflare (PLAN §4.6).
-- **Behind a TLS proxy, tell the Worker its public origin.** celld ignores
-  `X-Forwarded-Proto`/`-Host` unless started with `--trust-forwarded-headers`
-  (or `CELLD_TRUST_FORWARDED_HEADERS=1`), so `request.url` says
-  `http://…` while the browser is on `https://…`. Then the dashboard's cookie
-  writes fail the `Origin` check, the cookie loses `Secure`, and share/open URLs
-  come out `http://`. Either pass `--trust-forwarded-headers` (only if the
-  proxy replaces both headers), or set the `PUBLIC_ORIGIN` var (e.g.
-  `https://gunk.work`), which wins over `request.url` for all three.
-  `PUBLIC_ORIGIN` is the safer of the two: it doesn't trust a header.
+- **Behind a TLS proxy, tell the Worker its public origin.** workerd ignores
+  `X-Forwarded-Proto`/`-Host`, so `request.url` says `http://…` while the
+  browser is on `https://…`. Then the dashboard's cookie writes fail the
+  `Origin` check, the cookie loses `Secure`, and share/open URLs come out
+  `http://`. Set the `PUBLIC_ORIGIN` var (e.g. `https://gunk.work`; the deploy
+  script does), which wins over `request.url` for all three.
 - **Client IP for the login limiter:** off Cloudflare the Worker uses the last
   `X-Forwarded-For` hop, so the proxy must append the client IP to it (Caddy
   and Go reverse proxies do). `CF-Connecting-IP` is only trusted on Cloudflare.
   Without a proxy every client shares one bucket, plus a global cap.
 - **Plain HTTP** (no proxy) works: browsers send no `Sec-Fetch-Site` there, so
   cookie writes pass on an exact `Origin` match; the cookie has no `Secure`.
-- Set `CELLD_LTX_RETENTION_SECS`, or the bucket keeps every old epoch (PLAN §10).
-- **Secrets:** `celld deploy` does not read `.dev.vars` and has no
-  `secret put`. Only `vars` from the config reach the Worker, so a production
-  celld deploy must inject `OWNER_PASSWORD`, `BOOTSTRAP_TOKEN` and
-  `SIGNING_KEY` into `vars` of a deploy-time copy of `wrangler.jsonc` that is
-  never committed. `bun run deploy:celld` does this (see "Deploying").
-  `PUBLIC_ORIGIN` isn't secret and goes in the same `vars`.
 - **`BOOTSTRAP_TOKEN` never expires.** It stays a valid admin token for as
   long as it is set; rotate it by changing its line in the secrets file
   (`~/.config/gunk/<domain>.secrets`, or delete the line to have a new
   one generated) and redeploying.
+- **`wrangler.jsonc`** must stay within the fields workerd accepts
+  (`workerd -h`; under `--experimental` that includes `r2_buckets` and
+  `assets`): no `routes`, `observability`, `dev` or `account_id`. The
+  Cloudflare deploy adds those to its copy.
+- Socket handlers in one object can interleave at any `await`, so there is
+  no `await` between receiving a frame and applying it (D2).
 
-**Rules for `wrangler.jsonc`** (or `celld deploy` refuses it):
-
-- Top-level keys only from: `$schema`, `name`, `main`, `no_bundle`,
-  `compatibility_date`, `compatibility_flags`, `durable_objects`,
-  `migrations`, `assets`, `services`, `triggers`, `vars`, `d1_databases`,
-  `kv_namespaces`, `queues`, `workflows`, `r2_buckets`, `worker_loaders`,
-  `containers`, `define`, `rules`. No `routes`, `observability`, `dev`,
-  `account_id`, `env`.
-- `assets` only takes `directory`, `binding`, `html_handling`,
-  `not_found_handling`, `run_worker_first`. No `.assetsignore`.
-- celld honors only the compatibility flags it knows, which is why
-  `delete_all_deletes_alarm` is listed explicitly. Wrangler warns that it is
-  the default since 2026-02-24; keep it anyway.
-- celld differences to remember: it strips `Content-Length` from responses;
-  `performance.now()` only advances at I/O; socket handlers run
-  concurrently, so there is no `await` between receiving a frame and applying
-  it (D2); hibernated cells can move between nodes, closing sockets with 1012.
+celld, our first self-hosted runtime, is no longer supported (D6 on the
+project's decision board; PLAN.md has the note): workerd covers it. What went
+with it is a single machine whose state lives in an S3 bucket.
 
 ## House rules
 
@@ -530,7 +470,7 @@ celld --bucket s3://BUCKET --listen 0.0.0.0:8080 \
   `compatibility_date`.
 - **Web platform only in `shared` and `server`:** WebCrypto, `fetch`,
   streams, `TextEncoder`. No `node:*`, no `Buffer`, no `nodejs_compat`. Code
-  must run on Workers, workerd and celld alike.
+  must run on Workers and workerd alike.
 - **Minimal dependencies.** Ask before adding one to `shared` (it has none) or
   `server`.
 - **Errors** use the envelope in `shared/src/errors.ts`

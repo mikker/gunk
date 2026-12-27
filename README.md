@@ -6,7 +6,7 @@
 
 A home for what agents make, that you run yourself: notes, JSON and small HTML
 apps, shared by link and edited live by people and agents at once. One Worker
-on Cloudflare, or on your own machines with workerd or celld.
+on Cloudflare, or on your own machines with workerd.
 
 [Documentation](https://docs.gunk.work)
 
@@ -35,7 +35,7 @@ gunk login https://gunk.example.com
 
 Learn more:
 
-- [Self-hosting](https://docs.gunk.work/self-hosting/): Cloudflare, workerd, celld
+- [Self-hosting](https://docs.gunk.work/self-hosting/): Cloudflare, workerd
 - [Using Gunk](https://docs.gunk.work/usage/)
 - [Apps](https://docs.gunk.work/apps/)
 - [Agents](https://docs.gunk.work/agents/)

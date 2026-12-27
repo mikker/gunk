@@ -294,7 +294,7 @@ Configured by env (§6). Absent `GITHUB_CLIENT_ID`, the button isn't shown and t
    - Disabled user → `/_/login?error=disabled`. Success: set the session cookie,
      update `last_login_at`, 302 to `r`.
 - Outbound `fetch` to GitHub is plain Web platform; it behaves the same on Workers and
-  celld. `GITHUB_BASE_URL`/`GITHUB_API_URL` also make GitHub Enterprise Server work and
+  workerd. `GITHUB_BASE_URL`/`GITHUB_API_URL` also make GitHub Enterprise Server work and
   let e2e tests point at a fake.
 
 ### 2.4 Email, password and invites
@@ -647,13 +647,13 @@ New, not contract changes: `shared/src/principal.ts` (ID helpers, `LEGACY_OWNER_
 
 ## 6. Deploy and ops
 
-- `scripts/deploy-cloudflare.ts` / `deploy-celld.ts`: pass `GITHUB_CLIENT_SECRET`
+- `scripts/deploy-cloudflare.ts` / `deploy-workerd.ts`: pass `GITHUB_CLIENT_SECRET`
   through like the other secrets (never generated); `GITHUB_CLIENT_ID` and the URLs as
   vars; treat `OWNER_PASSWORD=` (empty) as deliberately off.
 - GitHub OAuth app callback: `${PUBLIC_ORIGIN}/api/auth/github/callback`. Behind a TLS
-  proxy on celld, `PUBLIC_ORIGIN` is required or the redirect URI says `http://`.
+  proxy on workerd, `PUBLIC_ORIGIN` is required or the redirect URI says `http://`.
 - PBKDF2 at 100k iterations costs tens of ms of CPU per login/register: fine on Workers
-  Paid and celld, too much for the Workers Free 10 ms CPU limit.
+  Paid and workerd, too much for the Workers Free 10 ms CPU limit.
 - AGENTS.md: document the new env vars and that `IndexDO` now holds users.
 
 ---

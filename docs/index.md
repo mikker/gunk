@@ -38,7 +38,7 @@ bun run deploy:workerd --domain gunk.example.com --listen 127.0.0.1:8080
 
 Sign in at `/_/` with `OWNER_PASSWORD` from
 `~/.config/gunk/<domain>.secrets`, then invite people.
-[Self-hosting](self-hosting.md) has the rest: celld, GitHub sign-in, limits,
+[Self-hosting](self-hosting.md) has the rest: a workerd cluster, GitHub sign-in, limits,
 backups, updates.
 
 ## Install the CLI
