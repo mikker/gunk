@@ -280,6 +280,31 @@ describe("sharing and fencing", () => {
   });
 });
 
+describe("file preconditions", () => {
+  test("If-None-Match: * creates once, and of writers racing with one If-Match exactly one lands", async () => {
+    const { item } = await api.create({ title: "preconditions" });
+    const put = (body: string, headers: Record<string, string>) =>
+      api.fetch(`/api/items/${item.id}/files/app.js`, { method: "PUT", body, headers: { "Content-Type": "text/javascript", ...headers } });
+    const etagOf = async (r: Response) => ((await r.json()) as { file: { etag: string } }).file.etag;
+
+    const created = await Promise.all(["a", "b", "c"].map((b) => put(b, { "If-None-Match": "*" })));
+    expect(created.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+    const first = await etagOf(created.find((r) => r.status === 200)!);
+
+    const bodies = ["one", "two", "three", "four"];
+    const raced = await Promise.all(bodies.map((b) => put(b, { "If-Match": `"${first}"` })));
+    expect(raced.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    const i = raced.findIndex((r) => r.status === 200);
+    const etag = await etagOf(raced[i]!);
+    // The manifest names the bytes R2 holds: the winner's.
+    const served = await fetch((await api.open(item.id)) + "app.js");
+    expect(await served.text()).toBe(bodies[i]!);
+    expect(served.headers.get("etag")).toBe(`"${etag}"`);
+    const meta = await api.json<{ files: { path: string; etag: string }[] }>("GET", `/api/items/${item.id}?body=0&data=0`);
+    expect(meta.files.find((f) => f.path === "app.js")?.etag).toBe(etag);
+  });
+});
+
 describe("lifecycle", () => {
   test("a short TTL expires: the alarm deletes it, and it answers 410 or 404", async () => {
     const created = await api.create({ title: "ephemeral", body: "bye", ttl: "2s", linkAccess: "read" });

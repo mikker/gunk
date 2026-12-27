@@ -3,6 +3,9 @@
 
 import { env, listDurableObjectIds, runInDurableObject, SELF } from "cloudflare:test";
 import {
+  type Caller,
+  type FileEntry,
+  filesKey,
   importSigningKey,
   INDEX_DO_NAME,
   type IndexRow,
@@ -11,6 +14,7 @@ import {
   type Viewer,
 } from "@gunk/shared";
 import { describe, expect, it } from "vitest";
+import { writeFile } from "./files";
 import { ARTIFACT_HEADERS } from "./headers";
 import { IndexDO } from "./index-do";
 
@@ -280,6 +284,46 @@ describe("files", () => {
     expect((await call(url, { method: "DELETE", headers: { ...admin, "If-None-Match": "*" } })).status).toBe(400);
     expect((await call(url, { method: "DELETE", headers: { ...admin, "If-Match": `"${two}"` } })).status).toBe(200);
     expect((await putFile(item.id, "app.js", "three", { "If-Match": `"${two}"` })).status).toBe(409);
+  });
+
+  it("lets exactly one of two writers with the same precondition win, at R2 too", async () => {
+    const { item } = await createItem();
+    const key = filesKey(item.id, "app.js");
+    const stub = env.ITEMS.get(env.ITEMS.idFromName(item.id));
+    const caller: Caller = { grant: { kind: "user", uid: "usr_owner", admin: true, teams: {}, scope: "admin" }, by: { actor: "owner" } };
+    const manifestEtag = async () => {
+      const files = await stub.listFiles(caller);
+      if (!files.ok) throw new Error("listFiles failed");
+      return files.value.find((f) => f.path === "app.js")?.etag;
+    };
+    const one = ((await (await putFile(item.id, "app.js", "one")).json()) as { file: { etag: string } }).file.etag;
+
+    // Two writers race over HTTP with the same If-Match: one lands, the other gets 409, and the
+    // manifest names the bytes R2 holds.
+    const racers = ["two", "TWO"].map((body) => putFile(item.id, "app.js", body, { "If-Match": `"${one}"` }));
+    const [a, b] = await Promise.all(racers);
+    expect([a!.status, b!.status].sort()).toEqual([200, 409]);
+    const winner = a!.status === 200 ? "two" : "TWO";
+    const loser = a!.status === 200 ? b! : a!;
+    expect(((await loser.json()) as { error: { code: string } }).error.code).toBe("conflict");
+    const obj = await env.FILES.get(key);
+    expect(await obj!.text()).toBe(winner);
+    expect(await manifestEtag()).toBe(obj!.etag);
+
+    // Both passed the manifest check (as racers can): R2 alone refuses the stale one, writes
+    // nothing, and the manifest is left as it was.
+    const passes = { checkFileUpload: async () => ({ ok: true as const, value: { ok: true as const } }), putFile: (c: Caller, e: FileEntry) => stub.putFile(c, e), deleteFile: (c: Caller, p: string) => stub.deleteFile(c, p) };
+    const write = (text: string, ifMatch: string | null) =>
+      writeFile({ bucket: env.FILES, item: passes, id: item.id, path: "app.js", caller, bytes: new TextEncoder().encode(text), contentType: "text/javascript", ifMatch });
+    const stale = await write("stale", one);
+    expect(stale.ok ? "ok" : stale.error.code).toBe("conflict");
+    const exists = await write("new", null);
+    expect(exists.ok ? "ok" : exists.error.code).toBe("conflict");
+    expect(await (await env.FILES.get(key))!.text()).toBe(winner);
+    expect(await manifestEtag()).toBe(obj!.etag);
+    // And the right etag still writes.
+    expect((await write("three", obj!.etag)).ok).toBe(true);
+    expect(await manifestEtag()).toBe((await env.FILES.head(key))!.etag);
   });
 });
 

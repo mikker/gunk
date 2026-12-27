@@ -11,6 +11,7 @@ import {
   type FilesSummary,
   type ItemDORpc,
   rpcErrorResponse,
+  type RpcError,
   type RpcResult,
 } from "@gunk/shared";
 
@@ -94,14 +95,14 @@ export async function putFile(opts: {
       request.body.pipeThrough(limitStream(Math.min(size, max))).pipeTo(fixed.writable).catch(() => {});
       body = fixed.readable;
     }
-    object = await bucket.put(key, body, { httpMetadata: { contentType } });
+    object = await bucket.put(key, body, { httpMetadata: { contentType }, ...onlyIf(ifMatch) });
   } catch (e) {
     if (e instanceof TooLargeError || /larger|exceed|too large/i.test(String(e))) {
       return errorResponse("too_large", `file is larger than ${max} bytes`, { details: { limit: max } });
     }
     return errorResponse("bad_request", "upload failed: body did not match Content-Length");
   }
-  if (!object) return errorResponse("internal", "R2 refused the write");
+  if (!object) return rpcErrorResponse(refused(path, ifMatch));
   const r = await record(bucket, item, key, caller, path, object, contentType);
   return r.ok ? Response.json(r.value) : rpcErrorResponse(r.error);
 }
@@ -127,9 +128,25 @@ export async function writeFile(opts: {
   const guessed = contentTypeFor(path);
   const contentType = guessed !== "application/octet-stream" ? guessed : opts.contentType;
   const key = filesKey(opts.id, path);
-  const object = await bucket.put(key, bytes, { httpMetadata: { contentType } });
-  if (!object) return { ok: false, error: { code: "internal", message: "R2 refused the write" } };
+  const object = await bucket.put(key, bytes, { httpMetadata: { contentType }, ...onlyIf(opts.ifMatch) });
+  if (!object) return { ok: false, error: refused(path, opts.ifMatch) };
   return record(bucket, item, key, caller, path, object, contentType);
+}
+
+/**
+ * The file precondition again, for R2 itself: the manifest check in checkFileUpload answers
+ * most requests early, but two writers can both pass it, so the write is conditional too and
+ * only one of them lands. R2 refuses with null, before anything is written.
+ */
+function onlyIf(ifMatch: string | null | undefined): Pick<R2PutOptions, "onlyIf"> {
+  if (ifMatch === undefined) return {};
+  return { onlyIf: ifMatch === null ? { etagDoesNotMatch: "*" } : { etagMatches: ifMatch } };
+}
+
+/** Why R2 returned null for a put: the precondition failed there (as checkFileMatch says it), else R2 refused. */
+function refused(path: string, ifMatch: string | null | undefined): RpcError {
+  if (ifMatch === undefined) return { code: "internal", message: "R2 refused the write" };
+  return { code: "conflict", message: ifMatch === null ? "the file exists" : "the file changed or is gone", details: { path } };
 }
 
 /** Records the object R2 just took at `key` in the manifest; when ItemDO refuses, removes it (below). */
