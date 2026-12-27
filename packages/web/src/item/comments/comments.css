@@ -3,7 +3,7 @@
    composer, and the list in the drawer. */
 
 :root {
-  --comment-mark: light-dark(rgb(245 190 30 / 24%), rgb(245 190 30 / 24%));
+  --comment-mark: rgb(245 190 30 / 24%);
   --comment-mark-active: light-dark(rgb(245 190 30 / 50%), rgb(245 190 30 / 45%));
 }
 
