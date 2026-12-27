@@ -19,7 +19,7 @@
 | G1 | **One `AgentDO` per user,** on pi-durable's Durable Object SQLite storage, woken by its alarm. | Runs persist from v1: every turn and tool call is committed before it shows, and survives tab close, deploys and evictions. |
 | G2 | **One conversation per item, per user,** inside that user's `AgentDO`. The item's title and kind go in its system prompt. | The drawer on an item shows that item's conversation; history stays with the document. |
 | G3 | **Tools act with the user's own access, rebuilt for every call** (the `Grant` from `IndexDO`, as `/api` does) and go through `ItemDO`. An admin's agent acts as a plain member. | The agent can never do more than its user; revoked access bites at once. |
-| G4 | **v1 tools touch the current item only:** `read_item`, `edit_body` (a Markdown patch), `update_data` (the data ops of `json.ts`). Reading other items comes later, behind a confirm. | Limits what injected text in a document can do. |
+| G4 | **Tools touch the current item only:** `read_item`, `edit_body` (a Markdown patch), `update_data` (the data ops of `json.ts`), and for an app's text files `list_files`, `read_file`, `write_file`, `edit_file`, `delete_file`, plus `ui_guide`. File tools need what a file upload needs (a member with edit access and write scope). Reading other items comes later, behind a confirm. | Limits what injected text in a document can do. |
 | G5 | **Writes apply directly and are undoable:** each is recorded as the user with `harness: "agent"`, lands in snapshot history (D8), and shows in the drawer as a diff with Undo. | Approving every edit is slow; history already makes edits safe. Approve-before-write fits later as a parked tool (§4). |
 | G6 | **Keys: org-wide (admin) and per user; the user's wins.** Encrypted at rest with AES-GCM under a new secret `AGENT_KEY_SECRET`; clients only ever see the last four characters. Without a key the agent is off and the UI hides it. | The user's choice; a separate secret can rotate without touching sessions. |
 | G7 | **Anthropic first,** through pi-ai, with an optional base URL per key. OpenAI-compatible endpoints next, on the same key store. | One provider well before many. |
@@ -30,8 +30,8 @@
 
 ## 1. Keys
 
-- **Org key:** `IndexDO.settings` (`agent.key`, `agent.baseUrl`, `agent.model`), admin-only, set in Settings → Organization.
-- **User key:** a new `IndexDO` table `agent_keys (user_id PK, ciphertext, iv, last4, base_url, model, updated_at)`, set in Settings → Account.
+- **Org key:** `IndexDO.settings` (`agent.key`, `agent.baseUrl`, `agent.model`), admin-only, set in Settings → Agent (admins).
+- **User key:** a new `IndexDO` table `agent_keys (user_id PK, ciphertext, iv, last4, base_url, model, updated_at)`, set in Settings → Agent.
 - **Resolution:** `AgentDO`'s key callback asks `IndexDO` on each model request: the user's key, else the org's, else the run fails with `agent_no_key`.
 - **API:** `GET/PUT/DELETE /api/agent/key` and `/api/settings/agent` (admin). Responses carry `{ set, last4, baseUrl, model }`, never the key.
 - Admins choose whether members without a key use the org key (`agent.orgKeyForAll: bool`, off by default), and can turn the agent off entirely.
@@ -57,7 +57,7 @@ reconnect. Watches are in memory and re-created when the object wakes.
 
 ## 3. UI (`packages/web`)
 
-- **Drawer on the item page** (a lazy chunk): the conversation, a prompt box, Stop, and each edit as a diff with Undo (restore to the snapshot before it).
+- **Drawer on the item page** (a lazy chunk): the conversation, a prompt box, Stop, and each edit as a diff with Undo: the reverse of that one edit, applied only while the edit is still there (AGENTS.md, "Undo").
 - **⌘K:** when nothing matches, the last row is "Ask: <query>"; Enter submits it to the current item's conversation and opens the drawer. An `agent.ask` action in the registry, offered only on an item page with a key set.
 - **Settings:** the key forms (§1), and usage this month (pi-durable records it).
 

@@ -1,8 +1,12 @@
 # Gunk — Architecture & Implementation Plan (v2)
 
 > Sovereign, self-hosted, agent-first artifact & collaborative document store.
-> Runs on `celld` (single binary + any S3-compatible bucket) and deploys unchanged to Cloudflare Workers + Durable Objects + R2.
-> First deployment: **gunk.work** (HTTPS).
+> One Workers project that deploys unchanged to Cloudflare Workers + Durable Objects + R2, or runs on your own
+> machines with `workerd` or `celld` (single binary + any S3-compatible bucket). Gunk is software people run
+> themselves, not a hosted service; **gunk.work** is our own instance (invite-only).
+>
+> [PLAN-AUTH.md](PLAN-AUTH.md) (users, teams) and [PLAN-AGENT.md](PLAN-AGENT.md) (the built-in agent) extend this
+> plan. §5–§8 describe the surface as built, including what those added.
 
 v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed in §0, so they aren't relitigated during the build.
 
@@ -32,12 +36,12 @@ v2 folds in two plan reviews (Astra, Opus). The decisions they forced are listed
   - free-form JSON `data`, so a dropped `index.html` todo app, poll or dashboard gets a multiplayer database with zero setup;
   - a folder of files on R2 (HTML apps, images, assets).
 - **Agent-first.** A CLI (`gunk`), Streamable HTTP MCP (`/mcp`), and REST plus a JSON WebSocket, so agents never speak binary CRDTs.
-- **Sovereign.** One `wrangler.jsonc` Workers project that runs on `celld` (one binary plus a bucket) or on Cloudflare.
+- **Sovereign.** One `wrangler.jsonc` Workers project that runs on Cloudflare, `workerd` or `celld` (one binary plus a bucket).
 - **Private by default.** Sharing is a link with read or write access. Revoking it fences live sockets and HTTP immediately.
 - **Ephemeral or pinned.** Items can have a TTL, enforced by Durable Object alarms.
 
 ### Non-Goals (v1)
-- Multiple users, teams or RBAC. There is one owner, plus API tokens and link guests.
+- ~~Multiple users, teams or RBAC.~~ Superseded by [PLAN-AUTH.md](PLAN-AUTH.md): users, teams and per-item access.
 - Audit ledgers or immutable history beyond a bounded snapshot ring (D8).
 - Server-side execution of user code.
 - Notion-style block trees. The body is Markdown only.
@@ -276,7 +280,7 @@ Every capability check also compares `accessVersion`. A rotated token or changed
 
 ### 4.6 Transport
 - Production is gunk.work on HTTPS. Secure contexts are required for the clipboard and `crypto.randomUUID`.
-- celld doesn't terminate TLS. The docs explain fronting it with a TLS proxy (Caddy, `tailscale serve`, or Cloudflare).
+- workerd and celld don't terminate TLS. The docs explain fronting them with a TLS proxy (Caddy, `tailscale serve`, or Cloudflare).
 - On plain HTTP the cookie is set without `Secure`, and the dashboard shows a warning banner.
 
 ---
@@ -294,6 +298,10 @@ POST   /api/items/:idOrSlug/share      { linkAccess, rotate?: "view"|"edit"|"bot
 POST   /api/items/:idOrSlug/open       { role?: "read"|"write", ttl? } -> { url }   (owner capability)
 GET    /api/items/:idOrSlug/history    -> [{ id, createdAt, actor, textRev, dataRev, preview }]
 POST   /api/items/:idOrSlug/restore    { historyId }
+POST   /api/items/:idOrSlug/fork       { title?, tags?, linkAccess?, … } as for POST /api/items -> a private copy, owned by the caller
+GET    /api/items/:idOrSlug/links      ?outgoingCursor=&backlinksCursor= -> references and backlinks, one hop
+GET|POST /api/items/:idOrSlug/comments           threads on the body; POST adds one or a reply
+PATCH  /api/items/:idOrSlug/comments/:thread     resolve or reopen
 
 PUT    /api/items/:idOrSlug/files/*path   raw body, streamed to R2; If-Match: "<etag>" or If-None-Match: * -> 409 unless so
 DELETE /api/items/:idOrSlug/files/*path   If-Match: "<etag>" -> 409 unless so
@@ -301,8 +309,10 @@ DELETE /api/items/:idOrSlug/files/*path   If-Match: "<etag>" -> 409 unless so
 GET|PUT|PATCH|POST|DELETE /api/items/:idOrSlug/data[/*ptr]   same semantics as the artifact facade (§5.2)
 GET|PUT|POST              /api/items/:idOrSlug/text[/patch]
 
-POST   /api/tokens | GET /api/tokens | DELETE /api/tokens/:id     (admin)
+POST   /api/tokens | GET /api/tokens | DELETE /api/tokens/:id     (your own; admins see all)
 ```
+
+Users, teams, invites, sign-in and settings: PLAN-AUTH §4.1. The agent's routes: PLAN-AGENT §2.
 
 **File paths**
 - Normalized to Unicode NFC and POSIX form.
@@ -366,6 +376,11 @@ The tools:
 | `item_update_text` | Either a targeted `{oldText,newText}` patch (preferred), or a full `body` with a required `ifRev`. |
 | `item_put_file` | Upload a file as UTF-8 text or base64. |
 | `item_share` | Change link access or rotate tokens. Returns the URLs. |
+| `item_fork` | Copy an item you can read into a new private one of your own. |
+| `item_links` | One hop of references and backlinks, as readable summaries. |
+| `comment_list` | Comment threads on the body. |
+| `comment_add` | Start a thread on quoted text, or reply to one. |
+| `comment_resolve` | Resolve or reopen a thread. |
 | `ui_guide` | The UI kit's guide (`/_kit.md`): how an app should look unless the human said otherwise. |
 
 Deletion and restore go through the CLI or the dashboard. They are deliberately left out of MCP.
@@ -373,42 +388,50 @@ Deletion and restore go through the CLI or the dashboard. They are deliberately 
 ---
 
 ## 6. Web UI (`/_/`, trusted, cookie-authenticated)
-1. **Login page** (`/_/login`).
+1. **Sign-in** (`/_/login`): email and password, GitHub, or the owner password; invite and device-approval pages.
 2. **Dashboard** (`/_/`):
-   - search, and filters by tag, link access and pinned/expiring;
-   - a New Note button;
-   - per-item controls: link-access badge, pin, copy view or edit link, open, delete.
+   - search, filters (mine, a team, the org; tags, access, pinned), and ⌘K for every action;
+   - New: a note, or an app from a template (canvas);
+   - per-item controls: access badge, pin, copy links, open, delete.
 3. **Item page** (`/_/items/:id`):
-   - a **CodeMirror 6 + `y-codemirror.next`** editor on `_yjs`, through a fresh owner capability;
-   - a sanitized live preview;
+   - a **CodeMirror 6** editor on `_yjs` with remote cursors (our own plugin, for the CSP), through a fresh owner capability;
+   - a sanitized live preview (⌘\), with `gunk:` references rendered as links, cards, embeds and apps;
+   - **Comments** on selected text (⌘⌥M);
    - a **Data** tab: a JSON tree over `_ws`;
    - a **Files** drawer: list, preview, upload, delete;
-   - a **Share** popover: None / Read / Write, copy links, rotate;
-   - **History**: list and restore;
+   - a **Share** popover: link, team and org access, owner, copy links, rotate;
+   - **History**: list and restore; **Fork**;
+   - the **agent** drawer (⌘J, PLAN-AGENT);
    - peer avatars;
    - an "Open app" button, shown when `index.html` exists, which opens `/c/<cap>/` in a new tab.
+4. **Settings:** profile, appearance, API tokens, agent keys, teams; for admins users, invites and the organization.
 
-Style: minimal and fast. Vite + TypeScript (Preact is fine), with no heavy framework.
+Style: minimal and fast. Vite + Preact, with Base UI (through `preact/compat`) for menus and dialogs.
 
 ---
 
 ## 7. CLI (`gunk`, Bun/TS)
 ```bash
-gunk login <url> [--token <tok>]
-gunk new [title] [--body <md>|-] [--data <json>] [--slug s] [--tag t] [--ttl 30d|--pin]
-gunk push <file-or-dir> [--id <id>] [--title ..] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
-gunk ls [--q ..] [--tag t] [--pinned]
+gunk login [<url>] [--token-stdin|--password-stdin [--email e]] [--scope rw|ro|admin]   # default: browser approval
+gunk whoami | gunk config team <slug> | gunk update [--check] | gunk --skill | gunk kit
+gunk new [title] [--body <md>|-] [--data <json>] [--template t] [--slug s] [--tag t] [--ttl 30d|--pin] [--team t]
+gunk templates
+gunk push <file-or-dir> [--id <id>] [--title ..] [--icon i] [--slug s] [--ttl 7d|--pin] [--read|--write] [--sync]
+gunk ls [--mine|--org|--team t] [--q ..] [--tag t] [--pinned]
 gunk get <item> [/json/pointer] [--body]
-gunk set|merge|append <item> </pointer> <json>   # append = array push (alias push-data)
+gunk set|merge|append <item> </pointer> <json>   # append = array push
 gunk del <item> </pointer>
 gunk text <item> [--set <file|-> | --replace <old> --with <new>]
+gunk comments <item> [--all] | add <text> --quote <q> | reply <thread> <text> | resolve|reopen <thread>
+gunk links <item> | gunk backlinks <item>
 gunk watch <item>
-gunk share <item> [--none|--read|--write] [--rotate view|edit|both]
+gunk share <item> [--none|--read|--write] [--rotate view|edit|both] [--team-access ..] [--org-access ..] [--owner <email>|--to-team]
 gunk open <item>
 gunk pin <item> [--unpin --ttl 30d]
 gunk history <item> | gunk restore <item> <historyId>
-gunk export <item> <out.tar> | gunk import <in.tar>
+gunk fork <item> | gunk export <item> <out.tar> | gunk import <in.tar>
 gunk rm <item>
+gunk teams … | gunk invite … | gunk tokens …
 ```
 
 **Every command:** supports `--json`.
@@ -433,14 +456,19 @@ Ships with `SKILL.md`.
 ## 8. Repository Layout
 ```
 gunk/
-├── package.json / tsconfig.json / AGENTS.md / PLAN.md
+├── package.json / tsconfig.json / AGENTS.md / PLAN*.md / README.md
 ├── packages/
-│   ├── shared/   types, route table, capability + ID formats, path & pointer utils, TTL parser, protocol schemas, limits
-│   ├── server/   wrangler.jsonc; src/{index.ts (router), item-do.ts, index-do.ts, body.ts (Yjs + y-ws framing),
-│   │             data.ts (JSON ops), files.ts, auth.ts (cookies, bearer, caps, IDs), headers.ts, mcp.ts, sdk.ts}
-│   ├── web/      Vite UI for /_/
-│   └── cli/      gunk + SKILL.md
-└── tests/        e2e against a running server (wrangler dev / celld), plus Playwright (Chromium) sandbox tests
+│   ├── shared/     types, route table, capability + ID formats, path & pointer utils, TTL parser, protocol schemas, limits
+│   ├── server/     wrangler.jsonc; src/: the Worker, item-do.ts, index-do.ts, agent-*.ts (AgentDO), body.ts (Yjs + y-ws
+│   │               framing), data.ts (JSON ops), files.ts, auth.ts, headers.ts, mcp.ts, sdk.ts, …
+│   ├── web/        Vite + Preact UI for /_/
+│   ├── cli/        gunk + SKILL.md
+│   ├── kit/        the UI kit for apps: /_kit.css and its guide (/_kit.md)
+│   └── templates/  starter apps (canvas)
+├── scripts/        deploy (Cloudflare, workerd, celld) and CLI releases
+├── tests/          e2e against a running server (wrangler dev / workerd / celld), plus Playwright (Chromium)
+├── docs/           the docs site (Jekyll), and the iPhone app's guide
+└── ios/            the iPhone app
 ```
 
 ---

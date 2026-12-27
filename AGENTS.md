@@ -95,7 +95,9 @@ teams").
 
 ## Deploying
 
-Production is **https://gunk.work** on Cloudflare Workers (PLAN §4.6). The
+Gunk is software people run themselves; the docs (`docs/`, the Jekyll site for
+docs.gunk.work, and README.md) lead with self-hosting. **https://gunk.work** is
+our own instance (invite-only), on Cloudflare Workers (PLAN §4.6). The
 deploy scripts keep the committed `wrangler.jsonc` workerd- and
 celld-compatible: they write a deploy-time copy with the extras
 (`packages/server/wrangler.deploy.<kind>.json`, git-ignored; for workerd,
@@ -129,8 +131,8 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   one deploy) with a value that isn't in `~/.config/gunk/<domain>.secrets`:
   the next full deploy replaces it, and every key sealed under it becomes
   unreadable (Settings then says "Enter it again" for each). To rotate, edit
-  the file (`NEW,OLD`) and redeploy; drop `OLD` once Settings → Organization →
-  Agent → Encryption shows it seals no key. Losing the file loses every stored
+  the file (`NEW,OLD`) and redeploy; drop `OLD` once Settings → Agent →
+  Encryption shows it seals no key. Losing the file loses every stored
   key, the same way: back it up with the others. Not built, but cheap: the
   deploy script could catch a mismatch before deploying, since
   `GET /api/settings/agent` (with `BOOTSTRAP_TOKEN`) lists each configured
@@ -164,11 +166,30 @@ bun run release:cli                            # CLI binaries to R2 (after a ver
   `--origin` override. The Worker serves `GET /install.sh` (with
   `PUBLIC_ORIGIN` baked in), `/cli/latest.json` and `/cli/<version>/<file>`
   publicly (`server/src/cli-release.ts`); users install with
-  `curl -fsSL https://gunk.work/install.sh | bash` and update with
-  `gunk update`. Deploy the Worker before the first release.
+  `curl -fsSL https://<server>/install.sh | bash` and update with
+  `gunk update` (from their default server). Deploy the Worker before the
+  first release. Each server serves only what was published to its own
+  bucket: a self-hoster on Cloudflare runs `release:cli --origin <theirs>`;
+  workerd and celld have no publish path yet (build the CLI from a checkout).
 - **celld** (`scripts/deploy-celld.ts`) puts the secrets and `PUBLIC_ORIGIN`
   into `vars` of the copy (celld has no secret store), runs `celld deploy`,
   and deletes the copy afterwards. Run the nodes as in "celld" below.
+- **gunk.work from CI:** pushes to `main` run all checks, then
+  `bun run deploy:cloudflare --existing-only` (`.github/workflows/deploy.yml`,
+  GitHub Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`
+  with Workers Scripts: Edit; rerun from Actions → Deploy gunk.work). That mode
+  checks the existing Worker's origin and secret bindings and keeps its remote
+  vars, secrets and custom domains; use the regular deploy for first setup or
+  to change those. `--existing-only --dry-run` packages offline.
+- **A temporary second domain:** `GUNK_SECONDARY_DOMAIN=temp.example.com` on
+  each regular `deploy:cloudflare` serves the same Worker, secrets and storage
+  there too (password sign-in only; GitHub stays on the primary; links use the
+  domain that issued them). Before the first such deploy, check DNS and the
+  Worker's Domains & Routes for who owns that hostname (noninteractive
+  Wrangler can displace records) and write down what's there. To roll back:
+  move shared links and CLI configs to the primary (there is no redirect),
+  deploy without the variable, check the hostname left Domains & Routes
+  (remove it by hand if not), and restore the DNS you wrote down.
 
 ## Web UI (`packages/web`)
 
@@ -270,7 +291,7 @@ can go). Only the `server/src/agent-*.ts` modules touch pi-durable and pi-ai
   re-sealed). Without `AGENT_KEY_SECRET` nothing is stored and the agent is
   off. **Rotate** by setting `AGENT_KEY_SECRET="NEW,OLD"`: the first seals, any
   unseals, and a key read under OLD is re-sealed under NEW; drop OLD once
-  Settings → Organization shows it seals no key (or the keys were re-entered;
+  Settings → Agent shows it seals no key (or the keys were re-entered;
   one that can't be read says so in Settings, `readable: false`). The budget
   is checked at each prompt and each model request, so a request under way
   when it runs out finishes: each conversation can go past it by that one
