@@ -143,7 +143,7 @@ export const itemActions = [
     group: "item",
     keys: "mod+alt+m",
     quiet: true,
-    when: onPage,
+    when: (ctx) => onPage(ctx) && page(ctx).canComment,
     run: (ctx) => {
       if (!page(ctx).comment()) toast("Select some text to comment on.");
     },

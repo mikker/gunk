@@ -13,7 +13,7 @@ const me = (admin = false): Me => ({
 const noop = () => {};
 const ui: ItemPageUi = {
   files: 2, drawer: null, side: false, view: null, root: null,
-  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop, agent: false, ask: noop, comments: 0, comment: () => false,
+  setDrawer: noop, setSide: noop, setView: noop, open: noop, rename: noop, agent: false, ask: noop, comments: 0, canComment: false, comment: () => false,
 };
 const subject = (over: Partial<ItemSubject> = {}): ItemSubject => ({
   id: "it_1", title: "Plan", pinned: false, expiresAt: null, linkAccess: "none", hasIndexHtml: false,
@@ -45,6 +45,9 @@ describe("the registry", () => {
     expect(offered(action("settings.users"), dashboard())).toBe(false);
     expect(offered(action("settings.users"), dashboard({ me: me(true) }))).toBe(true);
     expect(offered(action("note.new"), dashboard({ me: null }))).toBe(false);
+    // ⌘⌥M only for someone who may comment here.
+    expect(offered(action("item.comment"), itemPage())).toBe(false);
+    expect(offered(action("item.comment"), itemPage({ page: { ...ui, canComment: true } }))).toBe(true);
   });
 
   test("a throwing when counts as not offered", () => {

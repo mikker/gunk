@@ -29,7 +29,9 @@ export type ItemPageUi = {
   setDrawer(d: ItemDrawer | null): void;
   /** Open comment threads, for the Comments button. */
   comments: number;
-  /** Opens the composer on the body's selection; false when nothing is selected (or the reader can't comment). */
+  /** The reader may comment here: ⌘⌥M is offered. */
+  canComment: boolean;
+  /** Opens the composer on the body's selection; false when nothing is selected. */
   comment(): boolean;
   /** The agent is on for this user (a model key is set): its drawer and ⌘K Ask are offered. */
   agent: boolean;
