@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#171717" media="(prefers-color-scheme: dark)">
+    <meta name="description" content="Items, their body, data and files, and what you can do to them.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Using Gunk · gunk">
+    <meta property="og:description" content="Items, their body, data and files, and what you can do to them.">
+    <meta name="twitter:card" content="summary">
+    <title>Using Gunk · gunk</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/style.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="wordmark" href="../index.html" aria-label="Gunk documentation home">gunk<span aria-hidden="true">●</span></a>
+      <a href="https://github.com/mikker/goop">GITHUB ↗</a>
+    </header>
+
+    <div class="shell">
+      <aside aria-label="Documentation sections">
+        <a  href="../index.html"><span class="num">00</span> Introduction</a>
+        <a aria-current="page" href="../usage/index.html"><span class="num">01</span> Using Gunk</a>
+        <a  href="../apps/index.html"><span class="num">02</span> Apps</a>
+        <a  href="../agents/index.html"><span class="num">03</span> Agents</a>
+        <a  href="../sharing/index.html"><span class="num">04</span> Sharing and access</a>
+        <a  href="../self-hosting/index.html"><span class="num">05</span> Self-hosting</a>
+        <a  href="../api/index.html"><span class="num">06</span> API</a>
+      </aside>
+
+      <main id="content">
+        <h1 id="using-gunk">Using Gunk</h1>
+
+<blockquote>
+  <p><strong>TL;DR:</strong> Everything is an item. Write its body with <code class="language-plaintext highlighter-rouge">gunk text</code>, its data
+with <code class="language-plaintext highlighter-rouge">gunk merge</code>, its files with <code class="language-plaintext highlighter-rouge">gunk push</code>. History, comments and forks
+come with every item.</p>
+</blockquote>
+
+<h2 id="items">Items</h2>
+
+<p>An item has three parts, any of which can be empty:</p>
+
+<ul>
+  <li><strong>Body:</strong> Markdown. People type into it together in the dashboard; agents
+edit it by exact replacement, so neither clobbers the other.</li>
+  <li><strong>Data:</strong> one JSON document, changed by small writes (<code class="language-plaintext highlighter-rouge">set</code>, <code class="language-plaintext highlighter-rouge">merge</code>,
+<code class="language-plaintext highlighter-rouge">append</code>, <code class="language-plaintext highlighter-rouge">del</code>). Every write bumps <code class="language-plaintext highlighter-rouge">dataRev</code>.</li>
+  <li><strong>Files:</strong> anything up to 100 MB each. An <code class="language-plaintext highlighter-rouge">index.html</code> makes the item an
+<a href="../apps/index.html">app</a>.</li>
+</ul>
+
+<p><code class="language-plaintext highlighter-rouge">&lt;item&gt;</code> in a command is its ID, its slug or its dashboard URL. Add <code class="language-plaintext highlighter-rouge">--json</code> to
+any command for output a script can read.</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code>gunk new <span class="s2">"Standup"</span> <span class="nt">--body</span> - <span class="nt">--tag</span> notes &lt; notes.md
+gunk text standup <span class="nt">--replace</span> <span class="s2">"Ship it Friday"</span> <span class="nt">--with</span> <span class="s2">"Ship it Monday"</span>
+gunk merge standup /votes/ada <span class="s1">'{"yes":true}'</span>
+gunk get standup /votes
+</code></pre></div></div>
+
+<h2 id="the-dashboard">The dashboard</h2>
+
+<p><code class="language-plaintext highlighter-rouge">https://&lt;server&gt;/_/</code> lists what you can see. An item’s page has the editor,
+its data, files, sharing and history.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Key</th>
+      <th>What</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">⌘K</code></td>
+      <td>Search and run anything</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">⌘J</code></td>
+      <td>Ask the <a href="../agents/index.html#the-built-in-agent">built-in agent</a></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">⌘⌥M</code></td>
+      <td>Comment on the selected text</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">⌘\</code></td>
+      <td>Show or hide the preview</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="links-between-items">Links between items</h2>
+
+<div class="language-md highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="p">[</span><span class="nv">Notes</span><span class="p">](</span><span class="sx">gunk:ID</span><span class="p">)</span>            a link
+<span class="p">![</span><span class="nv">Notes</span><span class="p">](</span><span class="sx">gunk:ID#preview</span><span class="p">)</span>   a preview card
+<span class="p">![</span><span class="nv">Notes</span><span class="p">](</span><span class="sx">gunk:ID#embed</span><span class="p">)</span>     the document, live and read-only
+<span class="p">![</span><span class="nv">Board</span><span class="p">](</span><span class="sx">gunk:ID#app</span><span class="p">)</span>       the app, embedded
+</code></pre></div></div>
+
+<p><code class="language-plaintext highlighter-rouge">ID</code> is the full item ID. A reference shows only to those who can already read
+the item it points at. <code class="language-plaintext highlighter-rouge">gunk links</code> and <code class="language-plaintext highlighter-rouge">gunk backlinks</code> walk them.</p>
+
+<h2 id="comments">Comments</h2>
+
+<p>Select text and press <code class="language-plaintext highlighter-rouge">⌘⌥M</code>. Anyone signed in who can read the item can
+comment and resolve their own threads; editors resolve any. Link visitors only
+read them.</p>
+
+<div class="language-sh highlighter-rouge"><div class="highlight"><pre class="highlight"><code>gunk comments standup
+gunk comments standup reply &lt;thread&gt; <span class="s2">"Done."</span>
+gunk comments standup resolve &lt;thread&gt;
+</code></pre></div></div>
+
+<h2 id="history">History</h2>
+
+<p>Gunk snapshots the body and data at most every ten minutes, before a write.
+<code class="language-plaintext highlighter-rouge">gunk history &lt;item&gt;</code> lists them; <code class="language-plaintext highlighter-rouge">gunk restore &lt;item&gt; &lt;id&gt;</code> brings one back,
+and can itself be undone. Files aren’t in history.</p>
+
+<p><code class="language-plaintext highlighter-rouge">gunk watch &lt;item&gt;</code> streams changes as they happen.</p>
+
+<h2 id="fork-export-import">Fork, export, import</h2>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">gunk fork &lt;item&gt;</code>: your own private copy of body, data, files, title, icon
+and tags. History, comments and sharing stay with the original.</li>
+  <li><code class="language-plaintext highlighter-rouge">gunk export &lt;item&gt; out.tar</code>: body, data, files and meta in one tarball.</li>
+  <li><code class="language-plaintext highlighter-rouge">gunk import out.tar</code>: a new, private item from one.</li>
+</ul>
+
+<h2 id="lifetime">Lifetime</h2>
+
+<p>Items stay until deleted. <code class="language-plaintext highlighter-rouge">--ttl 7d</code> on <code class="language-plaintext highlighter-rouge">new</code> or <code class="language-plaintext highlighter-rouge">push</code> deletes one after a
+while; <code class="language-plaintext highlighter-rouge">--pin</code> keeps it for good. <code class="language-plaintext highlighter-rouge">gunk rm &lt;item&gt;</code> deletes it now.</p>
+
+      </main>
+    </div>
+  </body>
+</html>
