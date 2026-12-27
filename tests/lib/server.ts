@@ -11,7 +11,7 @@
 // wrangler dev reload and drop our sockets.
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serveArgs, WORKERD_READY, workerdBin, workerdEnv, writeWorkerdProject } from "../../packages/server/scripts/workerd";
@@ -35,19 +35,17 @@ export async function useServer(): Promise<Server> {
   return startServer();
 }
 
-/** The runtime under test: GUNK_E2E_RUNTIME, `wrangler` (the default), `workerd` or `celld`. */
-export function runtime(): "wrangler" | "workerd" | "celld" {
-  const r = process.env.GUNK_E2E_RUNTIME;
-  return r === "workerd" || r === "celld" ? r : "wrangler";
+/** The runtime under test: GUNK_E2E_RUNTIME, `wrangler` (the default) or `workerd`. */
+export function runtime(): "wrangler" | "workerd" {
+  return process.env.GUNK_E2E_RUNTIME === "workerd" ? "workerd" : "wrangler";
 }
 
 /**
  * Boots `wrangler dev`; with GUNK_E2E_RUNTIME=workerd, `workerd serve
- * --experimental` (wrangler's own workerd, or $WORKERD); with
- * GUNK_E2E_RUNTIME=celld, `celld dev` (needs celld on PATH). workerd and celld
- * want the code inside the project, so they get a temp copy of wrangler.jsonc
- * beside a symlink to src/ (and the assets, which must be a real folder).
- * workerd has no .dev.vars: the secrets go into the copy's `vars`.
+ * --experimental` (wrangler's own workerd, or $WORKERD). workerd wants the
+ * code inside the project, so it gets a temp copy of wrangler.jsonc beside a
+ * symlink to src/ (and the assets, which must be a real folder). workerd has
+ * no .dev.vars: the secrets go into the copy's `vars`.
  *
  * `state` (wrangler only) is the --persist-to folder, e.g. one a test filled
  * first with `wrangler r2 object put --local --persist-to`; it isn't removed.
@@ -69,13 +67,6 @@ export async function startServer(opts: { state?: string; vars?: Record<string, 
     const config = await writeWorkerdProject(work, { vars: allVars, serverDir });
     const args = serveArgs(config, { listen: `127.0.0.1:${port}`, dataDir: opts.state ?? join(work, "state") });
     proc = spawn(workerdBin(serverDir), args, { cwd: work, stdio: ["ignore", "pipe", "pipe"], env: { ...env, ...workerdEnv(serverDir) } });
-  } else if (kind === "celld") {
-    const config = (await readFile(join(serverDir, "wrangler.jsonc"), "utf8"))
-      .replace(/^\s*"\$schema".*$/m, "");
-    await symlink(join(serverDir, "src"), join(work, "src"));
-    await writeFile(join(work, "wrangler.jsonc"), config);
-    await writeFile(join(work, ".dev.vars"), vars);
-    proc = spawn("celld", ["dev", work, "--port", String(port), "--no-watch"], { cwd: work, stdio: ["ignore", "pipe", "pipe"], env });
   } else {
     const envFile = join(work, "dev.vars");
     await writeFile(envFile, vars);
@@ -85,7 +76,7 @@ export async function startServer(opts: { state?: string; vars?: Record<string, 
       { cwd: serverDir, stdio: ["ignore", "pipe", "pipe"], env },
     );
   }
-  const ready = kind === "workerd" ? WORKERD_READY : kind === "celld" ? /ready\s+http/ : /Ready on/;
+  const ready = kind === "workerd" ? WORKERD_READY : /Ready on/;
   let output = "";
   try {
     await new Promise<void>((resolve, reject) => {

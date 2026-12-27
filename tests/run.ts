@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // `bun run e2e`: boots one server (with its own build of the web UI), and runs both suites
 // against it: the protocol tests (bun test) and the browser tests (Playwright,
-// Chromium). GUNK_E2E_RUNTIME=workerd runs them on `workerd serve`, =celld on
-// `celld dev`, instead.
+// Chromium). GUNK_E2E_RUNTIME=workerd runs them on `workerd serve` instead.
 //
 //   bun run e2e                     # everything
 //   bun run e2e -- --protocol       # only the bun tests

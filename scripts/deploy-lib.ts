@@ -1,4 +1,4 @@
-// Shared by the deploy scripts (Cloudflare, celld, workerd): the deploy target,
+// Shared by the deploy scripts (Cloudflare, workerd): the deploy target,
 // its secrets file, and the deploy-time copy of packages/server/wrangler.jsonc.
 
 import { chmod, mkdir } from "node:fs/promises";

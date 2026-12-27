@@ -4,7 +4,7 @@
 // moves it to the newer one.
 //
 // Its own server, not run.ts's: the releases go into the R2 state before the
-// server starts (wrangler only; celld and workerd keep R2 elsewhere, so it's skipped there).
+// server starts (wrangler only; workerd keeps R2 elsewhere, so it's skipped there).
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";

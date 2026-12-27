@@ -1,6 +1,5 @@
 node_modules/
 .wrangler/
-.celld/
 .dev.vars
 .env
 .env.local

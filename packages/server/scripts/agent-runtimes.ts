@@ -4,7 +4,7 @@
 // served here, through a fake org key stored as Settings does (PUT
 // /api/settings/agent, sealed under AGENT_KEY_SECRET). No real key, no network.
 //
-//   bun scripts/agent-runtimes.ts [--wrangler | --workerd | --celld]
+//   bun scripts/agent-runtimes.ts [--wrangler | --workerd]
 //
 // 1. A run that reads an item and edits its body through the agent's tools.
 // 2. A run whose model request hangs; the server is SIGKILLed mid-request and
@@ -30,7 +30,7 @@ import { join } from "node:path";
 import type { AgentEntry, AgentTranscript } from "@gunk/shared";
 import { parseDevVars, serveArgs, WORKERD_READY, workerdBin, workerdEnv, writeWorkerdProject } from "./workerd";
 
-const runtime = process.argv.includes("--celld") ? "celld" : process.argv.includes("--workerd") ? "workerd" : "wrangler";
+const runtime = process.argv.includes("--workerd") ? "workerd" : "wrangler";
 const serverDir = `${import.meta.dir}/..`;
 const port = 19000 + Math.floor(Math.random() * 500);
 const base = `http://127.0.0.1:${port}`;
@@ -94,13 +94,11 @@ const devVarsPath = `${serverDir}/.dev.vars`;
 const hadDevVars = await Bun.file(devVarsPath).exists();
 const vars: Record<string, string> = parseDevVars(hadDevVars ? await Bun.file(devVarsPath).text() : exampleVars);
 const stateDir = await mkdtemp(join(tmpdir(), `gunk-agent-${runtime}-`));
-// wrangler dev and celld dev read .dev.vars beside the config; put ours there for the run.
+// wrangler dev reads .dev.vars beside the config; put ours there for the run.
 const restoreDevVars = hadDevVars ? await Bun.file(devVarsPath).text() : null;
 await Bun.write(devVarsPath, Object.entries(vars).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
-if (runtime === "celld") await rm(join(serverDir, ".celld/dev"), { recursive: true, force: true });
 
 async function command(): Promise<{ cmd: string[]; cwd: string; ready: RegExp }> {
-  if (runtime === "celld") return { cmd: ["celld", "dev", ".", "--port", String(port), "--no-watch"], cwd: serverDir, ready: /ready\s+http/ };
   if (runtime === "workerd") {
     const config = await writeWorkerdProject(stateDir, { vars });
     return { cmd: [workerdBin(), ...serveArgs(config, { listen: `127.0.0.1:${port}`, dataDir: join(stateDir, "state") })], cwd: stateDir, ready: WORKERD_READY };
@@ -254,7 +252,7 @@ async function publicFlow(): Promise<void> {
   );
 }
 
-/** wrangler dev and celld dev: the fake Messages API (see the top). */
+/** wrangler dev: the fake Messages API (see the top). */
 async function fakeFlow(): Promise<void> {
   await start();
   console.log(`${runtime}: up on ${base}, fake Anthropic on ${fake.port}`);
@@ -319,8 +317,7 @@ try {
   fake.stop(true);
   if (restoreDevVars === null) await rm(devVarsPath, { force: true });
   else await Bun.write(devVarsPath, restoreDevVars);
-  if (runtime === "celld") await rm(join(serverDir, ".celld/dev"), { recursive: true, force: true });
-  await rm(stateDir, { recursive: true, force: true });
+    await rm(stateDir, { recursive: true, force: true });
 }
 console.log(failed ? `agent on ${runtime}: FAILED` : `agent on ${runtime}: ok`);
 process.exit(failed ? 1 : 0);

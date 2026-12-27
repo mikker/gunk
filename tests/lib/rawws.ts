@@ -3,7 +3,7 @@
 //
 // Why not the global WebSocket: Bun's and Node's fire `close` only once the
 // server drops TCP. Under `wrangler dev` that takes about 30 s after a
-// server-initiated close (Chromium gives up after 2 s; celld drops it at once),
+// server-initiated close (Chromium gives up after 2 s),
 // which would make every fencing check slow. This client reports the close
 // frame's code as soon as the frame arrives, which is what the tests assert on.
 
