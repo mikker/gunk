@@ -23,11 +23,11 @@
     <div class="shell">
       <aside aria-label="Documentation sections">
         <a {% if page.url == '/' %}aria-current="page"{% endif %} href="{{ '/' | relative_url }}"><span class="num">00</span> Introduction</a>
-        <a {% if page.url contains '/usage/' %}aria-current="page"{% endif %} href="{{ '/usage/' | relative_url }}"><span class="num">01</span> Using Gunk</a>
-        <a {% if page.url contains '/apps/' %}aria-current="page"{% endif %} href="{{ '/apps/' | relative_url }}"><span class="num">02</span> Apps</a>
-        <a {% if page.url contains '/agents/' %}aria-current="page"{% endif %} href="{{ '/agents/' | relative_url }}"><span class="num">03</span> Agents</a>
-        <a {% if page.url contains '/sharing/' %}aria-current="page"{% endif %} href="{{ '/sharing/' | relative_url }}"><span class="num">04</span> Sharing and access</a>
-        <a {% if page.url contains '/self-hosting/' %}aria-current="page"{% endif %} href="{{ '/self-hosting/' | relative_url }}"><span class="num">05</span> Self-hosting</a>
+        <a {% if page.url contains '/self-hosting/' %}aria-current="page"{% endif %} href="{{ '/self-hosting/' | relative_url }}"><span class="num">01</span> Self-hosting</a>
+        <a {% if page.url contains '/usage/' %}aria-current="page"{% endif %} href="{{ '/usage/' | relative_url }}"><span class="num">02</span> Using Gunk</a>
+        <a {% if page.url contains '/apps/' %}aria-current="page"{% endif %} href="{{ '/apps/' | relative_url }}"><span class="num">03</span> Apps</a>
+        <a {% if page.url contains '/agents/' %}aria-current="page"{% endif %} href="{{ '/agents/' | relative_url }}"><span class="num">04</span> Agents</a>
+        <a {% if page.url contains '/sharing/' %}aria-current="page"{% endif %} href="{{ '/sharing/' | relative_url }}"><span class="num">05</span> Sharing and access</a>
         <a {% if page.url contains '/api/' %}aria-current="page"{% endif %} href="{{ '/api/' | relative_url }}"><span class="num">06</span> API</a>
       </aside>
 

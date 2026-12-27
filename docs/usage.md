@@ -33,7 +33,7 @@ gunk get standup /votes
 
 ## The dashboard
 
-`https://<server>/_/` lists what you can see. An item's page has the editor,
+`https://<your-server>/_/` lists what you can see. An item's page has the editor,
 its data, files, sharing and history.
 
 | Key | What |

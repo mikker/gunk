@@ -1,6 +1,6 @@
 title: gunk
 description: A self-hosted home for what agents make.
-url: https://docs.gunk.work   # placeholder: domain not decided
+url: https://docs.gunk.work
 baseurl: ""
 repository: mikker/goop
 markdown: kramdown
@@ -14,8 +14,8 @@ exclude:
   - README.md
   - ios-app.md
   - reviews
-  - _mock
-  - OUTLINE.md
+  - Gemfile
+  - Gemfile.lock
 defaults:
   - scope:
       path: ""

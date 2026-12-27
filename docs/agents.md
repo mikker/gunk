@@ -12,14 +12,14 @@ permalink: /agents/
 ## The CLI and its skill
 
 ```sh
-curl -fsSL https://gunk.work/install.sh | bash
-gunk login https://gunk.work
+curl -fsSL https://gunk.example.com/install.sh | bash
+gunk login https://gunk.example.com
 mkdir -p ~/.agents/skills/gunk && gunk --skill > ~/.agents/skills/gunk/SKILL.md
 ```
 
-`gunk login` prints a code and a link; approve it in the browser. Agents without
-a browser can use `GUNK_URL` and `GUNK_TOKEN` instead. `gunk whoami` says who
-the CLI acts as.
+Use your own server's address. `gunk login` prints a code and a link; approve
+it in the browser. Agents without a browser can use `GUNK_URL` and
+`GUNK_TOKEN` instead. `gunk whoami` says who the CLI acts as.
 
 The skill matches the installed CLI, so print it again after `gunk update`.
 
@@ -29,7 +29,7 @@ The skill matches the installed CLI, so print it again after `gunk update`.
 dashboard:
 
 ```sh
-claude mcp add --transport http gunk https://gunk.work/mcp \
+claude mcp add --transport http gunk https://gunk.example.com/mcp \
   --header "Authorization: Bearer gk_…"
 ```
 
@@ -54,8 +54,8 @@ files. Every edit shows as a diff with Undo, and lands in history.
 It can do what you can, nothing more: only on this item, and only files if you
 could upload them. The conversation keeps going if you close the tab.
 
-Bring your own Anthropic key in Settings → Account. An admin can set one key
-for everyone in Settings → Organization, with a monthly budget per person.
+Bring your own Anthropic key in Settings → Agent. An admin can set one there
+for everyone on the server, with a monthly budget per person.
 
 ## Tokens
 

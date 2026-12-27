@@ -14,7 +14,7 @@ Add `--json` to any command for machine-readable output (errors go to stderr as 
 to run `gunk login <url>` (it prints a code and a link to approve in their browser), or set `GUNK_URL` and `GUNK_TOKEN`.
 `gunk whoami` shows who you act as, your teams and the token's scope.
 
-If `gunk` isn't installed: `curl -fsSL https://gunk.work/install.sh | bash` (or `<server>/install.sh`); `gunk update`
+If `gunk` isn't installed: `curl -fsSL <server>/install.sh | bash`, with the user's own server; `gunk update`
 updates it. `gunk --skill` prints this skill, matching the installed version.
 
 ## Publish an HTML app or page

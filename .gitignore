@@ -12,3 +12,8 @@ tests/test-results/
 tests/playwright-report/
 # Deploy-time configs (scripts/deploy-*.ts): may hold secrets.
 packages/server/wrangler.deploy.*.json
+
+# The docs site (docs/, Jekyll)
+docs/_site/
+docs/.jekyll-cache/
+docs/Gemfile.lock
