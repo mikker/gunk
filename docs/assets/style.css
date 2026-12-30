@@ -1,5 +1,5 @@
 /* After dinky.rodeo: mono for the chrome (wordmark, nav, headings, code), sans
-   for prose. Monochrome like Gunk itself; the logo's dot is the one ornament. */
+   for prose. Monochrome like Gunk itself. */
 
 @import url("preflight.css");
 
@@ -61,15 +61,13 @@ a:focus-visible {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-decoration: none;
-}
-
-.wordmark span {
-  margin-left: 0.3ch;
-  font-size: 0.6em;
 }
 
 .site-header a:not(.wordmark) {
@@ -276,10 +274,6 @@ pre code {
   font-weight: 600;
 }
 
-.muted {
-  color: var(--faint);
-}
-
 /* Tables */
 
 table {
@@ -328,24 +322,11 @@ blockquote p:last-child {
   margin-bottom: 0;
 }
 
-.tagline {
-  margin: -0.6em 0 2em;
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--muted);
-  font-style: italic;
-}
-
 .app-icon {
   display: block;
   width: 112px;
   height: 112px;
   margin: 0 0 8px -8px;
-}
-
-.tree {
-  max-width: 100%;
-  white-space: pre;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -388,4 +369,23 @@ blockquote p:last-child {
   html {
     scroll-behavior: auto;
   }
+}
+
+.example {
+  display: block;
+  max-width: 600px;
+  margin-bottom: 3em;
+  font: 13px var(--mono);
+}
+
+.example img {
+  width: 100%;
+  height: auto;
+  margin-bottom: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.example:hover img {
+  border-color: var(--faint);
 }

@@ -1,0 +1,9 @@
+<div>
+<a class="example" href="{{ include.url }}">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="{{ '/assets/examples/' | relative_url }}{{ include.name }}-dark.png">
+    <img src="{{ '/assets/examples/' | relative_url }}{{ include.name }}-light.png" alt="{{ include.alt }}" width="600" height="350">
+  </picture>
+  Open {{ include.title }} ↗
+</a>
+</div>
